@@ -32,4 +32,9 @@ class ContainerSnapshot extends Model
     {
         return $this->belongsTo(Server::class);
     }
+
+    public function dockerProject(): BelongsTo
+    {
+        return $this->belongsTo(DockerProject::class);
+    }
 }

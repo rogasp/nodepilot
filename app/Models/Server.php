@@ -53,6 +53,11 @@ class Server extends Model
         return $this->hasMany(ContainerSnapshot::class);
     }
 
+    public function dockerProjects(): HasMany
+    {
+        return $this->hasMany(DockerProject::class);
+    }
+
     public function latestStatusSnapshot(): HasOne
     {
         return $this->hasOne(ServerStatus::class)->latestOfMany('collected_at');

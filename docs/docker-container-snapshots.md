@@ -44,7 +44,7 @@ This keeps the current behavior simple and makes it possible to represent an emp
 This issue does not yet:
 
 - surface container snapshots in Filament
-- link snapshots to `docker_projects`
+- infer links from container snapshots to `docker_projects` automatically
 - collect Compose metadata beyond the future-ready `docker_project_id` column
 - expose manual container refresh actions in the UI
 

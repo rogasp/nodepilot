@@ -32,6 +32,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - Read-only status collection: [docs/read-only-status.md](docs/read-only-status.md)
 - Server status snapshots: [docs/server-status-snapshots.md](docs/server-status-snapshots.md)
 - Docker container snapshots: [docs/docker-container-snapshots.md](docs/docker-container-snapshots.md)
+- Docker Compose projects: [docs/docker-projects.md](docs/docker-projects.md)
 
 ## Local Development
 
