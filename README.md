@@ -48,6 +48,8 @@ Start the local environment with Sail:
 ./vendor/bin/sail up -d
 ```
 
+This starts the web app together with dedicated `queue` and `scheduler` containers, so background refresh and other queued work continue running without manual terminal sessions.
+
 Run the test suite with Sail:
 
 ```bash

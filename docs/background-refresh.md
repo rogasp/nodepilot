@@ -70,6 +70,15 @@ php artisan schedule:run
 
 The exact production process model is deployment-specific, but both responsibilities must exist.
 
+## Local Sail Behavior
+
+The local Sail stack now includes dedicated long-running services for both responsibilities:
+
+- `queue` runs `php artisan queue:work --sleep=1 --tries=1 --timeout=0`
+- `scheduler` runs `php artisan schedule:work --no-interaction`
+
+That means `./vendor/bin/sail up -d` is enough to keep background refresh advancing locally, as long as the containers are actually up.
+
 ## Next Step
 
 This is the first background refresh implementation, not the end state.

@@ -23,6 +23,8 @@ Common local commands:
 ./vendor/bin/sail npm run build
 ```
 
+The Sail stack now starts dedicated `queue` and `scheduler` services alongside the web container so background refresh and other queued work keep running during local development.
+
 Recommended local workflow:
 
 1. Start Sail.
