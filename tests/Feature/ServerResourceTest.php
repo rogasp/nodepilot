@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Ssh\SshCommand;
+use App\Domain\Ssh\SshCommandRunner;
+use App\Domain\Ssh\SshExecutionResult;
 use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
@@ -14,6 +17,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -26,6 +30,13 @@ class ServerResourceTest extends TestCase
         parent::setUp();
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
     }
 
     protected function signInToPanel(User $user): void
@@ -56,7 +67,8 @@ class ServerResourceTest extends TestCase
             ->assertStatus(200);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertStatus(200);
+            ->assertStatus(200)
+            ->assertActionHidden('runTestConnection');
 
         Livewire::test(CreateServer::class)
             ->assertStatus(403);
@@ -313,6 +325,45 @@ class ServerResourceTest extends TestCase
             ->assertSee('/: 25.0% used');
     }
 
+    public function test_admin_can_run_test_connection_from_the_view_page(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('refresh-host');
+
+        $this->app->instance(
+            SshCommandRunner::class,
+            new ServerResourceFakeRunner(new SshExecutionResult(0, $this->sampleProbeOutput(), '')),
+        );
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('runTestConnection')
+            ->callAction('runTestConnection');
+
+        $server->refresh();
+
+        $this->assertSame('online', $server->last_status);
+        $this->assertSame('2026-04-06 12:00:00', $server->last_seen_at?->toDateTimeString());
+        $this->assertDatabaseHas('server_statuses', [
+            'server_id' => $server->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'kernel_version' => '6.1.0-21-amd64',
+        ]);
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->id,
+            'user_id' => $admin->id,
+            'action_type' => 'server.refresh_status',
+            'status' => 'succeeded',
+        ]);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Fresh')
+            ->assertSee('Debian GNU/Linux 12 (bookworm)');
+    }
+
     public function test_view_page_shows_missing_status_when_no_snapshot_exists(): void
     {
         $viewer = User::factory()->viewer()->create();
@@ -378,5 +429,71 @@ class ServerResourceTest extends TestCase
             ->assertSee('Stale')
             ->assertSee('2026-04-06 11:15:00');
     }
+
+    protected function createServerWithManagedSshKey(string $slug): Server
+    {
+        $privateKeyPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('nodepilot-server-resource-', true);
+        file_put_contents($privateKeyPath, 'PRIVATE KEY');
+        chmod($privateKeyPath, 0600);
+
+        $sshKey = SshKey::create([
+            'name' => 'Managed key '.$slug,
+            'slug' => $slug.'-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:'.$slug,
+            'public_key' => 'ssh-ed25519 AAAAC3NzaServerResource server-resource@example',
+            'private_key_reference' => $privateKeyPath,
+            'storage_driver' => 'system_path',
+            'generated_by_system' => true,
+            'is_active' => true,
+        ]);
+
+        return Server::create([
+            'name' => Str::of($slug)->replace('-', ' ')->title()->value(),
+            'slug' => $slug,
+            'host' => $slug.'.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->id,
+            'environment' => 'lab',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+    }
+
+    protected function sampleProbeOutput(): string
+    {
+        return <<<'OUTPUT'
+__NODEPILOT_SECTION__:os_release
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+VERSION="12 (bookworm)"
+__NODEPILOT_SECTION__:kernel
+6.1.0-21-amd64
+__NODEPILOT_SECTION__:uptime
+7123.44 19222.10
+__NODEPILOT_SECTION__:loadavg
+0.15 0.22 0.31 1/212 1024
+__NODEPILOT_SECTION__:memory
+               total        used        free      shared  buff/cache   available
+Mem:           15926        2483        9135           9        4307       13443
+Swap:           2047           0        2047
+__NODEPILOT_SECTION__:disk
+Filesystem     1024-blocks     Used Available Capacity Mounted on
+/dev/vda1         51475008 12538880  36257792      26% /
+OUTPUT;
+    }
 }
 
+final readonly class ServerResourceFakeRunner implements SshCommandRunner
+{
+    public function __construct(private SshExecutionResult $result) {}
+
+    public function run(Server $server, SshCommand $command): SshExecutionResult
+    {
+        return $this->result;
+    }
+}

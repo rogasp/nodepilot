@@ -1,0 +1,148 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
+use App\Domain\Ssh\ReadOnlyServerStatusCollector;
+use App\Domain\Ssh\RefreshServerStatusService;
+use App\Domain\Ssh\ServerStatusData;
+use App\Domain\Ssh\ServerStatusSnapshotStore;
+use App\Jobs\RefreshServerStatusJob;
+use App\Models\Server;
+use App\Models\SshKey;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+class RefreshServerStatusTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    public function test_service_stores_a_snapshot_and_updates_observed_server_fields(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $server = $this->createServerWithSshKey('service-status-host');
+        $user = User::factory()->admin()->create();
+        $collector = \Mockery::mock(ReadOnlyServerStatusCollector::class);
+        $collector->shouldReceive('collect')
+            ->once()
+            ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($user))
+            ->andReturn($this->sampleStatusData());
+
+        $service = new RefreshServerStatusService($collector, app(ServerStatusSnapshotStore::class));
+
+        $snapshot = $service->refresh($server, $user);
+
+        $this->assertSame('Debian GNU/Linux 12 (bookworm)', $snapshot->os_name);
+
+        $server->refresh();
+
+        $this->assertSame('online', $server->last_status);
+        $this->assertSame('2026-04-06 12:00:00', $server->last_seen_at?->toDateTimeString());
+        $this->assertDatabaseHas('server_statuses', [
+            'server_id' => $server->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'kernel_version' => '6.1.0-21-amd64',
+        ]);
+    }
+
+    public function test_service_marks_connection_failures_on_the_server_record(): void
+    {
+        $server = $this->createServerWithSshKey('failed-status-host');
+        $user = User::factory()->admin()->create();
+        $collector = \Mockery::mock(ReadOnlyServerStatusCollector::class);
+        $collector->shouldReceive('collect')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('Host unreachable'));
+
+        $service = new RefreshServerStatusService($collector, app(ServerStatusSnapshotStore::class));
+
+        $this->expectException(ServerStatusCollectionException::class);
+        $this->expectExceptionMessage('Host unreachable');
+
+        try {
+            $service->refresh($server, $user);
+        } finally {
+            $server->refresh();
+
+            $this->assertSame('connection_failed', $server->last_status);
+            $this->assertNull($server->last_seen_at);
+            $this->assertDatabaseCount('server_statuses', 0);
+        }
+    }
+
+    public function test_refresh_job_delegates_to_the_refresh_service(): void
+    {
+        $server = $this->createServerWithSshKey('job-status-host');
+        $user = User::factory()->admin()->create();
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($user));
+
+        $job = new RefreshServerStatusJob($server, $user);
+
+        $job->handle($service);
+    }
+
+    protected function createServerWithSshKey(string $slug): Server
+    {
+        $privateKeyPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('nodepilot-refresh-', true);
+        file_put_contents($privateKeyPath, 'PRIVATE KEY');
+        chmod($privateKeyPath, 0600);
+
+        $sshKey = SshKey::create([
+            'name' => 'Refresh key '.$slug,
+            'slug' => $slug.'-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:'.$slug,
+            'public_key' => 'ssh-ed25519 AAAAC3NzaRefresh refresh@example',
+            'private_key_reference' => $privateKeyPath,
+            'storage_driver' => 'system_path',
+            'generated_by_system' => true,
+            'is_active' => true,
+        ]);
+
+        return Server::create([
+            'name' => 'Refresh Host '.$slug,
+            'slug' => $slug,
+            'host' => $slug.'.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->id,
+            'environment' => 'lab',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+    }
+
+    protected function sampleStatusData(): ServerStatusData
+    {
+        return new ServerStatusData(
+            osName: 'Debian GNU/Linux 12 (bookworm)',
+            osVersion: '12',
+            kernelVersion: '6.1.0-21-amd64',
+            uptimeSeconds: 7123,
+            cpuLoad1: 0.15,
+            cpuLoad5: 0.22,
+            cpuLoad15: 0.31,
+            memoryTotalMb: 15926,
+            memoryUsedMb: 2483,
+            diskTotalKb: 51475008,
+            diskUsedKb: 12538880,
+            filesystem: '/dev/vda1',
+            mountPoint: '/',
+        );
+    }
+}

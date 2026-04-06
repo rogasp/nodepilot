@@ -57,3 +57,13 @@ This issue does not yet:
 - expose a manual refresh action in Filament
 
 Those behaviors will build on top of the current collector and parser in later issues.
+
+## Follow-Up Integration
+
+The collector is now used by a later refresh flow that:
+
+- stores the parsed snapshot in `server_statuses`
+- updates `servers.last_status` and `servers.last_seen_at`
+- exposes a `Test Connection` action on the server view page
+
+The collector itself remains intentionally focused on transport plus parsing so the refresh orchestration can be reused from both synchronous UI actions and queueable jobs.
