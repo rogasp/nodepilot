@@ -112,7 +112,7 @@ class ServerResource extends Resource
                             ->searchable()
                             ->preload()
                             ->required()
-                            ->helperText('Select a stored SSH key record. Password authentication is intentionally unsupported.'),
+                            ->helperText('Select a stored SSH key record. Create it first in the SSH Keys section if needed. Password authentication is intentionally unsupported.'),
                     ]),
                 Section::make('Management')
                     ->columns(1)

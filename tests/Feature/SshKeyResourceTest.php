@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\SshKeys\Pages\CreateSshKey;
 use App\Filament\Resources\SshKeys\Pages\EditSshKey;
 use App\Filament\Resources\SshKeys\Pages\ListSshKeys;
@@ -46,18 +47,27 @@ class SshKeyResourceTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
 
+        $provisioner = \Mockery::mock(SshKeyProvisioner::class);
+        $provisioner->shouldReceive('generate')
+            ->once()
+            ->with('production-key', 'ed25519')
+            ->andReturn([
+                'fingerprint' => 'SHA256:prod-key',
+                'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIProdKey prod@example',
+                'private_key_reference' => 'ssh-keys/production-key',
+                'storage_driver' => 'system_path',
+                'generated_by_system' => true,
+            ]);
+
+        $this->app->instance(SshKeyProvisioner::class, $provisioner);
+
         $this->signInToPanel($admin);
 
         Livewire::test(CreateSshKey::class)
             ->fillForm([
                 'name' => 'Production key',
                 'algorithm' => 'ed25519',
-                'fingerprint' => 'SHA256:prod-key',
-                'storage_driver' => 'system_path',
-                'private_key_reference' => '/secure/keys/prod',
-                'generated_by_system' => false,
                 'is_active' => true,
-                'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIProdKey prod@example',
                 'notes' => 'Primary production SSH key',
             ])
             ->assertSchemaStateSet([
@@ -72,8 +82,42 @@ class SshKeyResourceTest extends TestCase
             'slug' => 'production-key',
             'algorithm' => 'ed25519',
             'fingerprint' => 'SHA256:prod-key',
-            'private_key_reference' => '/secure/keys/prod',
+            'private_key_reference' => 'ssh-keys/production-key',
             'storage_driver' => 'system_path',
+            'generated_by_system' => true,
+        ]);
+    }
+
+    public function test_admin_can_register_an_existing_private_key_reference(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(CreateSshKey::class)
+            ->fillForm([
+                'provisioning_mode' => 'reference_existing',
+                'name' => 'Imported key',
+                'algorithm' => 'rsa',
+                'fingerprint' => 'SHA256:imported-key',
+                'storage_driver' => 'external_secret',
+                'private_key_reference' => 'vault://nodepilot/imported-key',
+                'is_active' => true,
+                'public_key' => 'ssh-rsa AAAAB3NzaImported imported@example',
+                'notes' => 'Imported from existing vault storage',
+            ])
+            ->assertSchemaStateSet([
+                'slug' => 'imported-key',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('ssh_keys', [
+            'name' => 'Imported key',
+            'slug' => 'imported-key',
+            'storage_driver' => 'external_secret',
+            'private_key_reference' => 'vault://nodepilot/imported-key',
+            'generated_by_system' => false,
         ]);
     }
 
