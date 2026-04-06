@@ -24,6 +24,11 @@ final readonly class DockerContainerActionCommand implements SshCommand
         }
     }
 
+    public function transportCapability(): string
+    {
+        return 'docker_container_action';
+    }
+
     /**
      * @return list<string>
      */

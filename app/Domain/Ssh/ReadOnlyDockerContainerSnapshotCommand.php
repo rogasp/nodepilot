@@ -8,6 +8,11 @@ final readonly class ReadOnlyDockerContainerSnapshotCommand implements SshComman
 {
     public function __construct(private Server $server) {}
 
+    public function transportCapability(): string
+    {
+        return 'docker_container_inventory';
+    }
+
     public function actionType(): string
     {
         return 'docker.refresh_container_snapshots';

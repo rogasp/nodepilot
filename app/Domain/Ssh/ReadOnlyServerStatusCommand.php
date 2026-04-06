@@ -8,6 +8,11 @@ final readonly class ReadOnlyServerStatusCommand implements SshCommand
 {
     public function __construct(private Server $server) {}
 
+    public function transportCapability(): string
+    {
+        return 'server_status';
+    }
+
     public function actionType(): string
     {
         return 'server.refresh_status';

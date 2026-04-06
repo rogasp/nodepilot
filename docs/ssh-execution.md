@@ -74,6 +74,7 @@ Later phases can replace the bound runner with another implementation, such as:
 - a hardened runtime wrapper around the system SSH client
 
 See `docs/agent-transport-evaluation.md` for the current recommendation on when an agent is justified and how it should preserve the existing command boundary.
+See `docs/hybrid-transport.md` for the current rule that SSH remains the mandatory bootstrap and fallback transport even if selected workflows later gain another transport.
 
 The rest of the application should continue to depend on `SshCommandRunner` and `SshExecutionService`, not on `ProcessSshCommandRunner` directly.
 

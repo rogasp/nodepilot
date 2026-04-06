@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Domain\Ssh\CommandTransportResolver;
+use App\Domain\Ssh\HybridSshCommandRunner;
 use App\Domain\Ssh\ProcessSshCommandRunner;
 use App\Domain\Ssh\SshCommandRunner;
 use App\Models\DockerProject;
@@ -20,7 +22,25 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(SshCommandRunner::class, ProcessSshCommandRunner::class);
+        $this->app->singleton(CommandTransportResolver::class, function ($app): CommandTransportResolver {
+            /** @var array{fallback?: string, preferences?: array<string, list<string>>} $config */
+            $config = $app['config']->get('nodepilot.command_transport', []);
+
+            return new CommandTransportResolver(
+                transportPreferences: $config['preferences'] ?? [],
+                fallbackTransport: $config['fallback'] ?? 'ssh',
+            );
+        });
+
+        $this->app->singleton(ProcessSshCommandRunner::class);
+        $this->app->tag([ProcessSshCommandRunner::class], 'nodepilot.command_transport_drivers');
+
+        $this->app->bind(SshCommandRunner::class, function ($app): SshCommandRunner {
+            return new HybridSshCommandRunner(
+                drivers: $app->tagged('nodepilot.command_transport_drivers'),
+                resolver: $app->make(CommandTransportResolver::class),
+            );
+        });
     }
 
     /**

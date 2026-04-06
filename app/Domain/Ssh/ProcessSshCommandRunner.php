@@ -7,12 +7,23 @@ use Illuminate\Support\Facades\File;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
-class ProcessSshCommandRunner implements SshCommandRunner
+class ProcessSshCommandRunner implements CommandTransportDriver
 {
     public function __construct(
         private readonly string $sshBinary = 'ssh',
         private readonly int $connectTimeoutSeconds = 10,
     ) {}
+
+    public function transportName(): string
+    {
+        return 'ssh';
+    }
+
+    public function supports(Server $server, SshCommand $command): bool
+    {
+        return $server->connection_type === 'ssh'
+            && $server->auth_method === 'ssh_key';
+    }
 
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {

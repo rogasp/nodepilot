@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Domain\Actions\AuditLogService;
+use App\Domain\Ssh\CommandTransportDriver;
+use App\Domain\Ssh\CommandTransportResolver;
+use App\Domain\Ssh\HybridSshCommandRunner;
 use App\Domain\Ssh\ProcessSshCommandRunner;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
@@ -30,6 +33,7 @@ class SshExecutionAbstractionTest extends TestCase
         );
 
         $result = $service->execute($user, $server, new FakeSshCommand(
+            transportCapability: 'server_status',
             actionType: 'server.refresh_status',
             targetType: 'server',
             targetName: $server->slug,
@@ -57,6 +61,7 @@ class SshExecutionAbstractionTest extends TestCase
         );
 
         $result = $service->execute(null, $server, new FakeSshCommand(
+            transportCapability: 'docker_container_action',
             actionType: 'docker.container.restart',
             targetType: 'container',
             targetName: 'nginx',
@@ -86,6 +91,7 @@ class SshExecutionAbstractionTest extends TestCase
 
         try {
             $service->execute(null, $server, new FakeSshCommand(
+                transportCapability: 'server_status',
                 actionType: 'server.refresh_status',
                 targetType: 'server',
                 targetName: $server->slug,
@@ -128,6 +134,7 @@ class SshExecutionAbstractionTest extends TestCase
 
         $runner = new ProcessSshCommandRunner($fakeSshBinary, 15);
         $result = $runner->run($server, new FakeSshCommand(
+            transportCapability: 'server_status',
             actionType: 'server.refresh_status',
             targetType: 'server',
             targetName: $server->slug,
@@ -172,6 +179,7 @@ class SshExecutionAbstractionTest extends TestCase
 
         $runner = new ProcessSshCommandRunner($fakeSshBinary, 15);
         $result = $runner->run($server, new FakeSshCommand(
+            transportCapability: 'docker_container_inventory',
             actionType: 'docker.refresh_container_snapshots',
             targetType: 'server',
             targetName: $server->slug,
@@ -266,11 +274,72 @@ class SshExecutionAbstractionTest extends TestCase
         $this->expectExceptionMessage('Only system_path SSH key storage is supported by the current SSH runner.');
 
         $runner->run($server, new FakeSshCommand(
+            transportCapability: 'server_status',
             actionType: 'server.refresh_status',
             targetType: 'server',
             targetName: $server->slug,
             command: ['true'],
         ));
+    }
+
+    public function test_transport_resolver_always_appends_ssh_as_fallback(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $resolver = new CommandTransportResolver([
+            'server_status' => ['runtime-agent'],
+        ], 'ssh');
+
+        $transports = $resolver->preferredTransports($server, new FakeSshCommand(
+            transportCapability: 'server_status',
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+
+        $this->assertSame(['runtime-agent', 'ssh'], $transports);
+    }
+
+    public function test_hybrid_runner_uses_the_first_supported_transport(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $runner = new HybridSshCommandRunner([
+            new FakeCommandTransportDriver('runtime-agent', true, new SshExecutionResult(0, 'agent', '')),
+            new FakeCommandTransportDriver('ssh', true, new SshExecutionResult(0, 'ssh', '')),
+        ], new CommandTransportResolver([
+            'server_status' => ['runtime-agent'],
+        ]));
+
+        $result = $runner->run($server, new FakeSshCommand(
+            transportCapability: 'server_status',
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+
+        $this->assertSame('agent', $result->output);
+    }
+
+    public function test_hybrid_runner_falls_back_to_ssh_when_preferred_transport_is_unavailable(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $runner = new HybridSshCommandRunner([
+            new FakeCommandTransportDriver('runtime-agent', false, new SshExecutionResult(0, 'agent', '')),
+            new FakeCommandTransportDriver('ssh', true, new SshExecutionResult(0, 'ssh', '')),
+        ], new CommandTransportResolver([
+            'server_status' => ['runtime-agent'],
+        ]));
+
+        $result = $runner->run($server, new FakeSshCommand(
+            transportCapability: 'server_status',
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+
+        $this->assertSame('ssh', $result->output);
     }
 
     /**
@@ -324,6 +393,7 @@ final readonly class FakeSshCommand implements SshCommand
      * @param  array<string, mixed>  $parameters
      */
     public function __construct(
+        private string $transportCapability,
         private string $actionType,
         private string $targetType,
         private string $targetName,
@@ -331,6 +401,11 @@ final readonly class FakeSshCommand implements SshCommand
         private array $parameters = [],
         private int $timeoutSeconds = 30,
     ) {}
+
+    public function transportCapability(): string
+    {
+        return $this->transportCapability;
+    }
 
     public function actionType(): string
     {
@@ -380,5 +455,29 @@ final readonly class ThrowingSshCommandRunner implements SshCommandRunner
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {
         throw new RuntimeException($this->message);
+    }
+}
+
+final readonly class FakeCommandTransportDriver implements CommandTransportDriver
+{
+    public function __construct(
+        private string $transportName,
+        private bool $supports,
+        private SshExecutionResult $result,
+    ) {}
+
+    public function transportName(): string
+    {
+        return $this->transportName;
+    }
+
+    public function supports(Server $server, SshCommand $command): bool
+    {
+        return $this->supports;
+    }
+
+    public function run(Server $server, SshCommand $command): SshExecutionResult
+    {
+        return $this->result;
     }
 }

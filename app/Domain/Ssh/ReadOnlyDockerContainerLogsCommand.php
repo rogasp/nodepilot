@@ -16,6 +16,11 @@ final readonly class ReadOnlyDockerContainerLogsCommand implements SshCommand
         private ContainerSnapshot $containerSnapshot,
     ) {}
 
+    public function transportCapability(): string
+    {
+        return 'docker_container_logs';
+    }
+
     public function actionType(): string
     {
         return 'docker.container.view_logs';

@@ -4,6 +4,8 @@ namespace App\Domain\Ssh;
 
 interface SshCommand
 {
+    public function transportCapability(): string;
+
     public function actionType(): string;
 
     public function targetType(): string;
