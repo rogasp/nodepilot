@@ -136,6 +136,7 @@
                                     <tbody class="divide-y divide-gray-200 bg-white dark:divide-white/10 dark:bg-gray-900">
                                         @foreach ($containers as $container)
                                             <tr
+                                                wire:key="container-row-{{ $container['id'] }}"
                                                 x-data="{
                                                     open: false,
                                                     top: 0,
@@ -293,11 +294,19 @@
         >
             <div x-on:click="logModalOpen = false; $wire.closeContainerLogsModal()" class="absolute inset-0 bg-gray-950/50 backdrop-blur-sm"></div>
 
-            <div class="relative z-[121] flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+            <div class="relative z-[121] flex h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
                 <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-white/10">
                     <div>
                         <h3 class="text-lg font-semibold text-gray-950 dark:text-white">Container Logs</h3>
                         <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">{{ $this->containerLogsContainerName ?? 'Selected container' }}</p>
+                    </div>
+
+                    <div wire:loading.delay.flex wire:target="openContainerLogsModal" class="hidden items-center gap-3 rounded-full bg-gray-100 px-4 py-2 text-sm text-gray-700 dark:bg-white/5 dark:text-gray-200">
+                        <svg class="h-4 w-4 animate-spin text-sky-500 dark:text-sky-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path>
+                        </svg>
+                        Loading logs...
                     </div>
 
                     <button
@@ -312,29 +321,21 @@
                     </button>
                 </div>
 
-                <div class="min-h-[22rem] flex-1 overflow-auto bg-gray-950 px-6 py-5 text-sm text-gray-100">
-                    <div wire:loading.delay.flex wire:target="openContainerLogsModal" class="h-full items-center justify-center">
-                        <div class="inline-flex items-center gap-3 rounded-full bg-white/5 px-4 py-2 text-sm text-gray-200">
-                            <svg class="h-4 w-4 animate-spin text-sky-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path>
-                            </svg>
-                            Loading logs...
+                <div class="min-h-0 flex-1 bg-gray-950">
+                    <div class="h-full overflow-y-auto px-6 py-5 text-sm text-gray-100">
+                        <div wire:loading.remove wire:target="openContainerLogsModal">
+                            @if ($this->containerLogsError)
+                                <div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+                                    {{ $this->containerLogsError }}
+                                </div>
+                            @elseif (filled($this->containerLogsOutput))
+                                <pre class="whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-gray-100">{{ $this->containerLogsOutput }}</pre>
+                            @else
+                                <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-gray-300">
+                                    No log output was returned for this container.
+                                </div>
+                            @endif
                         </div>
-                    </div>
-
-                    <div wire:loading.remove wire:target="openContainerLogsModal">
-                        @if ($this->containerLogsError)
-                            <div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-                                {{ $this->containerLogsError }}
-                            </div>
-                        @elseif (filled($this->containerLogsOutput))
-                            <pre class="whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-gray-100">{{ $this->containerLogsOutput }}</pre>
-                        @else
-                            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-gray-300">
-                                No log output was returned for this container.
-                            </div>
-                        @endif
                     </div>
                 </div>
             </div>
