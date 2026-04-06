@@ -25,8 +25,7 @@ The resource currently allows editing these inventory fields:
 - `port`
 - `connection_type`
 - `ssh_user`
-- `auth_method`
-- `ssh_key_name`
+- `ssh_key_id`
 - `environment`
 - `is_active`
 - `tags`
@@ -52,8 +51,8 @@ These values are displayed as read-only metadata in the resource and are intende
 - `ssh_user` is required and limited to 255 characters
 - `environment` is required and limited to the current v1 options: `home`, `lab`, `prod`, `test`
 - `connection_type` is required and currently limited to `ssh`
-- `auth_method` is required and currently limited to `ssh_key`
-- `ssh_key_name` is optional and limited to 255 characters
+- `auth_method` is fixed internally to `ssh_key`
+- `ssh_key_id` is required and must reference an active managed SSH key
 - `tags` is optional and stored as a JSON array
 - `is_active` is a required boolean value
 

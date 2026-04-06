@@ -27,6 +27,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - Authorization model: [docs/authorization.md](docs/authorization.md)
 - Audit log foundation: [docs/audit-log.md](docs/audit-log.md)
 - Server resource: [docs/server-resource.md](docs/server-resource.md)
+- SSH key management: [docs/ssh-keys.md](docs/ssh-keys.md)
 
 ## Local Development
 

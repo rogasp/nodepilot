@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Models\Server;
+use App\Models\SshKey;
 use App\Policies\ServerPolicy;
+use App\Policies\SshKeyPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -23,5 +25,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(Server::class, ServerPolicy::class);
+        Gate::policy(SshKey::class, SshKeyPolicy::class);
     }
 }

@@ -29,6 +29,12 @@ For the `Server` domain:
 - `admin` can view and manage server records
 - `admin` can execute privileged server actions
 
+For the `SSH key` domain:
+
+- only `admin` can view managed SSH keys
+- only `admin` can create or update managed SSH keys
+- `viewer` has no direct access to SSH key inventory
+
 ## Implementation Notes
 
 - Role information is stored on the `users.role` column.

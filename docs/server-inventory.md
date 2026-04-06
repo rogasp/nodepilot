@@ -18,7 +18,7 @@ It is the foundation for later status collection, Docker visibility, controlled 
 | `connection_type` | string | Connection strategy, currently expected to be `ssh` |
 | `ssh_user` | string | Remote username used for the SSH session |
 | `auth_method` | string | Authentication strategy, currently expected to be `ssh_key` |
-| `ssh_key_name` | string, nullable | Reference name for the SSH key to use |
+| `ssh_key_id` | foreign key, nullable | Reference to a managed SSH key record |
 | `environment` | string | Environment grouping such as `home`, `lab`, `prod`, or `test` |
 | `has_docker` | boolean | Whether Docker is expected to be available |
 | `is_active` | boolean | Whether the record is currently managed by the panel |
@@ -32,6 +32,7 @@ It is the foundation for later status collection, Docker visibility, controlled 
 - `slug` is unique because later Filament resources and related records need a stable identifier.
 - `environment` is stored as a string for now so we can validate allowed values in the application layer before locking the database schema further.
 - `connection_type` and `auth_method` are explicit even though v1 only supports SSH, because they make the model easier to evolve without changing its purpose.
+- `ssh_key_id` points to a managed SSH key record so server onboarding can use a reviewed key reference instead of a free-text key name.
 - `tags` is stored as JSON to keep inventory labels flexible without introducing extra tables in v1.
 - `last_seen_at` and `last_status` are nullable because a server can exist in inventory before the first successful contact.
 

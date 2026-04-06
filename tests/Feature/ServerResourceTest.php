@@ -7,6 +7,7 @@ use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\Server;
+use App\Models\SshKey;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -100,6 +101,17 @@ class ServerResourceTest extends TestCase
     public function test_admin_can_create_a_server_from_the_resource(): void
     {
         $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Production key',
+            'slug' => 'production-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:prod-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIProdKey prod@example',
+            'private_key_reference' => '/secure/keys/prod',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
 
         $this->signInToPanel($admin);
 
@@ -111,8 +123,7 @@ class ServerResourceTest extends TestCase
                 'port' => 2222,
                 'connection_type' => 'ssh',
                 'ssh_user' => 'nodepilot',
-                'auth_method' => 'ssh_key',
-                'ssh_key_name' => 'nodepilot-prod',
+                'ssh_key_id' => $sshKey->id,
                 'environment' => 'prod',
                 'is_active' => true,
                 'tags' => ['docker', 'gateway'],
@@ -131,6 +142,7 @@ class ServerResourceTest extends TestCase
             'environment' => 'prod',
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->id,
             'has_docker' => false,
         ]);
     }
@@ -138,6 +150,18 @@ class ServerResourceTest extends TestCase
     public function test_admin_can_update_a_server_from_the_resource(): void
     {
         $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Lab key',
+            'slug' => 'lab-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:lab-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILabKey lab@example',
+            'private_key_reference' => '/secure/keys/lab',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
         $server = Server::create([
             'name' => 'Initial Host',
             'slug' => 'initial-host',
@@ -146,8 +170,21 @@ class ServerResourceTest extends TestCase
             'connection_type' => 'ssh',
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->id,
             'environment' => 'test',
             'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        $updatedSshKey = SshKey::create([
+            'name' => 'Updated key',
+            'slug' => 'updated-key',
+            'algorithm' => 'rsa',
+            'fingerprint' => 'SHA256:updated-key',
+            'public_key' => 'ssh-rsa AAAAB3NzaUpdated updated@example',
+            'private_key_reference' => '/secure/keys/updated',
+            'storage_driver' => 'external_secret',
+            'generated_by_system' => true,
             'is_active' => true,
         ]);
 
@@ -162,8 +199,7 @@ class ServerResourceTest extends TestCase
                 'port' => 2200,
                 'connection_type' => 'ssh',
                 'ssh_user' => 'ops',
-                'auth_method' => 'ssh_key',
-                'ssh_key_name' => 'nodepilot-test',
+                'ssh_key_id' => $updatedSshKey->id,
                 'environment' => 'lab',
                 'is_active' => false,
                 'tags' => ['ops', 'lab'],
@@ -182,5 +218,7 @@ class ServerResourceTest extends TestCase
         $this->assertTrue($server->has_docker);
         $this->assertFalse($server->is_active);
         $this->assertSame(['ops', 'lab'], $server->tags);
+        $this->assertSame($updatedSshKey->id, $server->ssh_key_id);
     }
 }
+

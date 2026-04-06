@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'connection_type',
     'ssh_user',
     'auth_method',
-    'ssh_key_name',
+    'ssh_key_id',
     'environment',
     'has_docker',
     'is_active',
@@ -39,5 +40,10 @@ class Server extends Model
     public function actions(): HasMany
     {
         return $this->hasMany(ServerAction::class);
+    }
+
+    public function sshKey(): BelongsTo
+    {
+        return $this->belongsTo(SshKey::class);
     }
 }

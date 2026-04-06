@@ -7,9 +7,11 @@ use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\Server;
+use App\Models\SshKey;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -84,7 +86,8 @@ class ServerResource extends Resource
                     ->schema([
                         TextInput::make('host')
                             ->required()
-                            ->maxLength(255),
+                            ->maxLength(255)
+                            ->helperText('Accepts a hostname, IPv4 address, or IPv6 address.'),
                         TextInput::make('port')
                             ->required()
                             ->numeric()
@@ -100,16 +103,16 @@ class ServerResource extends Resource
                         TextInput::make('ssh_user')
                             ->required()
                             ->maxLength(255),
-                        Select::make('auth_method')
-                            ->required()
-                            ->default('ssh_key')
-                            ->options([
-                                'ssh_key' => 'SSH key',
-                            ]),
-                        TextInput::make('ssh_key_name')
+                        Hidden::make('auth_method')
+                            ->default('ssh_key'),
+                        Select::make('ssh_key_id')
                             ->label('SSH key')
-                            ->helperText('Temporary field until dedicated SSH key management is added.')
-                            ->maxLength(255),
+                            ->relationship('sshKey', 'name', fn ($query) => $query->where('is_active', true))
+                            ->getOptionLabelFromRecordUsing(fn (SshKey $record): string => "{$record->name} ({$record->fingerprint})")
+                            ->searchable()
+                            ->preload()
+                            ->required()
+                            ->helperText('Select a stored SSH key record. Password authentication is intentionally unsupported.'),
                     ]),
                 Section::make('Management')
                     ->columns(1)
@@ -163,6 +166,9 @@ class ServerResource extends Resource
                     ->sortable(),
                 TextColumn::make('ssh_user')
                     ->label('SSH user')
+                    ->toggleable(),
+                TextColumn::make('sshKey.name')
+                    ->label('SSH key')
                     ->toggleable(),
                 IconColumn::make('has_docker')
                     ->label('Docker')
