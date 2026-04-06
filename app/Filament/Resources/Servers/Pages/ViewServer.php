@@ -12,6 +12,7 @@ use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
 use App\Models\Server;
+use App\Models\ServerAction;
 use App\Models\ServerStatus;
 use App\Models\User;
 use Carbon\CarbonInterval;
@@ -39,6 +40,10 @@ class ViewServer extends ViewRecord
     public ?string $containerLogsError = null;
 
     public ?string $containerLogsContainerName = null;
+
+    public bool $isActionHistoryModalOpen = false;
+
+    public ?array $selectedActionHistory = null;
 
     protected function getHeaderActions(): array
     {
@@ -196,6 +201,46 @@ class ViewServer extends ViewRecord
         $this->containerLogsContainerName = null;
     }
 
+    public function openActionHistoryModal(int | string $actionId): void
+    {
+        $action = ServerAction::query()
+            ->with('user')
+            ->whereBelongsTo($this->getRecord())
+            ->find((int) $actionId);
+
+        if (! $action instanceof ServerAction) {
+            Notification::make()
+                ->title('Action details unavailable')
+                ->body('Only recent actions for this server can be viewed.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->selectedActionHistory = [
+            'action_label' => $this->formatActionType($action->action_type),
+            'status_label' => str($action->status)->replace('_', ' ')->title()->value(),
+            'status_color' => $this->historyStatusColor($action->status),
+            'target' => $action->target_name,
+            'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
+            'actor' => $action->user?->name ?? 'System',
+            'started_at' => $action->started_at?->toDateTimeString() ?? 'Not recorded',
+            'finished_at' => $action->finished_at?->toDateTimeString() ?? 'Still running',
+            'duration' => $this->formatActionDuration($action),
+            'error_text' => $action->error_text,
+            'output_text' => $action->output_text,
+        ];
+
+        $this->isActionHistoryModalOpen = true;
+    }
+
+    public function closeActionHistoryModal(): void
+    {
+        $this->isActionHistoryModalOpen = false;
+        $this->selectedActionHistory = null;
+    }
+
     public function refreshLiveData(): void
     {
         $this->refreshRecordContext();
@@ -297,6 +342,31 @@ class ViewServer extends ViewRecord
             ->all();
     }
 
+    public function getRecentActionHistory(): array
+    {
+        return ServerAction::query()
+            ->with('user')
+            ->whereBelongsTo($this->getRecord())
+            ->orderByDesc('started_at')
+            ->orderByDesc('id')
+            ->limit(12)
+            ->get()
+            ->map(fn (ServerAction $action): array => [
+                'id' => $action->id,
+                'action_label' => $this->formatActionType($action->action_type),
+                'status_label' => str($action->status)->replace('_', ' ')->title()->value(),
+                'status_color' => $this->historyStatusColor($action->status),
+                'target' => $action->target_name,
+                'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
+                'actor' => $action->user?->name ?? 'System',
+                'started_at' => $action->started_at?->toDateTimeString() ?? 'Not recorded',
+                'finished_at' => $action->finished_at?->toDateTimeString() ?? 'Still running',
+                'duration' => $this->formatActionDuration($action),
+                'has_details' => filled($action->error_text) || filled($action->output_text),
+            ])
+            ->all();
+    }
+
     protected function recordWithRelations(): Server
     {
         /** @var Server $record */
@@ -383,5 +453,36 @@ class ViewServer extends ViewRecord
             'value' => sprintf('%s: %.1f%% used', $snapshot->mount_point, ($snapshot->disk_used_kb / $snapshot->disk_total_kb) * 100),
             'percent' => max(0, min(100, $percent)),
         ];
+    }
+
+    protected function formatActionType(string $actionType): string
+    {
+        return str($actionType)
+            ->replace(['.', '_'], ' ')
+            ->title()
+            ->value();
+    }
+
+    protected function historyStatusColor(string $status): string
+    {
+        return match ($status) {
+            ServerAction::STATUS_SUCCEEDED => 'success',
+            ServerAction::STATUS_FAILED => 'danger',
+            ServerAction::STATUS_RUNNING => 'info',
+            default => 'gray',
+        };
+    }
+
+    protected function formatActionDuration(ServerAction $action): string
+    {
+        if ($action->started_at === null || $action->finished_at === null) {
+            return 'In progress';
+        }
+
+        $seconds = max(1, $action->finished_at->diffInSeconds($action->started_at));
+
+        return CarbonInterval::seconds($seconds)
+            ->cascade()
+            ->forHumans(short: true);
     }
 }

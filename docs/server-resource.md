@@ -57,6 +57,17 @@ The detail view now surfaces both observed runtime metadata and the latest persi
 - memory usage
 - root filesystem usage
 
+The server view also exposes an `Action History` tab backed by recent `server_actions` rows for the current server. That history is intended to keep operator context close to where actions are triggered. The current presentation shows:
+
+- action type as a human-readable label
+- action status with visual distinction for success, failure, and running work
+- target name and target type
+- initiating user or `System` for background-initiated work
+- started and finished timestamps
+- short duration summary when both timestamps are present
+- a compact default overview without dumping large raw output inline
+- a per-action `View` option from the row menu when the operator needs full `error_text` or `output_text`
+
 If no snapshot exists yet, the view explicitly renders `Missing` and `Not collected yet` instead of showing empty values.
 If the latest snapshot is older than 15 minutes, the status is shown as `Stale`.
 

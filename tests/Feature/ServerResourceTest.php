@@ -19,6 +19,7 @@ use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\ContainerSnapshot;
 use App\Models\Server;
+use App\Models\ServerAction;
 use App\Models\ServerStatus;
 use App\Models\SshKey;
 use App\Models\User;
@@ -704,6 +705,99 @@ class ServerResourceTest extends TestCase
             ->assertSeeHtml('wire:poll.10s')
             ->assertSee('Stale')
             ->assertSee('2026-04-06 11:15:00');
+    }
+
+    public function test_view_page_shows_recent_server_action_history_for_the_current_server(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $admin = User::factory()->admin()->create(['name' => 'Ops Admin']);
+        $server = $this->createServerWithManagedSshKey('history-host');
+        $otherServer = $this->createServerWithManagedSshKey('other-history-host');
+
+        ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => $admin->id,
+            'action_type' => 'docker.container.restart',
+            'target_type' => 'container',
+            'target_name' => 'nodepilot-web-1',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+            'output_text' => 'Container restarted successfully.',
+            'started_at' => now()->subMinutes(2),
+            'finished_at' => now()->subMinutes(2)->addSeconds(4),
+        ]);
+
+        ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => null,
+            'action_type' => 'server.refresh_status',
+            'target_type' => 'server',
+            'target_name' => $server->name,
+            'status' => ServerAction::STATUS_FAILED,
+            'error_text' => 'SSH handshake timed out.',
+            'started_at' => now()->subMinute(),
+            'finished_at' => now()->subMinute()->addSeconds(9),
+        ]);
+
+        ServerAction::create([
+            'server_id' => $otherServer->id,
+            'user_id' => $admin->id,
+            'action_type' => 'docker.container.stop',
+            'target_type' => 'container',
+            'target_name' => 'other-service',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+            'output_text' => 'Should not appear.',
+            'started_at' => now()->subSeconds(30),
+            'finished_at' => now()->subSeconds(28),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Docker Container Restart')
+            ->assertSee('Server Refresh Status')
+            ->assertSee('Details available')
+            ->assertSee('View')
+            ->assertSee('Succeeded')
+            ->assertSee('Failed')
+            ->assertSee('nodepilot-web-1')
+            ->assertSee($server->name)
+            ->assertSee('Ops Admin')
+            ->assertSee('System')
+            ->assertDontSee('SSH handshake timed out.')
+            ->assertDontSee('other-service')
+            ->assertDontSee('Should not appear.');
+    }
+
+    public function test_view_page_can_open_action_history_details_modal(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $admin = User::factory()->admin()->create(['name' => 'Ops Admin']);
+        $server = $this->createServerWithManagedSshKey('history-modal-host');
+
+        $action = ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => $admin->id,
+            'action_type' => 'docker.refresh_container_snapshots',
+            'target_type' => 'server',
+            'target_name' => $server->name,
+            'status' => ServerAction::STATUS_SUCCEEDED,
+            'output_text' => '{"Status":"Up 22 hours"}',
+            'started_at' => now()->subMinute(),
+            'finished_at' => now()->subMinute()->addSeconds(3),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->call('openActionHistoryModal', (string) $action->id)
+            ->assertSet('isActionHistoryModalOpen', true)
+            ->assertSet('selectedActionHistory.action_label', 'Docker Refresh Container Snapshots')
+            ->assertSee('Docker Refresh Container Snapshots')
+            ->assertSee($server->name)
+            ->assertSee('Ops Admin')
+            ->assertSee('{"Status":"Up 22 hours"}');
     }
 
     protected function createServerWithManagedSshKey(string $slug): Server

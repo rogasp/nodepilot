@@ -2,11 +2,12 @@
     @php($status = $this->getLatestStatusPanel())
     @php($runtimeMetadata = $this->getRuntimeMetadataItems())
     @php($containers = $this->getDockerContainers())
+    @php($recentActions = $this->getRecentActionHistory())
 
     <div
         wire:poll.visible.{{ $this->liveRefreshInterval() }}="refreshLiveData"
         class="space-y-6"
-        x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen') }"
+        x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen'), historyModalOpen: $wire.entangle('isActionHistoryModalOpen') }"
     >
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
@@ -278,9 +279,116 @@
                 </div>
 
                 <div x-show="tab === 'history'" x-cloak>
-                    <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
-                        Reserved for action history and audit-focused server activity in a later iteration.
-                    </div>
+                    @if ($recentActions === [])
+                        <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
+                            No server-scoped actions have been recorded yet.
+                        </div>
+                    @else
+                        <div class="space-y-3">
+                            @foreach ($recentActions as $action)
+                                <article
+                                    wire:key="action-history-{{ $action['id'] }}"
+                                    x-data="{
+                                        open: false,
+                                        top: 0,
+                                        left: 0,
+                                        placement: 'down',
+                                        toggleMenu() {
+                                            if (this.open) {
+                                                this.open = false;
+                                                return;
+                                            }
+
+                                            const rect = this.$refs.button.getBoundingClientRect();
+                                            const estimatedMenuHeight = 56;
+                                            this.placement = window.innerHeight - rect.bottom > estimatedMenuHeight + 24 ? 'down' : 'up';
+                                            this.top = this.placement === 'up' ? rect.top - 8 : rect.bottom + 8;
+                                            this.left = rect.right;
+                                            this.open = true;
+                                        },
+                                    }"
+                                    class="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5"
+                                >
+                                    <div class="flex items-start justify-between gap-4">
+                                        <div class="min-w-0 flex-1 space-y-3">
+                                            <div class="flex flex-wrap items-center gap-3">
+                                                <h3 class="text-sm font-semibold text-gray-950 dark:text-white">{{ $action['action_label'] }}</h3>
+                                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ match ($action['status_color']) {
+                                                    'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                                                    'danger' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+                                                    'info' => 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+                                                    default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
+                                                } }}">
+                                                    {{ $action['status_label'] }}
+                                                </span>
+                                                @if ($action['has_details'])
+                                                    <span class="text-xs text-gray-500 dark:text-gray-400">Details available</span>
+                                                @endif
+                                            </div>
+
+                                            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                                                <div>
+                                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Target</div>
+                                                    <div class="mt-1 truncate text-sm text-gray-800 dark:text-gray-200">{{ $action['target'] }}</div>
+                                                </div>
+                                                <div>
+                                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Type</div>
+                                                    <div class="mt-1 text-sm text-gray-800 dark:text-gray-200">{{ $action['target_type'] }}</div>
+                                                </div>
+                                                <div>
+                                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Actor</div>
+                                                    <div class="mt-1 text-sm text-gray-800 dark:text-gray-200">{{ $action['actor'] }}</div>
+                                                </div>
+                                                <div>
+                                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Started</div>
+                                                    <div class="mt-1 text-sm text-gray-800 dark:text-gray-200">{{ $action['started_at'] }}</div>
+                                                </div>
+                                                <div>
+                                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Duration</div>
+                                                    <div class="mt-1 text-sm text-gray-800 dark:text-gray-200">{{ $action['duration'] }}</div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div x-on:keydown.escape.window="open = false" x-on:scroll.window="open = false" x-on:resize.window="open = false" class="shrink-0">
+                                            <button
+                                                x-ref="button"
+                                                type="button"
+                                                x-on:click="toggleMenu()"
+                                                class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10"
+                                                aria-label="Open action history menu"
+                                            >
+                                                <span class="sr-only">Open action history menu</span>
+                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                    <circle cx="8" cy="3" r="1.25" />
+                                                    <circle cx="8" cy="8" r="1.25" />
+                                                    <circle cx="8" cy="13" r="1.25" />
+                                                </svg>
+                                            </button>
+
+                                            <template x-teleport="body">
+                                                <div
+                                                    x-show="open"
+                                                    x-cloak
+                                                    x-on:click.outside="open = false"
+                                                    x-bind:style="placement === 'up'
+                                                        ? `top: ${top}px; left: ${left}px; transform: translate(-100%, -100%);`
+                                                        : `top: ${top}px; left: ${left}px; transform: translateX(-100%);`"
+                                                    class="fixed z-[100] w-32 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-white/10 dark:bg-gray-900"
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        x-on:click="open = false; historyModalOpen = true; $wire.openActionHistoryModal({{ $action['id'] }})"
+                                                        class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5"
+                                                    >View</button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </article>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
 
                 <div x-show="tab === 'notes'" x-cloak>
@@ -341,6 +449,86 @@
                             @endif
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <div
+            x-show="historyModalOpen"
+            x-cloak
+            class="fixed inset-0 z-[120] flex items-center justify-center p-4"
+        >
+            <div x-on:click="historyModalOpen = false; $wire.closeActionHistoryModal()" class="absolute inset-0 bg-gray-950/50 backdrop-blur-sm"></div>
+
+            <div class="relative z-[121] flex h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-white/10">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $this->selectedActionHistory['action_label'] ?? 'Action Details' }}</h3>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">{{ $this->selectedActionHistory['target'] ?? 'Selected action' }}</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        x-on:click="historyModalOpen = false; $wire.closeActionHistoryModal()"
+                        class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-gray-500 transition hover:bg-gray-50 hover:text-gray-700 dark:border-white/10 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white"
+                        aria-label="Close action history details"
+                    >
+                        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path fill-rule="evenodd" d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72 4.72a.75.75 0 1 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 0 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                    @if ($this->selectedActionHistory)
+                        <div class="space-y-5">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ match ($this->selectedActionHistory['status_color']) {
+                                    'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                                    'danger' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+                                    'info' => 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+                                    default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
+                                } }}">
+                                    {{ $this->selectedActionHistory['status_label'] }}
+                                </span>
+                            </div>
+
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Target</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $this->selectedActionHistory['target'] }}</div>
+                                    <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $this->selectedActionHistory['target_type'] }}</div>
+                                </div>
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Actor</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $this->selectedActionHistory['actor'] }}</div>
+                                </div>
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Started</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $this->selectedActionHistory['started_at'] }}</div>
+                                </div>
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Finished</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $this->selectedActionHistory['finished_at'] }}</div>
+                                    <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Duration: {{ $this->selectedActionHistory['duration'] }}</div>
+                                </div>
+                            </div>
+
+                            @if (filled($this->selectedActionHistory['error_text']))
+                                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 dark:border-rose-500/20 dark:bg-rose-500/10">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-rose-700 dark:text-rose-300">Error</div>
+                                    <pre class="mt-3 whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-rose-900 dark:text-rose-100">{{ $this->selectedActionHistory['error_text'] }}</pre>
+                                </div>
+                            @endif
+
+                            @if (filled($this->selectedActionHistory['output_text']))
+                                <div class="rounded-2xl border border-gray-200 bg-gray-50 px-4 py-4 dark:border-white/10 dark:bg-gray-950">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Output</div>
+                                    <pre class="mt-3 whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-gray-900 dark:text-gray-100">{{ $this->selectedActionHistory['output_text'] }}</pre>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>

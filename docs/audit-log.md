@@ -52,3 +52,13 @@ This keeps future server and Docker services from directly managing audit log pe
 - `parameters_json` is intentionally flexible because different action types will need different payloads.
 - `output_text` and `error_text` are intentionally short-form fields for operator context, not full log archives.
 - `target_type` and `target_name` allow one table to support server, container, and compose actions without schema churn.
+
+## Current Operator Surface
+
+The server view now consumes recent `server_actions` rows directly in its `Action History` tab.
+That operator-facing view is intentionally scoped to the current server and emphasizes:
+
+- recent action type and target context
+- visual status distinction for succeeded, failed, and running work
+- initiating user versus system-initiated background activity
+- a compact overview first, with full `error_text` and `output_text` available through the per-action `View` drilldown
