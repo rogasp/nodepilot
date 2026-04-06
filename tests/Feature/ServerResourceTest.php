@@ -337,6 +337,7 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Inventory')
             ->assertSee('Latest Status')
+            ->assertSeeHtml('wire:poll.visible.10s="refreshLiveData"')
             ->assertSee('Runtime Metadata')
             ->assertSee('Docker Containers')
             ->assertSee('Fresh')
@@ -350,6 +351,80 @@ class ServerResourceTest extends TestCase
             ->assertSee('0.15 / 0.22 / 0.31')
             ->assertSee('2400 / 16000 MB')
             ->assertSee('/: 25.0% used');
+    }
+
+    public function test_view_page_live_refresh_updates_runtime_snapshot_without_full_page_reload(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $viewer = User::factory()->viewer()->create();
+        $server = $this->createServerWithManagedSshKey('live-refresh-host');
+
+        ServerStatus::create([
+            'server_id' => $server->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'os_version' => '12',
+            'kernel_version' => '6.1.0-21-amd64',
+            'uptime_seconds' => 7200,
+            'cpu_load_1' => 0.15,
+            'cpu_load_5' => 0.22,
+            'cpu_load_15' => 0.31,
+            'memory_total_mb' => 16000,
+            'memory_used_mb' => 2400,
+            'disk_total_kb' => 50000000,
+            'disk_used_kb' => 12500000,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'docker_version' => '28.0.4',
+            'docker_compose_version' => '2.35.1',
+            'collected_at' => now()->subMinute(),
+        ]);
+
+        $server->forceFill([
+            'has_docker' => true,
+            'last_status' => 'online',
+            'last_seen_at' => now()->subMinute(),
+        ])->save();
+
+        $this->signInToPanel($viewer);
+
+        $component = Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('0.15 / 0.22 / 0.31')
+            ->assertSee('2400 / 16000 MB')
+            ->assertSee('2026-04-06 11:59:00');
+
+        Carbon::setTestNow('2026-04-06 12:01:30');
+
+        ServerStatus::create([
+            'server_id' => $server->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'os_version' => '12',
+            'kernel_version' => '6.1.0-21-amd64',
+            'uptime_seconds' => 7290,
+            'cpu_load_1' => 0.55,
+            'cpu_load_5' => 0.44,
+            'cpu_load_15' => 0.39,
+            'memory_total_mb' => 16000,
+            'memory_used_mb' => 3100,
+            'disk_total_kb' => 50000000,
+            'disk_used_kb' => 13000000,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'docker_version' => '28.0.4',
+            'docker_compose_version' => '2.35.1',
+            'collected_at' => now(),
+        ]);
+
+        $server->forceFill([
+            'last_status' => 'online',
+            'last_seen_at' => now(),
+        ])->save();
+
+        $component
+            ->call('refreshLiveData')
+            ->assertSee('0.55 / 0.44 / 0.39')
+            ->assertSee('3100 / 16000 MB')
+            ->assertSee('2026-04-06 12:01:30');
     }
 
     public function test_edit_page_does_not_use_runtime_metadata_as_primary_context(): void
@@ -626,6 +701,7 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($viewer);
 
         Livewire::test(ListServers::class)
+            ->assertSeeHtml('wire:poll.10s')
             ->assertSee('Stale')
             ->assertSee('2026-04-06 11:15:00');
     }

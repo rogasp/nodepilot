@@ -3,7 +3,11 @@
     @php($runtimeMetadata = $this->getRuntimeMetadataItems())
     @php($containers = $this->getDockerContainers())
 
-    <div class="space-y-6" x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen') }">
+    <div
+        wire:poll.visible.{{ $this->liveRefreshInterval() }}="refreshLiveData"
+        class="space-y-6"
+        x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen') }"
+    >
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
                 <div class="mb-5 flex items-start justify-between gap-4">

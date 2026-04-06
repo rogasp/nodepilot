@@ -30,6 +30,8 @@ class ViewServer extends ViewRecord
 
     protected const STATUS_STALE_AFTER_MINUTES = 15;
 
+    protected const LIVE_REFRESH_INTERVAL = '10s';
+
     public bool $isContainerLogsModalOpen = false;
 
     public ?string $containerLogsOutput = null;
@@ -192,6 +194,16 @@ class ViewServer extends ViewRecord
         $this->containerLogsOutput = null;
         $this->containerLogsError = null;
         $this->containerLogsContainerName = null;
+    }
+
+    public function refreshLiveData(): void
+    {
+        $this->refreshRecordContext();
+    }
+
+    public function liveRefreshInterval(): string
+    {
+        return static::LIVE_REFRESH_INTERVAL;
     }
 
     protected function refreshRecordContext(): void

@@ -10,6 +10,11 @@ class ListServers extends ListRecords
 {
     protected static string $resource = ServerResource::class;
 
+    protected function getTablePollingInterval(): ?string
+    {
+        return '10s';
+    }
+
     protected function getHeaderActions(): array
     {
         return [
