@@ -28,11 +28,20 @@ The resource currently allows editing these inventory fields:
 - `auth_method`
 - `ssh_key_name`
 - `environment`
-- `has_docker`
 - `is_active`
 - `tags`
 
-The runtime fields `last_status` and `last_seen_at` are displayed as read-only metadata.
+The resource auto-generates `slug` from `name` by default, but the slug can still be customized manually.
+
+## Observed Fields
+
+The following fields are treated as observed machine metadata instead of manual operator input:
+
+- `has_docker`
+- `last_status`
+- `last_seen_at`
+
+These values are displayed as read-only metadata in the resource and are intended to be updated by later connection and probing flows.
 
 ## Validation Rules
 
@@ -46,7 +55,7 @@ The runtime fields `last_status` and `last_seen_at` are displayed as read-only m
 - `auth_method` is required and currently limited to `ssh_key`
 - `ssh_key_name` is optional and limited to 255 characters
 - `tags` is optional and stored as a JSON array
-- `has_docker` and `is_active` are required boolean values
+- `is_active` is a required boolean value
 
 ## Authorization Behavior
 

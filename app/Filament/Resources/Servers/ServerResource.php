@@ -16,12 +16,15 @@ use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 
 class ServerResource extends Resource
 {
@@ -45,6 +48,14 @@ class ServerResource extends Resource
                     ->columns(2)
                     ->schema([
                         TextInput::make('name')
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function (Get $get, Set $set, ?string $old, ?string $state): void {
+                                if (($get('slug') ?? '') !== Str::slug($old ?? '')) {
+                                    return;
+                                }
+
+                                $set('slug', Str::slug($state ?? ''));
+                            })
                             ->required()
                             ->maxLength(255),
                         TextInput::make('slug')
@@ -52,7 +63,8 @@ class ServerResource extends Resource
                             ->alphaDash()
                             ->rule('regex:/^[a-z0-9-]+$/')
                             ->maxLength(255)
-                            ->unique(ignoreRecord: true),
+                            ->unique(ignoreRecord: true)
+                            ->helperText('Generated from the name by default, but you can customize it.'),
                         Select::make('environment')
                             ->required()
                             ->options([
@@ -95,19 +107,13 @@ class ServerResource extends Resource
                                 'ssh_key' => 'SSH key',
                             ]),
                         TextInput::make('ssh_key_name')
+                            ->label('SSH key')
+                            ->helperText('Temporary field until dedicated SSH key management is added.')
                             ->maxLength(255),
                     ]),
-                Section::make('Capabilities')
-                    ->columns(2)
+                Section::make('Management')
+                    ->columns(1)
                     ->schema([
-                        Select::make('has_docker')
-                            ->required()
-                            ->boolean()
-                            ->options([
-                                true => 'Docker available',
-                                false => 'Docker not available',
-                            ])
-                            ->default(false),
                         Select::make('is_active')
                             ->required()
                             ->boolean()
@@ -120,6 +126,13 @@ class ServerResource extends Resource
                 Section::make('Runtime metadata')
                     ->columns(2)
                     ->schema([
+                        Placeholder::make('has_docker_display')
+                            ->label('Docker capability')
+                            ->content(fn (?Server $record): string => match (true) {
+                                $record === null => 'Not probed yet',
+                                $record->has_docker => 'Docker detected',
+                                default => 'Docker not detected',
+                            }),
                         Placeholder::make('last_status_display')
                             ->label('Last status')
                             ->content(fn (?Server $record): string => $record?->last_status ?? 'Not collected yet'),

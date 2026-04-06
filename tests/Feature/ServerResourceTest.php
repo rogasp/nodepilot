@@ -106,7 +106,6 @@ class ServerResourceTest extends TestCase
         Livewire::test(CreateServer::class)
             ->fillForm([
                 'name' => 'Docker Gateway',
-                'slug' => 'docker-gateway',
                 'description' => 'Main Docker entry host',
                 'host' => 'docker-gateway.example.internal',
                 'port' => 2222,
@@ -115,9 +114,11 @@ class ServerResourceTest extends TestCase
                 'auth_method' => 'ssh_key',
                 'ssh_key_name' => 'nodepilot-prod',
                 'environment' => 'prod',
-                'has_docker' => true,
                 'is_active' => true,
                 'tags' => ['docker', 'gateway'],
+            ])
+            ->assertSchemaStateSet([
+                'slug' => 'docker-gateway',
             ])
             ->call('create')
             ->assertHasNoFormErrors()
@@ -130,6 +131,7 @@ class ServerResourceTest extends TestCase
             'environment' => 'prod',
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
+            'has_docker' => false,
         ]);
     }
 
@@ -145,7 +147,7 @@ class ServerResourceTest extends TestCase
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
             'environment' => 'test',
-            'has_docker' => false,
+            'has_docker' => true,
             'is_active' => true,
         ]);
 
@@ -163,7 +165,6 @@ class ServerResourceTest extends TestCase
                 'auth_method' => 'ssh_key',
                 'ssh_key_name' => 'nodepilot-test',
                 'environment' => 'lab',
-                'has_docker' => true,
                 'is_active' => false,
                 'tags' => ['ops', 'lab'],
             ])
