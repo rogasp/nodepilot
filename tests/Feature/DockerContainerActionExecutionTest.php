@@ -47,6 +47,29 @@ class DockerContainerActionExecutionTest extends TestCase
         $this->assertSame('restart', $action->parameters_json['operation']);
     }
 
+    public function test_service_can_start_a_stopped_known_container_snapshot(): void
+    {
+        $server = $this->createServerWithSnapshot(state: 'exited', statusText: 'Exited (0) 10 minutes ago');
+        $snapshot = $server->containerSnapshots()->sole();
+        $user = User::factory()->admin()->create();
+        $service = new ExecuteDockerContainerActionService(
+            new SshExecutionService(
+                new DockerContainerActionFakeRunner(new SshExecutionResult(0, 'nodepilot-web-1', '')),
+                app(AuditLogService::class),
+            ),
+        );
+
+        $result = $service->execute($server, $snapshot->id, DockerContainerActionCommand::ACTION_START, $user);
+
+        $this->assertTrue($result->succeeded());
+
+        $action = ServerAction::query()->sole();
+
+        $this->assertSame('docker.container.start', $action->action_type);
+        $this->assertSame($snapshot->id, $action->parameters_json['container_snapshot_id']);
+        $this->assertSame('start', $action->parameters_json['operation']);
+    }
+
     public function test_service_rejects_unknown_container_snapshots(): void
     {
         $server = $this->createServerWithSnapshot();
@@ -82,7 +105,7 @@ class DockerContainerActionExecutionTest extends TestCase
         $service->execute($server, $snapshot->id, 'kill');
     }
 
-    protected function createServerWithSnapshot(bool $hasDocker = true): Server
+    protected function createServerWithSnapshot(bool $hasDocker = true, string $state = 'running', string $statusText = 'Up 1 hour'): Server
     {
         $privateKeyPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('nodepilot-docker-actions-', true);
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
@@ -119,8 +142,8 @@ class DockerContainerActionExecutionTest extends TestCase
             'container_name' => 'nodepilot-web-1',
             'container_id' => 'sha256:web',
             'image' => 'nginx:1.27',
-            'state' => 'running',
-            'status_text' => 'Up 1 hour',
+            'state' => $state,
+            'status_text' => $statusText,
             'ports_json' => ['0.0.0.0:80->80/tcp'],
             'collected_at' => now(),
         ]);

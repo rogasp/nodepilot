@@ -9,7 +9,7 @@ This provides a stable base for later Compose-aware linking and operational acti
 
 The current collection flow is:
 
-1. `ReadOnlyDockerContainerSnapshotCommand` runs `docker ps --no-trunc --format {{json .}}` over SSH.
+1. `ReadOnlyDockerContainerSnapshotCommand` runs `docker ps -a --no-trunc --format {{json .}}` over SSH.
 2. `ReadOnlyDockerContainerSnapshotCollector` executes the probe through `SshExecutionService`, so the run is audited.
 3. `ReadOnlyDockerContainerSnapshotParser` decodes each JSON line into structured container snapshot data.
 4. `DockerContainerSnapshotStore` replaces the previously stored rows for the server with the latest known set.
@@ -38,6 +38,7 @@ Container snapshots are treated as the latest known inventory for a server, not 
 Each new collection replaces the existing rows for that server.
 
 This keeps the current behavior simple and makes it possible to represent an empty container set by clearing stale rows.
+Because the inventory now comes from `docker ps -a`, stopped containers remain in the latest known snapshot set and can still be targeted by whitelist-based `start` actions after a refresh.
 
 ## Current Limitations
 

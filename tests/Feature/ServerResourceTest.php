@@ -419,6 +419,12 @@ class ServerResourceTest extends TestCase
             'image' => 'nginx:1.27',
             'state' => 'running',
         ]);
+        $this->assertDatabaseHas('container_snapshots', [
+            'server_id' => $server->id,
+            'container_name' => 'nodepilot-worker-1',
+            'image' => 'nodepilot/worker:latest',
+            'state' => 'exited',
+        ]);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Fresh')
@@ -653,6 +659,7 @@ OUTPUT;
     {
         return <<<'OUTPUT'
 {"ID":"sha256:container-web","Image":"nginx:1.27","Command":"nginx -g 'daemon off;'","CreatedAt":"2026-04-06 12:00:00 +0000 UTC","RunningFor":"2 hours ago","Ports":"0.0.0.0:80->80/tcp","Status":"Up 2 hours","Size":"0B","Names":"nodepilot-web-1","Labels":"","Mounts":"","Networks":"bridge","State":"running"}
+{"ID":"sha256:container-worker","Image":"nodepilot/worker:latest","Command":"php artisan queue:work","CreatedAt":"2026-04-06 10:50:00 +0000 UTC","RunningFor":"3 hours ago","Ports":"","Status":"Exited (0) 10 minutes ago","Size":"0B","Names":"nodepilot-worker-1","Labels":"","Mounts":"","Networks":"bridge","State":"exited"}
 OUTPUT;
     }
 }

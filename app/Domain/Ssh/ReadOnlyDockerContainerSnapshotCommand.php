@@ -28,6 +28,7 @@ final readonly class ReadOnlyDockerContainerSnapshotCommand implements SshComman
         return [
             'docker',
             'ps',
+            '-a',
             '--no-trunc',
             '--format',
             '{{json .}}',
@@ -39,7 +40,7 @@ final readonly class ReadOnlyDockerContainerSnapshotCommand implements SshComman
         return [
             'profile' => 'docker_container_inventory',
             'commands' => [
-                'docker ps --no-trunc --format {{json .}}',
+                'docker ps -a --no-trunc --format {{json .}}',
             ],
         ];
     }

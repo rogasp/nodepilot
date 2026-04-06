@@ -35,6 +35,8 @@ class DockerContainerSnapshotCollectionTest extends TestCase
         $this->assertSame('running', $snapshots[0]->state);
         $this->assertSame('Up 2 hours', $snapshots[0]->statusText);
         $this->assertSame(['0.0.0.0:80->80/tcp', '[::]:80->80/tcp'], $snapshots[0]->ports);
+        $this->assertSame('exited', $snapshots[1]->state);
+        $this->assertSame('Exited (0) 10 minutes ago', $snapshots[1]->statusText);
         $this->assertSame([], $snapshots[1]->ports);
     }
 
@@ -55,14 +57,14 @@ class DockerContainerSnapshotCollectionTest extends TestCase
         $parser->parse('{broken json');
     }
 
-    public function test_command_uses_a_direct_docker_ps_invocation(): void
+    public function test_command_uses_a_direct_docker_ps_a_invocation(): void
     {
         $server = $this->createServerWithSshKey();
         $command = new ReadOnlyDockerContainerSnapshotCommand($server);
 
-        $this->assertSame(['docker', 'ps', '--no-trunc', '--format', '{{json .}}'], $command->command());
+        $this->assertSame(['docker', 'ps', '-a', '--no-trunc', '--format', '{{json .}}'], $command->command());
         $this->assertSame(
-            'docker ps --no-trunc --format {{json .}}',
+            'docker ps -a --no-trunc --format {{json .}}',
             $command->parameters()['commands'][0],
         );
     }
@@ -134,7 +136,7 @@ class DockerContainerSnapshotCollectionTest extends TestCase
     {
         return <<<'OUTPUT'
 {"ID":"sha256:container-web","Image":"nginx:1.27","Command":"nginx -g 'daemon off;'","CreatedAt":"2026-04-06 12:00:00 +0000 UTC","RunningFor":"2 hours ago","Ports":"0.0.0.0:80->80/tcp, [::]:80->80/tcp","Status":"Up 2 hours","Size":"0B","Names":"nodepilot-web-1","Labels":"","Mounts":"","Networks":"bridge","State":"running"}
-{"ID":"sha256:container-worker","Image":"nodepilot/worker:latest","Command":"php artisan queue:work","CreatedAt":"2026-04-06 11:00:00 +0000 UTC","RunningFor":"3 hours ago","Ports":"","Status":"Up 3 hours","Size":"0B","Names":"nodepilot-worker-1","Labels":"","Mounts":"","Networks":"bridge","State":"running"}
+{"ID":"sha256:container-worker","Image":"nodepilot/worker:latest","Command":"php artisan queue:work","CreatedAt":"2026-04-06 11:00:00 +0000 UTC","RunningFor":"3 hours ago","Ports":"","Status":"Exited (0) 10 minutes ago","Size":"0B","Names":"nodepilot-worker-1","Labels":"","Mounts":"","Networks":"bridge","State":"exited"}
 OUTPUT;
     }
 
