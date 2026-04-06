@@ -2,14 +2,23 @@
 
 import json
 import os
+import sys
 import time
-from urllib import request
+from datetime import datetime, timezone
+from urllib import error, request
 
 
 TOKEN = os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_TOKEN", "")
-NODEPILOT_URL = os.environ.get("NODEPILOT_URL", "http://127.0.0.1")
+NODEPILOT_URL = os.environ.get("NODEPILOT_URL", "")
 SERVER_SLUG = os.environ.get("NODEPILOT_SERVER_SLUG", "")
 INTERVAL_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_INTERVAL", "5"))
+TIMEOUT_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_TIMEOUT", "5"))
+
+
+def log(message: str) -> None:
+    timestamp = datetime.now(timezone.utc).isoformat()
+    sys.stderr.write(f"[{timestamp}] {message}\n")
+    sys.stderr.flush()
 
 
 def read_uptime_seconds() -> int:
@@ -49,6 +58,9 @@ def read_disk() -> tuple[int, int, str, str]:
 
 
 def build_endpoint() -> str:
+    if not NODEPILOT_URL:
+        raise RuntimeError("NODEPILOT_URL is required")
+
     if not SERVER_SLUG:
         raise RuntimeError("NODEPILOT_SERVER_SLUG is required")
 
@@ -85,12 +97,34 @@ def push_once(endpoint: str) -> None:
     if TOKEN:
         headers["Authorization"] = f"Bearer {TOKEN}"
 
-    request.urlopen(request.Request(endpoint, data=body, headers=headers, method="POST"), timeout=5)
+    response = request.urlopen(
+        request.Request(endpoint, data=body, headers=headers, method="POST"),
+        timeout=max(1, TIMEOUT_SECONDS),
+    )
+
+    status_code = getattr(response, "status", response.getcode())
+
+    if status_code != 202:
+        raise RuntimeError(f"Unexpected Nodepilot response status: {status_code}")
+
+
+def main() -> int:
+    endpoint = build_endpoint()
+
+    log(f"Starting runtime telemetry push loop to {endpoint}")
+
+    while True:
+        try:
+            push_once(endpoint)
+        except error.HTTPError as exception:
+            log(f"Push failed with HTTP {exception.code}: {exception.reason}")
+        except error.URLError as exception:
+            log(f"Push failed with connection error: {exception.reason}")
+        except Exception as exception:
+            log(f"Push failed with unexpected error: {exception}")
+
+        time.sleep(max(1, INTERVAL_SECONDS))
 
 
 if __name__ == "__main__":
-    endpoint = build_endpoint()
-
-    while True:
-        push_once(endpoint)
-        time.sleep(max(1, INTERVAL_SECONDS))
+    raise SystemExit(main())

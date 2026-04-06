@@ -62,17 +62,52 @@ The monitored server must send a JSON object with these fields:
 
 Additional fields are allowed, but Nodepilot currently ignores them.
 
-## Reference Agent
+## Installable Agent Bundle
 
-A simple reference implementation is included at `docs/examples/runtime-telemetry-agent.py`.
-It is intentionally minimal and should be treated as a prototype only.
+An installable agent bundle is included at `scripts/runtime-telemetry-agent/`.
 
-The reference agent:
+The bundle contains:
+
+- `nodepilot-runtime-telemetry-agent.py`
+- `nodepilot-runtime-telemetry-agent.service`
+- `install.sh`
+
+The agent:
 
 - reads uptime, load, memory, and disk directly from the local host
 - POSTs a small JSON payload to the Nodepilot API
 - authenticates with a bearer token
 - does not require the monitored server to expose a public listener
+
+## Installation
+
+From a checked-out Nodepilot repository on the monitored server, run:
+
+```bash
+sudo ./scripts/runtime-telemetry-agent/install.sh \
+  --nodepilot-url https://nodepilot.example.com \
+  --server-slug my-server \
+  --token your-ingest-token \
+  --interval 5
+```
+
+This installer will:
+
+- create the `nodepilot-agent` system user if it does not exist
+- install the Python agent to `/opt/nodepilot/bin/nodepilot-runtime-telemetry-agent.py`
+- write the environment file to `/etc/nodepilot/runtime-telemetry-agent.env`
+- install `nodepilot-runtime-telemetry-agent.service`
+- run `systemctl enable --now nodepilot-runtime-telemetry-agent.service`
+
+If you are using a restricted inbound path such as your current `ngrok` setup, that is fine.
+The monitored server only needs outbound HTTPS access to the Nodepilot URL.
+
+To inspect the running service:
+
+```bash
+systemctl status nodepilot-runtime-telemetry-agent.service
+journalctl -u nodepilot-runtime-telemetry-agent.service -f
+```
 
 ## Evaluation Goal
 

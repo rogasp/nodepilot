@@ -14,15 +14,30 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('POST /api/servers/{server-slug}/runtime-telemetry', $content);
         $this->assertStringContainsString('Push agent to Nodepilot', $content);
         $this->assertStringContainsString('does not require the monitored server to expose a public listener', $content);
+        $this->assertStringContainsString('systemctl enable --now nodepilot-runtime-telemetry-agent.service', $content);
+        $this->assertStringContainsString('/etc/nodepilot/runtime-telemetry-agent.env', $content);
     }
 
-    public function test_the_reference_agent_posts_to_nodepilot_instead_of_serving_http(): void
+    public function test_the_installable_agent_posts_to_nodepilot(): void
     {
-        $content = file_get_contents(base_path('docs/examples/runtime-telemetry-agent.py'));
+        $content = file_get_contents(base_path('scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.py'));
 
         $this->assertIsString($content);
         $this->assertStringContainsString('/api/servers/', $content);
         $this->assertStringContainsString('Authorization', $content);
-        $this->assertStringNotContainsString('HTTPServer', $content);
+        $this->assertStringContainsString('Push failed with HTTP', $content);
+    }
+
+    public function test_the_install_bundle_includes_a_systemd_service_and_installer(): void
+    {
+        $service = file_get_contents(base_path('scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.service'));
+        $installer = file_get_contents(base_path('scripts/runtime-telemetry-agent/install.sh'));
+
+        $this->assertIsString($service);
+        $this->assertIsString($installer);
+        $this->assertStringContainsString('EnvironmentFile=/etc/nodepilot/runtime-telemetry-agent.env', $service);
+        $this->assertStringContainsString('Restart=always', $service);
+        $this->assertStringContainsString('systemctl enable --now nodepilot-runtime-telemetry-agent.service', $installer);
+        $this->assertStringContainsString('NODEPILOT_RUNTIME_TELEMETRY_TOKEN', $installer);
     }
 }
