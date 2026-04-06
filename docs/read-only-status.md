@@ -1,0 +1,59 @@
+# Read-Only SSH Status Collection
+
+## Purpose
+
+Nodepilot uses a dedicated read-only SSH probe to collect a baseline Linux status snapshot without allowing arbitrary remote shell input.
+This issue introduces the command shape, parsing rules, and structured result object. Persistence is handled later.
+
+## Read-Only Command Profile
+
+The current status probe runs a fixed shell script over SSH that executes these read-only commands:
+
+- `cat /etc/os-release`
+- `uname -r`
+- `cat /proc/uptime`
+- `cat /proc/loadavg`
+- `free -m`
+- `df -kP /`
+
+The script emits named sections so the parser can validate and decode each payload explicitly.
+
+## Parsed Output Shape
+
+The current parser returns a structured status object with these fields:
+
+| Field | Type | Source |
+| --- | --- | --- |
+| `os_name` | string | `PRETTY_NAME` or `NAME` from `/etc/os-release` |
+| `os_version` | string nullable | `VERSION_ID` from `/etc/os-release` |
+| `kernel_version` | string | `uname -r` |
+| `uptime_seconds` | integer | first value from `/proc/uptime` |
+| `cpu_load_1` | float | first value from `/proc/loadavg` |
+| `cpu_load_5` | float | second value from `/proc/loadavg` |
+| `cpu_load_15` | float | third value from `/proc/loadavg` |
+| `memory_total_mb` | integer | `Mem:` total from `free -m` |
+| `memory_used_mb` | integer | `Mem:` used from `free -m` |
+| `disk_total_kb` | integer | total blocks for `/` from `df -kP /` |
+| `disk_used_kb` | integer | used blocks for `/` from `df -kP /` |
+| `filesystem` | string | filesystem column for `/` |
+| `mount_point` | string | mount point column for `/` |
+
+## Error Handling
+
+The collection flow is explicit about failure cases:
+
+- SSH command failures raise a collection exception with the remote error message when available
+- missing probe sections are rejected instead of being silently ignored
+- malformed memory, disk, uptime, or load-average output is rejected with a targeted parser exception
+
+This is intentional so later persistence and UI work can distinguish transport failures from parsing failures.
+
+## Current Boundaries
+
+This issue does not yet:
+
+- persist the parsed snapshot to `server_statuses`
+- update `servers.last_status` or `servers.last_seen_at`
+- expose a manual refresh action in Filament
+
+Those behaviors will build on top of the current collector and parser in later issues.

@@ -29,6 +29,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - Server resource: [docs/server-resource.md](docs/server-resource.md)
 - SSH key management: [docs/ssh-keys.md](docs/ssh-keys.md)
 - SSH execution abstraction: [docs/ssh-execution.md](docs/ssh-execution.md)
+- Read-only status collection: [docs/read-only-status.md](docs/read-only-status.md)
 
 ## Local Development
 
