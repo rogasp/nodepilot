@@ -376,6 +376,35 @@ class ViewServer extends ViewRecord
         ];
     }
 
+    public function getRuntimeTelemetryInstallPanel(): ?array
+    {
+        $record = $this->recordWithRelations();
+        $user = Filament::auth()->user();
+
+        if ($record->runtime_telemetry_transport !== 'push') {
+            return null;
+        }
+
+        if (! ($user?->can('manageActions', $record) ?? false)) {
+            return null;
+        }
+
+        $baseUrl = $this->nodepilotBaseUrl();
+
+        return [
+            'base_url' => $baseUrl,
+            'service_name' => 'nodepilot-runtime-telemetry-agent.service',
+            'env_path' => '/etc/nodepilot/runtime-telemetry-agent.env',
+            'command' => implode(" \\\n+  ", [
+                'sudo ./scripts/runtime-telemetry-agent/install.sh',
+                '--nodepilot-url '.escapeshellarg($baseUrl),
+                '--server-slug '.escapeshellarg((string) $record->slug),
+                '--token '.escapeshellarg((string) $record->runtime_telemetry_token),
+                '--interval 5',
+            ]),
+        ];
+    }
+
     public function getDockerContainers(): array
     {
         return $this->recordWithRelations()
@@ -457,6 +486,17 @@ class ViewServer extends ViewRecord
         $record = $this->getRecord()->loadMissing(['sshKey', 'latestStatusSnapshot', 'containerSnapshots', 'dockerProjects.containerSnapshots']);
 
         return $record;
+    }
+
+    protected function nodepilotBaseUrl(): string
+    {
+        $configured = config('app.url');
+
+        if (is_string($configured) && trim($configured) !== '' && trim($configured) !== 'http://localhost') {
+            return rtrim(trim($configured), '/');
+        }
+
+        return rtrim(url('/'), '/');
     }
 
     protected function statusPresentation(?ServerStatus $snapshot): array

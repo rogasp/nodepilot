@@ -1,6 +1,7 @@
 <x-filament-panels::page>
     @php($status = $this->getLatestStatusPanel())
     @php($runtimeMetadata = $this->getRuntimeMetadataItems())
+    @php($runtimeTelemetryInstall = $this->getRuntimeTelemetryInstallPanel())
     @php($containers = $this->getDockerContainers())
     @php($projects = $this->getDockerProjects())
     @php($recentActions = $this->getRecentActionHistory())
@@ -111,6 +112,29 @@
                             </div>
                         @endforeach
                     </div>
+
+                    @if ($runtimeTelemetryInstall !== null)
+                        <div class="mt-6 rounded-2xl border border-sky-200 bg-sky-50/70 p-5 dark:border-sky-500/20 dark:bg-sky-500/10" x-data="{ copied: false }">
+                            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                                <div>
+                                    <h3 class="text-base font-semibold text-gray-950 dark:text-white">Install Push Agent</h3>
+                                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Run this from a checked-out Nodepilot repository on the monitored server. The command targets {{ $runtimeTelemetryInstall['base_url'] }} and configures {{ $runtimeTelemetryInstall['service_name'] }}.</p>
+                                    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Environment file: {{ $runtimeTelemetryInstall['env_path'] }}</p>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    x-on:click="navigator.clipboard.writeText(@js($runtimeTelemetryInstall['command'])); copied = true; setTimeout(() => copied = false, 1500)"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-700 transition hover:bg-sky-100 dark:border-sky-400/30 dark:bg-sky-500/10 dark:text-sky-200 dark:hover:bg-sky-500/20"
+                                >
+                                    <span x-show="! copied">Copy install command</span>
+                                    <span x-show="copied" x-cloak>Copied</span>
+                                </button>
+                            </div>
+
+                            <pre class="mt-4 overflow-x-auto rounded-xl bg-gray-950 px-4 py-4 text-xs leading-6 text-gray-100"><code>{{ $runtimeTelemetryInstall['command'] }}</code></pre>
+                        </div>
+                    @endif
                 </div>
 
                 <div x-show="tab === 'containers'" x-cloak>

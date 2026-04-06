@@ -29,6 +29,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -41,11 +42,13 @@ class ServerResourceTest extends TestCase
         parent::setUp();
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
+        URL::forceRootUrl(null);
     }
 
     protected function tearDown(): void
     {
         Carbon::setTestNow();
+        URL::forceRootUrl(null);
 
         parent::tearDown();
     }
@@ -438,6 +441,50 @@ class ServerResourceTest extends TestCase
             ->assertSee('0.55 / 0.44 / 0.39')
             ->assertSee('3100 / 16000 MB')
             ->assertSee('2026-04-06 12:01:30');
+    }
+
+    public function test_admin_view_page_shows_runtime_telemetry_install_command_for_push_servers(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('push-install-host');
+        $server->forceFill([
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'push-secret-token',
+        ])->save();
+
+        config()->set('app.url', 'https://rogasp.ngrok.dev');
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Install Push Agent')
+            ->assertSee('Copy install command')
+            ->assertSee('https://rogasp.ngrok.dev')
+            ->assertSee('sudo ./scripts/runtime-telemetry-agent/install.sh')
+            ->assertSee('--server-slug')
+            ->assertSee('push-install-host')
+            ->assertSee('--token')
+            ->assertSee('push-secret-token')
+            ->assertSee('/etc/nodepilot/runtime-telemetry-agent.env');
+    }
+
+    public function test_viewer_does_not_see_runtime_telemetry_install_command(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = $this->createServerWithManagedSshKey('push-install-viewer-host');
+        $server->forceFill([
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'viewer-hidden-token',
+        ])->save();
+
+        config()->set('app.url', 'https://rogasp.ngrok.dev');
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertDontSee('Install Push Agent')
+            ->assertDontSee('viewer-hidden-token')
+            ->assertDontSee('Copy install command');
     }
 
     public function test_edit_page_does_not_use_runtime_metadata_as_primary_context(): void
