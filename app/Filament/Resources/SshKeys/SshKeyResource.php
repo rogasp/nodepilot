@@ -25,6 +25,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Str;
+use Livewire\Component as LivewireComponent;
 
 class SshKeyResource extends Resource
 {
@@ -40,6 +41,22 @@ class SshKeyResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    protected static function hasGeneratedKeyReveal(mixed $livewire): bool
+    {
+        return is_object($livewire) && filled(data_get($livewire, 'generatedKeyReveal.private_key'));
+    }
+
+    protected static function getGeneratedKeyRevealValue(mixed $livewire, string $key): ?string
+    {
+        if (! is_object($livewire)) {
+            return null;
+        }
+
+        $value = data_get($livewire, sprintf('generatedKeyReveal.%s', $key));
+
+        return is_string($value) ? $value : null;
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema
@@ -54,18 +71,23 @@ class SshKeyResource extends Resource
                             ])
                             ->default('generate')
                             ->live()
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
                             ->hidden(fn (string $operation): bool => $operation !== 'create')
-                            ->helperText('Choose generate if you want Nodepilot to create a new SSH keypair for you.'),
+                            ->helperText('Choose generate if you want Nodepilot to create a new SSH keypair, reveal the private key once, and then manage it outside Nodepilot.'),
                         Placeholder::make('provisioning_guidance')
                             ->label('What you need to provide')
-                            ->content(function (Get $get, string $operation): string {
+                            ->content(function (Get $get, string $operation, LivewireComponent $livewire): string {
                                 if ($operation !== 'create') {
                                     return 'This record already exists. Review the generated public key, fingerprint, and private key reference below.';
                                 }
 
+                                if (static::hasGeneratedKeyReveal($livewire)) {
+                                    return 'The SSH key record is created. Copy the private key now, store it at the external reference you chose, and then acknowledge before leaving this page.';
+                                }
+
                                 return match ($get('provisioning_mode')) {
                                     'reference_existing' => 'Provide the public key, fingerprint, and a secure reference to the private key already stored outside the database.',
-                                    default => 'Provide a name and algorithm. Nodepilot will generate the keypair, store the private key on the application host, and show you the public key to install on the target server.',
+                                    default => 'Provide a name, algorithm, and the external destination where you will store the private key after Nodepilot reveals it once.',
                                 };
                             }),
                     ]),
@@ -73,6 +95,7 @@ class SshKeyResource extends Resource
                     ->columns(2)
                     ->schema([
                         TextInput::make('name')
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
                             ->live(onBlur: true)
                             ->afterStateUpdated(function (Get $get, Set $set, ?string $old, ?string $state): void {
                                 if (($get('slug') ?? '') !== Str::slug($old ?? '')) {
@@ -84,12 +107,14 @@ class SshKeyResource extends Resource
                             ->required()
                             ->maxLength(255),
                         TextInput::make('slug')
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
                             ->required()
                             ->alphaDash()
                             ->rule('regex:/^[a-z0-9-]+$/')
                             ->maxLength(255)
                             ->unique(ignoreRecord: true),
                         Select::make('algorithm')
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
                             ->required()
                             ->default('ed25519')
                             ->options([
@@ -102,22 +127,23 @@ class SshKeyResource extends Resource
                     ->columns(2)
                     ->schema([
                         Select::make('storage_driver')
-                            ->required(fn (Get $get, string $operation): bool => $operation !== 'create' || $get('provisioning_mode') === 'reference_existing')
-                            ->default('system_path')
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
+                            ->required()
+                            ->default('external_secret')
                             ->options([
                                 'system_path' => 'System path',
                                 'encrypted_file' => 'Encrypted file',
                                 'external_secret' => 'External secret',
-                            ])
-                            ->hidden(fn (Get $get, string $operation): bool => $operation === 'create' && $get('provisioning_mode') !== 'reference_existing'),
+                            ]),
                         TextInput::make('private_key_reference')
-                            ->required(fn (Get $get, string $operation): bool => $operation !== 'create' || $get('provisioning_mode') === 'reference_existing')
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
+                            ->required()
                             ->maxLength(255)
-                            ->hidden(fn (Get $get, string $operation): bool => $operation === 'create' && $get('provisioning_mode') !== 'reference_existing')
-                            ->helperText('Point to the private key location or secret reference. Never paste private key material into the database.'),
+                            ->helperText('Point to the private key location or secret reference that Nodepilot should use later. Never paste private key material into the database.'),
                         Hidden::make('generated_by_system')
                             ->default(false),
                         Select::make('is_active')
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
                             ->required()
                             ->boolean()
                             ->options([
@@ -131,23 +157,51 @@ class SshKeyResource extends Resource
                         Textarea::make('public_key')
                             ->required(fn (Get $get, string $operation): bool => $operation !== 'create' || $get('provisioning_mode') === 'reference_existing')
                             ->rows(6)
-                            ->hidden(fn (Get $get, string $operation): bool => $operation === 'create' && $get('provisioning_mode') !== 'reference_existing')
+                            ->hidden(fn (Get $get, string $operation, LivewireComponent $livewire): bool => $operation === 'create' && ($get('provisioning_mode') !== 'reference_existing' || static::hasGeneratedKeyReveal($livewire)))
                             ->columnSpanFull()
                             ->helperText('This public key is what must be installed in ~/.ssh/authorized_keys on the target server.'),
                         TextInput::make('fingerprint')
                             ->required(fn (Get $get, string $operation): bool => $operation !== 'create' || $get('provisioning_mode') === 'reference_existing')
                             ->maxLength(255)
                             ->unique(ignoreRecord: true)
-                            ->hidden(fn (Get $get, string $operation): bool => $operation === 'create' && $get('provisioning_mode') !== 'reference_existing'),
+                            ->hidden(fn (Get $get, string $operation, LivewireComponent $livewire): bool => $operation === 'create' && ($get('provisioning_mode') !== 'reference_existing' || static::hasGeneratedKeyReveal($livewire))),
                         Textarea::make('notes')
+                            ->disabled(fn (LivewireComponent $livewire): bool => static::hasGeneratedKeyReveal($livewire))
                             ->rows(4)
                             ->columnSpanFull(),
+                    ]),
+                Section::make('Generated private key')
+                    ->visible(fn (string $operation, LivewireComponent $livewire): bool => $operation === 'create' && static::hasGeneratedKeyReveal($livewire))
+                    ->schema([
+                        Placeholder::make('generated_key_warning')
+                            ->label('Store this now')
+                            ->content('This private key is shown once. Save it to the external location you entered above, keep it out of the target server, and only place the public key in ~/.ssh/authorized_keys on the target host.'),
+                        TextInput::make('generated_fingerprint_display')
+                            ->label('Generated fingerprint')
+                            ->readOnly()
+                            ->dehydrated(false)
+                            ->default(fn (LivewireComponent $livewire): ?string => static::getGeneratedKeyRevealValue($livewire, 'fingerprint')),
+                        Textarea::make('generated_public_key_display')
+                            ->label('Generated public key')
+                            ->rows(4)
+                            ->readOnly()
+                            ->dehydrated(false)
+                            ->default(fn (LivewireComponent $livewire): ?string => static::getGeneratedKeyRevealValue($livewire, 'public_key'))
+                            ->columnSpanFull(),
+                        Textarea::make('generated_private_key_display')
+                            ->label('Generated private key')
+                            ->rows(12)
+                            ->readOnly()
+                            ->dehydrated(false)
+                            ->default(fn (LivewireComponent $livewire): ?string => static::getGeneratedKeyRevealValue($livewire, 'private_key'))
+                            ->columnSpanFull()
+                            ->helperText('Copy this private key now. After you acknowledge it, Nodepilot will not show it again.'),
                     ]),
                 Section::make('Setup guidance')
                     ->schema([
                         Placeholder::make('setup_guidance')
                             ->label('Target server setup')
-                            ->content('Install the public key for the selected SSH user in ~/.ssh/authorized_keys with correct ownership and permissions. If Nodepilot generated the key, create the key first, save the record, and then copy the generated public key from the saved record view. Private keys remain outside the database.'),
+                            ->content('Install the public key for the selected SSH user in ~/.ssh/authorized_keys with correct ownership and permissions. Keep the private key in a secure path or secret store that Nodepilot can reference later. Do not place the private key on the target host.'),
                     ]),
             ]);
     }

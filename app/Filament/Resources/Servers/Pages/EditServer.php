@@ -10,6 +10,11 @@ class EditServer extends EditRecord
 {
     protected static string $resource = ServerResource::class;
 
+    /**
+     * @var array<string, string>|null
+     */
+    public ?array $inlineGeneratedSshKeyReveal = null;
+
     protected function getHeaderActions(): array
     {
         return [

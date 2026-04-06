@@ -54,8 +54,7 @@ class SshKeyResourceTest extends TestCase
             ->andReturn([
                 'fingerprint' => 'SHA256:prod-key',
                 'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIProdKey prod@example',
-                'private_key_reference' => 'ssh-keys/production-key',
-                'storage_driver' => 'system_path',
+                'private_key' => "-----BEGIN OPENSSH PRIVATE KEY-----\nprod-key\n-----END OPENSSH PRIVATE KEY-----",
                 'generated_by_system' => true,
             ]);
 
@@ -67,6 +66,8 @@ class SshKeyResourceTest extends TestCase
             ->fillForm([
                 'name' => 'Production key',
                 'algorithm' => 'ed25519',
+                'storage_driver' => 'external_secret',
+                'private_key_reference' => 'vault://nodepilot/production-key',
                 'is_active' => true,
                 'notes' => 'Primary production SSH key',
             ])
@@ -74,7 +75,9 @@ class SshKeyResourceTest extends TestCase
                 'slug' => 'production-key',
             ])
             ->call('create')
+            ->assertSet('generatedKeyReveal.private_key', "-----BEGIN OPENSSH PRIVATE KEY-----\nprod-key\n-----END OPENSSH PRIVATE KEY-----")
             ->assertHasNoFormErrors()
+            ->call('create')
             ->assertRedirect();
 
         $this->assertDatabaseHas('ssh_keys', [
@@ -82,8 +85,8 @@ class SshKeyResourceTest extends TestCase
             'slug' => 'production-key',
             'algorithm' => 'ed25519',
             'fingerprint' => 'SHA256:prod-key',
-            'private_key_reference' => 'ssh-keys/production-key',
-            'storage_driver' => 'system_path',
+            'private_key_reference' => 'vault://nodepilot/production-key',
+            'storage_driver' => 'external_secret',
             'generated_by_system' => true,
         ]);
     }

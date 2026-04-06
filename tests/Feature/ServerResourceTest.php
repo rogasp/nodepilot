@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
@@ -145,6 +146,51 @@ class ServerResourceTest extends TestCase
             'ssh_key_id' => $sshKey->id,
             'has_docker' => false,
         ]);
+    }
+
+    public function test_admin_can_generate_an_ssh_key_inline_from_the_server_form(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $provisioner = \Mockery::mock(SshKeyProvisioner::class);
+        $provisioner->shouldReceive('generate')
+            ->once()
+            ->with('inline-key', 'ed25519')
+            ->andReturn([
+                'fingerprint' => 'SHA256:inline-key',
+                'public_key' => 'ssh-ed25519 AAAAC3NzaInline inline@example',
+                'private_key' => "-----BEGIN OPENSSH PRIVATE KEY-----\ninline-key\n-----END OPENSSH PRIVATE KEY-----",
+                'generated_by_system' => true,
+            ]);
+
+        $this->app->instance(SshKeyProvisioner::class, $provisioner);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(CreateServer::class)
+            ->mountFormComponentAction('ssh_key_id', 'createSshKey')
+            ->setFormComponentActionData([
+                'provisioning_mode' => 'generate',
+                'name' => 'Inline key',
+                'algorithm' => 'ed25519',
+                'storage_driver' => 'external_secret',
+                'private_key_reference' => 'vault://nodepilot/inline-key',
+                'is_active' => true,
+            ])
+            ->assertSchemaStateSet([
+                'slug' => 'inline-key',
+            ])
+            ->callMountedFormComponentAction()
+            ->assertSet('inlineGeneratedSshKeyReveal.private_key', "-----BEGIN OPENSSH PRIVATE KEY-----\ninline-key\n-----END OPENSSH PRIVATE KEY-----")
+            ->assertSet('data.ssh_key_id', SshKey::query()->value('id'))
+            ->callMountedFormComponentAction();
+
+        $sshKey = SshKey::query()->firstOrFail();
+
+        $this->assertSame('Inline key', $sshKey->name);
+        $this->assertSame('SHA256:inline-key', $sshKey->fingerprint);
+        $this->assertSame('vault://nodepilot/inline-key', $sshKey->private_key_reference);
+        $this->assertTrue($sshKey->generated_by_system);
     }
 
     public function test_admin_can_update_a_server_from_the_resource(): void
