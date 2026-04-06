@@ -876,11 +876,50 @@ class ServerResourceTest extends TestCase
             ->assertSee('/srv/nodepilot')
             ->assertSee('compose.yaml')
             ->assertSee('Managed')
-            ->assertSee('nodepilot-web-1')
-            ->assertSee('running')
+            ->assertSee('Linked')
+            ->assertSee('1')
             ->assertSee('Fail2Ban UI')
             ->assertSee('Inventory only')
-            ->assertSee('No known container snapshots are linked to this project yet.');
+            ->assertSee('Not recorded');
+    }
+
+    public function test_view_page_can_open_compose_project_details_modal(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = $this->createServerWithManagedSshKey('compose-modal-host');
+
+        $project = DockerProject::create([
+            'server_id' => $server->id,
+            'name' => 'Nodepilot',
+            'path' => '/home/roger/nodepilot-test',
+            'compose_file' => 'compose.yaml',
+            'is_managed' => true,
+            'last_deployed_at' => Carbon::parse('2026-04-06 11:30:00'),
+        ]);
+
+        ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'docker_project_id' => $project->id,
+            'container_name' => 'nodepilot-web-1',
+            'container_id' => 'sha256:web',
+            'image' => 'nginx:1.27',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => ['0.0.0.0:80->80/tcp'],
+            'collected_at' => now(),
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->call('openComposeProjectModal', 'Nodepilot')
+            ->assertSet('isComposeProjectModalOpen', true)
+            ->assertSet('selectedComposeProject.name', 'Nodepilot')
+            ->assertSee('/home/roger/nodepilot-test')
+            ->assertSee('compose.yaml')
+            ->assertSee('nodepilot-web-1')
+            ->assertSee('nginx:1.27')
+            ->assertSee('Up 1 hour');
     }
 
     protected function createServerWithManagedSshKey(string $slug): Server

@@ -46,6 +46,10 @@ class ViewServer extends ViewRecord
 
     public ?array $selectedActionHistory = null;
 
+    public bool $isComposeProjectModalOpen = false;
+
+    public ?array $selectedComposeProject = null;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -242,6 +246,52 @@ class ViewServer extends ViewRecord
         $this->selectedActionHistory = null;
     }
 
+    public function openComposeProjectModal(string $projectName): void
+    {
+        $project = DockerProject::query()
+            ->with('containerSnapshots')
+            ->whereBelongsTo($this->getRecord())
+            ->where('name', $projectName)
+            ->first();
+
+        if (! $project instanceof DockerProject) {
+            Notification::make()
+                ->title('Compose project unavailable')
+                ->body('Only registered Compose projects for this server can be viewed.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->selectedComposeProject = [
+            'name' => $project->name,
+            'path' => $project->path,
+            'compose_file' => $project->compose_file ?? 'Not recorded',
+            'managed_label' => $project->is_managed ? 'Managed' : 'Inventory only',
+            'managed_color' => $project->is_managed ? 'success' : 'gray',
+            'last_deployed_at' => $project->last_deployed_at?->toDateTimeString() ?? 'Not recorded',
+            'linked_containers' => $project->containerSnapshots
+                ->sortBy('container_name')
+                ->values()
+                ->map(fn (ContainerSnapshot $snapshot): array => [
+                    'name' => $snapshot->container_name,
+                    'image' => $snapshot->image,
+                    'state' => $snapshot->state,
+                    'status_text' => $snapshot->status_text,
+                ])
+                ->all(),
+        ];
+
+        $this->isComposeProjectModalOpen = true;
+    }
+
+    public function closeComposeProjectModal(): void
+    {
+        $this->isComposeProjectModalOpen = false;
+        $this->selectedComposeProject = null;
+    }
+
     public function refreshLiveData(): void
     {
         $this->refreshRecordContext();
@@ -360,6 +410,7 @@ class ViewServer extends ViewRecord
                     ->all();
 
                 return [
+                    'id' => $project->id,
                     'name' => $project->name,
                     'path' => $project->path,
                     'compose_file' => $project->compose_file ?? 'Not recorded',

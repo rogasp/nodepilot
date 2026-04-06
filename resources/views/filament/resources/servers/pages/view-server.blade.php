@@ -8,7 +8,7 @@
     <div
         wire:poll.visible.{{ $this->liveRefreshInterval() }}="refreshLiveData"
         class="space-y-6"
-        x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen'), historyModalOpen: $wire.entangle('isActionHistoryModalOpen') }"
+        x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen'), historyModalOpen: $wire.entangle('isActionHistoryModalOpen'), composeModalOpen: $wire.entangle('isComposeProjectModalOpen') }"
     >
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
@@ -279,57 +279,101 @@
                             No Docker Compose projects are registered for this server yet.
                         </div>
                     @else
-                        <div class="space-y-4">
-                            @foreach ($projects as $project)
-                                <article class="rounded-2xl border border-gray-200 bg-gray-50 p-5 dark:border-white/10 dark:bg-white/5">
-                                    <div class="flex flex-wrap items-start justify-between gap-4">
-                                        <div>
-                                            <div class="flex flex-wrap items-center gap-3">
-                                                <h3 class="text-sm font-semibold text-gray-950 dark:text-white">{{ $project['name'] }}</h3>
-                                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $project['managed_color'] === 'success'
-                                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-                                                    : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300' }}">{{ $project['managed_label'] }}</span>
-                                            </div>
-                                            <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">{{ $project['path'] }}</p>
-                                        </div>
-                                        <a href="{{ \App\Filament\Resources\DockerProjects\DockerProjectResource::getUrl('index') }}" class="inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/10">
-                                            Open Docker Projects
-                                        </a>
-                                    </div>
+                        <div class="rounded-2xl border border-gray-200 dark:border-white/10">
+                            <div class="border-b border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-400">
+                                {{ count($projects) }} registered project{{ count($projects) === 1 ? '' : 's' }}
+                            </div>
 
-                                    <div class="mt-4 grid gap-4 md:grid-cols-3">
-                                        <div class="rounded-xl bg-white p-4 dark:bg-gray-900">
-                                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Compose file</div>
-                                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $project['compose_file'] }}</div>
-                                        </div>
-                                        <div class="rounded-xl bg-white p-4 dark:bg-gray-900">
-                                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Last deployed</div>
-                                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $project['last_deployed_at'] }}</div>
-                                        </div>
-                                        <div class="rounded-xl bg-white p-4 dark:bg-gray-900">
-                                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Linked containers</div>
-                                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $project['linked_count'] }}</div>
-                                        </div>
-                                    </div>
+                            <div class="overflow-x-auto rounded-b-2xl">
+                                <table class="min-w-full divide-y divide-gray-200 dark:divide-white/10">
+                                    <thead class="bg-white dark:bg-gray-900">
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Project</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Managed</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Compose File</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Linked</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Last Deployed</th>
+                                            <th class="px-4 py-3 text-right text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400"><span class="sr-only">Menu</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-200 bg-white dark:divide-white/10 dark:bg-gray-900">
+                                        @foreach ($projects as $project)
+                                            <tr
+                                                wire:key="compose-project-row-{{ $project['id'] }}"
+                                                x-data="{
+                                                    open: false,
+                                                    top: 0,
+                                                    left: 0,
+                                                    placement: 'down',
+                                                    toggleMenu() {
+                                                        if (this.open) {
+                                                            this.open = false;
+                                                            return;
+                                                        }
 
-                                    <div class="mt-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-gray-900">
-                                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Known containers</div>
+                                                        const rect = this.$refs.button.getBoundingClientRect();
+                                                        const estimatedMenuHeight = 56;
+                                                        this.placement = window.innerHeight - rect.bottom > estimatedMenuHeight + 24 ? 'down' : 'up';
+                                                        this.top = this.placement === 'up' ? rect.top - 8 : rect.bottom + 8;
+                                                        this.left = rect.right;
+                                                        this.open = true;
+                                                    },
+                                                }"
+                                                class="align-top"
+                                            >
+                                                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">
+                                                    <div class="font-semibold text-gray-950 dark:text-white">{{ $project['name'] }}</div>
+                                                    <div class="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">{{ $project['path'] }}</div>
+                                                </td>
+                                                <td class="px-4 py-3">
+                                                    <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $project['managed_color'] === 'success'
+                                                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                                        : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300' }}">{{ $project['managed_label'] }}</span>
+                                                </td>
+                                                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $project['compose_file'] }}</td>
+                                                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $project['linked_count'] }}</td>
+                                                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $project['last_deployed_at'] }}</td>
+                                                <td class="px-4 py-3 text-right">
+                                                    <div x-on:keydown.escape.window="open = false" x-on:scroll.window="open = false" x-on:resize.window="open = false" class="inline-flex items-center text-left">
+                                                        <button
+                                                            x-ref="button"
+                                                            type="button"
+                                                            x-on:click="toggleMenu()"
+                                                            class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10"
+                                                            aria-label="Open compose project menu"
+                                                        >
+                                                            <span class="sr-only">Open compose project menu</span>
+                                                            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                                <circle cx="8" cy="3" r="1.25" />
+                                                                <circle cx="8" cy="8" r="1.25" />
+                                                                <circle cx="8" cy="13" r="1.25" />
+                                                            </svg>
+                                                        </button>
 
-                                        @if ($project['linked_containers'] === [])
-                                            <div class="mt-3 text-sm text-gray-600 dark:text-gray-400">No known container snapshots are linked to this project yet.</div>
-                                        @else
-                                            <div class="mt-3 flex flex-wrap gap-2">
-                                                @foreach ($project['linked_containers'] as $container)
-                                                    <span class="inline-flex items-center gap-2 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 dark:border-white/10 dark:text-gray-300">
-                                                        <span>{{ $container['name'] }}</span>
-                                                        <span class="text-gray-400 dark:text-gray-500">{{ $container['state'] }}</span>
-                                                    </span>
-                                                @endforeach
-                                            </div>
-                                        @endif
-                                    </div>
-                                </article>
-                            @endforeach
+                                                        <template x-teleport="body">
+                                                            <div
+                                                                x-show="open"
+                                                                x-cloak
+                                                                x-on:click.outside="open = false"
+                                                                x-bind:style="placement === 'up'
+                                                                    ? `top: ${top}px; left: ${left}px; transform: translate(-100%, -100%);`
+                                                                    : `top: ${top}px; left: ${left}px; transform: translateX(-100%);`"
+                                                                class="fixed z-[100] w-32 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-white/10 dark:bg-gray-900"
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    x-on:click="open = false; composeModalOpen = true; $wire.openComposeProjectModal('{{ addslashes($project['name']) }}')"
+                                                                    class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5"
+                                                                >View</button>
+                                                            </div>
+                                                        </template>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     @endif
                 </div>
@@ -629,6 +673,96 @@
                                     @endif
                                 </div>
                             @endif
+                        </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <div
+            x-show="composeModalOpen"
+            x-cloak
+            class="fixed inset-0 z-[120] flex items-center justify-center p-4"
+        >
+            <div x-on:click="composeModalOpen = false; $wire.closeComposeProjectModal()" class="absolute inset-0 bg-gray-950/50 backdrop-blur-sm"></div>
+
+            <div class="relative z-[121] flex h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-white/10">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $this->selectedComposeProject['name'] ?? 'Compose Project' }}</h3>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">{{ $this->selectedComposeProject['path'] ?? 'Selected project' }}</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        x-on:click="composeModalOpen = false; $wire.closeComposeProjectModal()"
+                        class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-gray-500 transition hover:bg-gray-50 hover:text-gray-700 dark:border-white/10 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white"
+                        aria-label="Close compose project details"
+                    >
+                        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path fill-rule="evenodd" d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72 4.72a.75.75 0 1 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 0 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                    @if ($this->selectedComposeProject)
+                        <div class="space-y-5">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $this->selectedComposeProject['managed_color'] === 'success'
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                    : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300' }}">{{ $this->selectedComposeProject['managed_label'] }}</span>
+                            </div>
+
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Path</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $this->selectedComposeProject['path'] }}</div>
+                                </div>
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Compose file</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $this->selectedComposeProject['compose_file'] }}</div>
+                                </div>
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Last deployed</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $this->selectedComposeProject['last_deployed_at'] }}</div>
+                                </div>
+                                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Linked containers</div>
+                                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ count($this->selectedComposeProject['linked_containers']) }}</div>
+                                </div>
+                            </div>
+
+                            <div class="rounded-2xl border border-gray-200 bg-gray-50 px-4 py-4 dark:border-white/10 dark:bg-gray-950">
+                                <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Known containers</div>
+
+                                @if ($this->selectedComposeProject['linked_containers'] === [])
+                                    <div class="mt-3 text-sm text-gray-600 dark:text-gray-400">No known container snapshots are linked to this project yet.</div>
+                                @else
+                                    <div class="mt-3 overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900">
+                                        <table class="min-w-full divide-y divide-gray-200 dark:divide-white/10">
+                                            <thead class="bg-gray-50 dark:bg-white/5">
+                                                <tr>
+                                                    <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Container</th>
+                                                    <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Image</th>
+                                                    <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">State</th>
+                                                    <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                                                @foreach ($this->selectedComposeProject['linked_containers'] as $container)
+                                                    <tr>
+                                                        <td class="px-4 py-3 text-sm font-medium text-gray-900 dark:text-white">{{ $container['name'] }}</td>
+                                                        <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $container['image'] }}</td>
+                                                        <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $container['state'] }}</td>
+                                                        <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $container['status_text'] }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @endif
+                            </div>
                         </div>
                     @endif
                 </div>
