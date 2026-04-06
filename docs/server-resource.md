@@ -68,6 +68,8 @@ The server view also exposes an `Action History` tab backed by recent `server_ac
 - a compact default overview without dumping large raw output inline
 - a per-action `View` option from the row menu when the operator needs full `error_text` or `output_text`
 
+The server view `Compose Projects` tab now exposes registered Docker Compose projects for the current server. The tab shows project metadata together with any linked known container snapshots when `docker_project_id` associations already exist.
+
 If no snapshot exists yet, the view explicitly renders `Missing` and `Not collected yet` instead of showing empty values.
 If the latest snapshot is older than 15 minutes, the status is shown as `Stale`.
 

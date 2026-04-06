@@ -18,6 +18,7 @@ use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\ContainerSnapshot;
+use App\Models\DockerProject;
 use App\Models\Server;
 use App\Models\ServerAction;
 use App\Models\ServerStatus;
@@ -831,6 +832,55 @@ class ServerResourceTest extends TestCase
             ->assertSee('Debian GNU/Linux 13')
             ->assertSee('29.3.1')
             ->assertDontSee('__NODEPILOT_SECTION__:os_release');
+    }
+
+    public function test_view_page_shows_registered_compose_projects_and_linked_containers(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = $this->createServerWithManagedSshKey('compose-tab-host');
+
+        $project = DockerProject::create([
+            'server_id' => $server->id,
+            'name' => 'Nodepilot',
+            'path' => '/srv/nodepilot',
+            'compose_file' => 'compose.yaml',
+            'is_managed' => true,
+            'last_deployed_at' => Carbon::parse('2026-04-06 11:30:00'),
+        ]);
+
+        ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'docker_project_id' => $project->id,
+            'container_name' => 'nodepilot-web-1',
+            'container_id' => 'sha256:web',
+            'image' => 'nginx:1.27',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => ['0.0.0.0:80->80/tcp'],
+            'collected_at' => now(),
+        ]);
+
+        DockerProject::create([
+            'server_id' => $server->id,
+            'name' => 'Fail2Ban UI',
+            'path' => '/opt/fail2ban-ui',
+            'compose_file' => 'compose.yml',
+            'is_managed' => false,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Compose Projects')
+            ->assertSee('Nodepilot')
+            ->assertSee('/srv/nodepilot')
+            ->assertSee('compose.yaml')
+            ->assertSee('Managed')
+            ->assertSee('nodepilot-web-1')
+            ->assertSee('running')
+            ->assertSee('Fail2Ban UI')
+            ->assertSee('Inventory only')
+            ->assertSee('No known container snapshots are linked to this project yet.');
     }
 
     protected function createServerWithManagedSshKey(string $slug): Server

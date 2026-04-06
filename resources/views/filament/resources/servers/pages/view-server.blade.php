@@ -2,6 +2,7 @@
     @php($status = $this->getLatestStatusPanel())
     @php($runtimeMetadata = $this->getRuntimeMetadataItems())
     @php($containers = $this->getDockerContainers())
+    @php($projects = $this->getDockerProjects())
     @php($recentActions = $this->getRecentActionHistory())
 
     <div
@@ -273,9 +274,64 @@
                 </div>
 
                 <div x-show="tab === 'compose'" x-cloak>
-                    <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
-                        Reserved for Docker Compose project visibility in a later iteration.
-                    </div>
+                    @if ($projects === [])
+                        <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
+                            No Docker Compose projects are registered for this server yet.
+                        </div>
+                    @else
+                        <div class="space-y-4">
+                            @foreach ($projects as $project)
+                                <article class="rounded-2xl border border-gray-200 bg-gray-50 p-5 dark:border-white/10 dark:bg-white/5">
+                                    <div class="flex flex-wrap items-start justify-between gap-4">
+                                        <div>
+                                            <div class="flex flex-wrap items-center gap-3">
+                                                <h3 class="text-sm font-semibold text-gray-950 dark:text-white">{{ $project['name'] }}</h3>
+                                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $project['managed_color'] === 'success'
+                                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                                    : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300' }}">{{ $project['managed_label'] }}</span>
+                                            </div>
+                                            <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">{{ $project['path'] }}</p>
+                                        </div>
+                                        <a href="{{ \App\Filament\Resources\DockerProjects\DockerProjectResource::getUrl('index') }}" class="inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/10">
+                                            Open Docker Projects
+                                        </a>
+                                    </div>
+
+                                    <div class="mt-4 grid gap-4 md:grid-cols-3">
+                                        <div class="rounded-xl bg-white p-4 dark:bg-gray-900">
+                                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Compose file</div>
+                                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $project['compose_file'] }}</div>
+                                        </div>
+                                        <div class="rounded-xl bg-white p-4 dark:bg-gray-900">
+                                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Last deployed</div>
+                                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $project['last_deployed_at'] }}</div>
+                                        </div>
+                                        <div class="rounded-xl bg-white p-4 dark:bg-gray-900">
+                                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Linked containers</div>
+                                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $project['linked_count'] }}</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mt-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-gray-900">
+                                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Known containers</div>
+
+                                        @if ($project['linked_containers'] === [])
+                                            <div class="mt-3 text-sm text-gray-600 dark:text-gray-400">No known container snapshots are linked to this project yet.</div>
+                                        @else
+                                            <div class="mt-3 flex flex-wrap gap-2">
+                                                @foreach ($project['linked_containers'] as $container)
+                                                    <span class="inline-flex items-center gap-2 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 dark:border-white/10 dark:text-gray-300">
+                                                        <span>{{ $container['name'] }}</span>
+                                                        <span class="text-gray-400 dark:text-gray-500">{{ $container['state'] }}</span>
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </div>
+                                </article>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
 
                 <div x-show="tab === 'history'" x-cloak>

@@ -11,6 +11,7 @@ use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
+use App\Models\DockerProject;
 use App\Models\Server;
 use App\Models\ServerAction;
 use App\Models\ServerStatus;
@@ -342,6 +343,36 @@ class ViewServer extends ViewRecord
             ->all();
     }
 
+    public function getDockerProjects(): array
+    {
+        return $this->recordWithRelations()
+            ->dockerProjects
+            ->sortBy('name')
+            ->values()
+            ->map(function (DockerProject $project): array {
+                $linkedContainers = $project->containerSnapshots
+                    ->sortBy('container_name')
+                    ->values()
+                    ->map(fn (ContainerSnapshot $snapshot): array => [
+                        'name' => $snapshot->container_name,
+                        'state' => $snapshot->state,
+                    ])
+                    ->all();
+
+                return [
+                    'name' => $project->name,
+                    'path' => $project->path,
+                    'compose_file' => $project->compose_file ?? 'Not recorded',
+                    'managed_label' => $project->is_managed ? 'Managed' : 'Inventory only',
+                    'managed_color' => $project->is_managed ? 'success' : 'gray',
+                    'last_deployed_at' => $project->last_deployed_at?->toDateTimeString() ?? 'Not recorded',
+                    'linked_containers' => $linkedContainers,
+                    'linked_count' => count($linkedContainers),
+                ];
+            })
+            ->all();
+    }
+
     public function getRecentActionHistory(): array
     {
         return ServerAction::query()
@@ -370,7 +401,7 @@ class ViewServer extends ViewRecord
     protected function recordWithRelations(): Server
     {
         /** @var Server $record */
-        $record = $this->getRecord()->loadMissing(['sshKey', 'latestStatusSnapshot', 'containerSnapshots']);
+        $record = $this->getRecord()->loadMissing(['sshKey', 'latestStatusSnapshot', 'containerSnapshots', 'dockerProjects.containerSnapshots']);
 
         return $record;
     }

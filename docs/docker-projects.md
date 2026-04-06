@@ -36,13 +36,28 @@ The `container_snapshots.docker_project_id` column is now backed by a nullable f
 At this stage, Docker Compose projects are inventory records only.
 They can be registered and related to a server, and the schema is ready for future linking to live container snapshots and later operational actions.
 
+## Operator Surface
+
+Docker Compose projects are now visible in two operator-facing places:
+
+- a dedicated Filament `Docker Projects` resource for inventory browsing and management
+- the server view `Compose Projects` tab for server-scoped inspection
+
+The server view tab currently shows:
+
+- project name
+- project path
+- compose file
+- managed versus inventory-only state
+- last deployed timestamp when known
+- linked known container snapshots when `container_snapshots.docker_project_id` is populated
+
 ## Current Limitations
 
 This issue does not yet:
 
 - auto-discover Compose projects from remote servers
 - infer project links for container snapshots automatically
-- expose Docker project management in Filament
 - run deployment or restart actions for registered projects
 
 Those behaviors will be layered on in later Docker issues.
