@@ -3,12 +3,13 @@
 ## Summary
 
 Nodepilot v1 is intentionally SSH-first.
-That remains the correct default for the current product scope.
+That remains the correct default for the current product scope, but it should not be read as an argument against a future agent.
 
 An agent-based transport could eventually improve collection efficiency, reduce repeated remote process startup cost, and enable event-driven updates.
 However, it would also introduce a second operational surface with its own packaging, trust, upgrade, and failure modes.
 
 For the current state of Nodepilot, the recommended next step is to defer full adoption and treat an agent as a narrow prototype only after the current SSH-backed operator workflows are more complete.
+The long-term direction can still be hybrid, with SSH retained permanently for bootstrap and fallback while an agent takes on the workflows where it is clearly better.
 
 ## Current Architecture Baseline
 
@@ -46,7 +47,8 @@ SSH has real limits that become more visible as Nodepilot grows:
 - repeated host capability checks are inefficient when the remote environment changes rarely
 - handling higher-frequency updates across many servers will eventually put pressure on the scheduler and queue model
 
-These are good reasons to keep the transport boundary flexible, but not yet good enough reasons to replace SSH immediately.
+These are good reasons to keep the transport boundary flexible, and they are also early signals that Nodepilot may eventually need an agent for selected workflows.
+They are not, however, good enough reasons to replace SSH immediately.
 
 ## Agent Transport Potential Benefits
 
@@ -88,12 +90,12 @@ Those costs are justified only if they unlock capabilities that the existing SSH
 | Event-driven updates | Not native | Strong fit |
 | Operational complexity | Low | High |
 
-For the current product scope, SSH wins on simplicity and sufficiency.
-The agent only becomes more compelling when Nodepilot needs lower-latency updates, richer Compose lifecycle control, or a safer privilege boundary for remote operations.
+For the current product scope, SSH wins on simplicity and sufficiency today.
+For the longer-term product direction, the agent becomes more compelling as soon as Nodepilot needs lower-latency updates, richer Compose lifecycle control, or a safer privilege boundary for remote operations.
 
 ## Minimum Viable Agent Responsibilities
 
-If Nodepilot prototypes an agent later, the first version should be deliberately narrow.
+If Nodepilot prototypes an agent, the first version should be deliberately narrow.
 It should only be responsible for:
 
 - answering a typed request for runtime status data
@@ -112,6 +114,7 @@ It should not initially be responsible for:
 ## Trust Model Recommendation
 
 Any future agent should use an enrollment model that is stricter than the current SSH trust-on-first-use flow.
+That stricter model is a reason to design the agent carefully, not a reason to avoid having one.
 
 Recommended baseline:
 
@@ -138,14 +141,14 @@ Requiring an immediate fleet-wide migration would add risk without corresponding
 
 ## Which Workflows Benefit First
 
-Not every current SSH-backed workflow deserves an agent.
+Not every current SSH-backed workflow deserves an agent first.
 The highest-potential early candidates are:
 
 1. runtime status refresh, because it is periodic and sensitive to fleet-wide polling cost
 2. Docker inventory refresh, because it is another recurring probe with potentially higher payload volume
 3. event-driven container state changes, because SSH polling is weakest when freshness matters
 
-The lowest-priority candidates are:
+The lowest-priority candidates for early agent work are:
 
 1. one-off operator actions such as restart or log access, because SSH already handles these adequately
 2. server onboarding, because adding agent enrollment would make the first-run experience more complex
@@ -168,16 +171,16 @@ But that rename is not required before the design is validated.
 
 ## Recommendation
 
-Nodepilot should defer full agent adoption for now.
+Nodepilot should defer full agent adoption for now, but it should continue designing toward a future where SSH and agent transport coexist.
 
 The best next move is:
 
 - keep SSH as the production transport for the current product phase
 - continue reducing probe cost through profile separation and typed command boundaries
-- only prototype an agent when there is a concrete need for push updates, local caching, or tighter privilege handling
+- prototype an agent as soon as there is a concrete need for push updates, local caching, or tighter privilege handling
 - treat the prototype as workflow-specific, not fleet-wide infrastructure
 
-That leads to the recommendation: prototype later, do not adopt now.
+That leads to the recommendation: do not adopt fleet-wide now, but actively prepare for a narrow agent prototype in the telemetry-oriented parts of the system.
 
 ## Follow-Up Issue Shape
 
@@ -188,4 +191,4 @@ If and when this moves forward, follow-up issues should stay narrow:
 3. add a second runner implementation that preserves the existing audit lifecycle
 4. compare measured latency and operational overhead against the current SSH path
 
-If the prototype does not materially improve freshness, efficiency, or privilege separation, Nodepilot should keep the SSH transport and stop there.
+If the prototype does not materially improve freshness, efficiency, or privilege separation, Nodepilot should keep the SSH-centric hybrid model and stop expanding the agent role there.
