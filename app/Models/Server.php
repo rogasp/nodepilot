@@ -48,6 +48,11 @@ class Server extends Model
         return $this->hasMany(ServerStatus::class);
     }
 
+    public function containerSnapshots(): HasMany
+    {
+        return $this->hasMany(ContainerSnapshot::class);
+    }
+
     public function latestStatusSnapshot(): HasOne
     {
         return $this->hasOne(ServerStatus::class)->latestOfMany('collected_at');
