@@ -2,13 +2,18 @@
 
 namespace App\Filament\Resources\Servers\Pages;
 
+use App\Domain\Ssh\DockerContainerActionCommand;
+use App\Domain\Ssh\Exceptions\DockerContainerActionException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
+use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
+use App\Models\ContainerSnapshot;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
@@ -20,6 +25,37 @@ class ViewServer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('runContainerAction')
+                ->label('Container Action')
+                ->icon(Heroicon::OutlinedCube)
+                ->color('gray')
+                ->modalWidth('2xl')
+                ->modalHeading('Run container action')
+                ->modalDescription('Select a known container snapshot and run a whitelist-based Docker action.')
+                ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->has_docker)
+                ->disabled(fn (): bool => ! $this->getRecord()->containerSnapshots()->exists())
+                ->schema([
+                    Select::make('operation')
+                        ->required()
+                        ->options([
+                            DockerContainerActionCommand::ACTION_START => 'Start',
+                            DockerContainerActionCommand::ACTION_STOP => 'Stop',
+                            DockerContainerActionCommand::ACTION_RESTART => 'Restart',
+                        ]),
+                    Select::make('container_snapshot_id')
+                        ->label('Container')
+                        ->required()
+                        ->options(fn (): array => $this->getRecord()->containerSnapshots()
+                            ->orderBy('container_name')
+                            ->get()
+                            ->mapWithKeys(fn (ContainerSnapshot $snapshot): array => [
+                                $snapshot->id => sprintf('%s (%s, %s)', $snapshot->container_name, $snapshot->state, $snapshot->image),
+                            ])
+                            ->all()),
+                ])
+                ->action(function (array $data): void {
+                    $this->runContainerAction($data);
+                }),
             Action::make('runTestConnection')
                 ->label('Test Connection')
                 ->icon(Heroicon::OutlinedArrowPath)
@@ -72,6 +108,40 @@ class ViewServer extends ViewRecord
             ->send();
 
         $this->redirect(static::getResource()::getUrl('view', ['record' => $server]));
+    }
+
+    /**
+     * @param  array{container_snapshot_id:int|string, operation:string}  $data
+     */
+    public function runContainerAction(array $data): void
+    {
+        $server = $this->getRecord();
+        $user = Filament::auth()->user();
+
+        $this->authorize('manageActions', $server);
+
+        try {
+            app(ExecuteDockerContainerActionService::class)->execute(
+                $server,
+                (int) $data['container_snapshot_id'],
+                $data['operation'],
+                $user instanceof User ? $user : null,
+            );
+        } catch (DockerContainerActionException $exception) {
+            Notification::make()
+                ->title('Container action failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('Container action succeeded')
+            ->body(sprintf('The %s action completed for the selected container.', $data['operation']))
+            ->success()
+            ->send();
     }
 
     protected function refreshRecordContext(): void

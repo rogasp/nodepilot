@@ -1,0 +1,46 @@
+# Docker Container Actions
+
+## Purpose
+
+Nodepilot now supports a bounded set of Docker container actions for known containers.
+The current v1 action set is intentionally limited to start, stop, and restart.
+
+## Safety Model
+
+The current action flow is restricted in three ways:
+
+1. Only admin users may run container actions.
+2. Only known container snapshots for the selected server may be targeted.
+3. Only the whitelist operations `start`, `stop`, and `restart` are supported.
+
+There is no free-form container name input and no arbitrary Docker CLI access through the UI.
+
+## Current Flow
+
+The current implementation works like this:
+
+1. The server view page exposes a `Container Action` modal for Docker-enabled servers.
+2. The operator selects one known container snapshot and one allowed operation.
+3. `ExecuteDockerContainerActionService` validates the target against the server's current snapshot rows.
+4. `SshExecutionService` executes the typed Docker command and records the full audit log lifecycle.
+
+## Current Action Set
+
+The supported v1 operations are:
+
+- `start`
+- `stop`
+- `restart`
+
+All actions are executed as `docker container <operation> <container_name>` against the selected server.
+
+## Current Limitations
+
+This issue does not yet:
+
+- refresh container snapshots automatically after an action
+- expose actions from a dedicated container inventory view
+- support Docker Compose project-level actions
+- support log viewing or arbitrary Docker subcommands
+
+Those behaviors will be layered on in later Docker issues.

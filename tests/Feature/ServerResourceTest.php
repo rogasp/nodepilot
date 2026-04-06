@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
 use App\Domain\Ssh\SshExecutionResult;
@@ -10,6 +11,7 @@ use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ViewServer;
+use App\Models\ContainerSnapshot;
 use App\Models\Server;
 use App\Models\ServerStatus;
 use App\Models\SshKey;
@@ -68,7 +70,8 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertStatus(200)
-            ->assertActionHidden('runTestConnection');
+            ->assertActionHidden('runTestConnection')
+            ->assertActionHidden('runContainerAction');
 
         Livewire::test(CreateServer::class)
             ->assertStatus(403);
@@ -362,6 +365,42 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Fresh')
             ->assertSee('Debian GNU/Linux 12 (bookworm)');
+    }
+
+    public function test_admin_can_run_a_whitelist_based_container_action_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('container-action-host');
+        $server->forceFill(['has_docker' => true])->save();
+        $snapshot = ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'container_name' => 'nodepilot-web-1',
+            'container_id' => 'sha256:web',
+            'image' => 'nginx:1.27',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => ['0.0.0.0:80->80/tcp'],
+            'collected_at' => now(),
+        ]);
+
+        $service = \Mockery::mock(ExecuteDockerContainerActionService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->withArgs(fn (Server $passedServer, int $containerSnapshotId, string $operation, ?User $passedUser): bool => $passedServer->is($server)
+                && $containerSnapshotId === $snapshot->id
+                && $operation === 'restart'
+                && $passedUser?->is($admin))
+            ->andReturn(new SshExecutionResult(0, 'nodepilot-web-1', ''));
+        $this->app->instance(ExecuteDockerContainerActionService::class, $service);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('runContainerAction')
+            ->callAction('runContainerAction', [
+                'operation' => 'restart',
+                'container_snapshot_id' => $snapshot->id,
+            ]);
     }
 
     public function test_view_page_shows_missing_status_when_no_snapshot_exists(): void
