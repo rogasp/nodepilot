@@ -519,19 +519,27 @@
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-rose-700 dark:text-rose-300">Error</div>
                                     @if ($this->selectedActionHistory['error_detail']['type'] === 'sections')
                                         <div class="mt-3 overflow-hidden rounded-xl border border-rose-200/60 bg-white/70 dark:border-rose-500/20 dark:bg-rose-950/20">
+                                            <div class="overflow-x-auto">
                                             <table class="min-w-full divide-y divide-rose-200/60 dark:divide-rose-500/20">
                                                 <tbody class="divide-y divide-rose-200/60 dark:divide-rose-500/20">
                                                     @foreach ($this->selectedActionHistory['error_detail']['sections'] as $section)
                                                         <tr>
                                                             <td class="w-44 px-4 py-3 align-top text-xs font-medium uppercase tracking-[0.16em] text-rose-700 dark:text-rose-300">{{ $section['label'] }}</td>
-                                                            <td class="px-4 py-3 text-sm text-rose-900 dark:text-rose-100"><pre class="whitespace-pre-wrap break-words font-mono text-[13px] leading-6">{{ $section['content'] }}</pre></td>
+                                                            <td class="px-4 py-3 text-sm text-rose-900 dark:text-rose-100">
+                                                                <div class="max-h-72 overflow-auto rounded-lg bg-white/60 p-3 dark:bg-rose-950/20">
+                                                                    <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6">{{ $section['content'] }}</pre>
+                                                                </div>
+                                                            </td>
                                                         </tr>
                                                     @endforeach
                                                 </tbody>
                                             </table>
+                                            </div>
                                         </div>
                                     @else
-                                        <pre class="mt-3 whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-rose-900 dark:text-rose-100">{{ $this->selectedActionHistory['error_detail']['content'] }}</pre>
+                                        <div class="mt-3 max-h-72 overflow-auto rounded-xl border border-rose-200/60 bg-white/70 p-3 dark:border-rose-500/20 dark:bg-rose-950/20">
+                                            <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6 text-rose-900 dark:text-rose-100">{{ $this->selectedActionHistory['error_detail']['content'] }}</pre>
+                                        </div>
                                     @endif
                                 </div>
                             @endif
@@ -541,19 +549,27 @@
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Output</div>
                                     @if ($this->selectedActionHistory['output_detail']['type'] === 'sections')
                                         <div class="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900">
+                                            <div class="overflow-x-auto">
                                             <table class="min-w-full divide-y divide-gray-200 dark:divide-white/10">
                                                 <tbody class="divide-y divide-gray-200 dark:divide-white/10">
                                                     @foreach ($this->selectedActionHistory['output_detail']['sections'] as $section)
                                                         <tr>
                                                             <td class="w-44 px-4 py-3 align-top text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $section['label'] }}</td>
-                                                            <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100"><pre class="whitespace-pre-wrap break-words font-mono text-[13px] leading-6">{{ $section['content'] }}</pre></td>
+                                                            <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">
+                                                                <div class="max-h-72 overflow-auto rounded-lg bg-gray-50 p-3 dark:bg-gray-950">
+                                                                    <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6">{{ $section['content'] }}</pre>
+                                                                </div>
+                                                            </td>
                                                         </tr>
                                                     @endforeach
                                                 </tbody>
                                             </table>
+                                            </div>
                                         </div>
                                     @else
-                                        <pre class="mt-3 whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-gray-900 dark:text-gray-100">{{ $this->selectedActionHistory['output_detail']['content'] }}</pre>
+                                        <div class="mt-3 max-h-72 overflow-auto rounded-xl border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900">
+                                            <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6 text-gray-900 dark:text-gray-100">{{ $this->selectedActionHistory['output_detail']['content'] }}</pre>
+                                        </div>
                                     @endif
                                 </div>
                             @endif
