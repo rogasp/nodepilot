@@ -25,6 +25,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - Development workflow: [docs/development-workflow.md](docs/development-workflow.md)
 - Server inventory model: [docs/server-inventory.md](docs/server-inventory.md)
 - Authorization model: [docs/authorization.md](docs/authorization.md)
+- Audit log foundation: [docs/audit-log.md](docs/audit-log.md)
 
 ## Local Development
 
