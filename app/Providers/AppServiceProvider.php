@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Domain\Ssh\ProcessSshCommandRunner;
+use App\Domain\Ssh\SshCommandRunner;
 use App\Models\Server;
 use App\Models\SshKey;
 use App\Policies\ServerPolicy;
@@ -16,7 +18,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(SshCommandRunner::class, ProcessSshCommandRunner::class);
     }
 
     /**

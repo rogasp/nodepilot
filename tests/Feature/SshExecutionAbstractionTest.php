@@ -1,0 +1,274 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Ssh\ProcessSshCommandRunner;
+use App\Domain\Ssh\SshCommand;
+use App\Domain\Ssh\SshCommandRunner;
+use App\Domain\Ssh\SshExecutionResult;
+use App\Domain\Ssh\SshExecutionService;
+use App\Models\Server;
+use App\Models\ServerAction;
+use App\Models\SshKey;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use RuntimeException;
+use Tests\TestCase;
+
+class SshExecutionAbstractionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_execution_service_marks_successful_commands_as_succeeded(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $user = User::factory()->admin()->create();
+        $service = new SshExecutionService(
+            new FakeSshCommandRunner(new SshExecutionResult(0, "linux-host\n", '')),
+            app(\App\Domain\Actions\AuditLogService::class),
+        );
+
+        $result = $service->execute($user, $server, new FakeSshCommand(
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['uname', '-n'],
+            parameters: ['probe' => 'hostname'],
+        ));
+
+        $this->assertTrue($result->succeeded());
+
+        $action = ServerAction::query()->sole();
+
+        $this->assertSame(ServerAction::STATUS_SUCCEEDED, $action->status);
+        $this->assertSame('server.refresh_status', $action->action_type);
+        $this->assertSame(['probe' => 'hostname'], $action->parameters_json);
+        $this->assertSame("linux-host\n", $action->output_text);
+        $this->assertNull($action->error_text);
+    }
+
+    public function test_execution_service_marks_non_zero_exit_codes_as_failed(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $service = new SshExecutionService(
+            new FakeSshCommandRunner(new SshExecutionResult(2, 'partial output', 'Permission denied')),
+            app(\App\Domain\Actions\AuditLogService::class),
+        );
+
+        $result = $service->execute(null, $server, new FakeSshCommand(
+            actionType: 'docker.container.restart',
+            targetType: 'container',
+            targetName: 'nginx',
+            command: ['docker', 'restart', 'nginx'],
+            parameters: ['container' => 'nginx'],
+        ));
+
+        $this->assertFalse($result->succeeded());
+
+        $action = ServerAction::query()->sole();
+
+        $this->assertSame(ServerAction::STATUS_FAILED, $action->status);
+        $this->assertSame('Permission denied', $action->error_text);
+        $this->assertSame('partial output', $action->output_text);
+    }
+
+    public function test_execution_service_marks_runner_exceptions_as_failed(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $service = new SshExecutionService(
+            new ThrowingSshCommandRunner('The assigned SSH private key file does not exist.'),
+            app(\App\Domain\Actions\AuditLogService::class),
+        );
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The assigned SSH private key file does not exist.');
+
+        try {
+            $service->execute(null, $server, new FakeSshCommand(
+                actionType: 'server.refresh_status',
+                targetType: 'server',
+                targetName: $server->slug,
+                command: ['uname', '-a'],
+            ));
+        } finally {
+            $action = ServerAction::query()->sole();
+
+            $this->assertSame(ServerAction::STATUS_FAILED, $action->status);
+            $this->assertSame('The assigned SSH private key file does not exist.', $action->error_text);
+        }
+    }
+
+    public function test_process_runner_builds_the_expected_ssh_invocation(): void
+    {
+        $temporaryDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nodepilot-ssh-tests';
+
+        if (! is_dir($temporaryDirectory)) {
+            mkdir($temporaryDirectory, 0700, true);
+        }
+
+        $fakeSshBinary = $temporaryDirectory . DIRECTORY_SEPARATOR . 'fake-ssh.sh';
+        file_put_contents($fakeSshBinary, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+        chmod($fakeSshBinary, 0700);
+
+        $privateKeyPath = $temporaryDirectory . DIRECTORY_SEPARATOR . 'runner-key';
+        file_put_contents($privateKeyPath, 'PRIVATE KEY');
+        chmod($privateKeyPath, 0600);
+
+        $server = $this->createServerWithSshKey(
+            sshKeyOverrides: [
+                'private_key_reference' => $privateKeyPath,
+            ],
+            serverOverrides: [
+                'host' => 'runner.example.internal',
+                'port' => 2202,
+                'ssh_user' => 'nodepilot',
+            ],
+        );
+
+        $runner = new ProcessSshCommandRunner($fakeSshBinary, 15);
+        $result = $runner->run($server, new FakeSshCommand(
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['uname', '-a'],
+            timeoutSeconds: 25,
+        ));
+
+        $this->assertTrue($result->succeeded());
+        $this->assertStringContainsString('-i', $result->output);
+        $this->assertStringContainsString($privateKeyPath, $result->output);
+        $this->assertStringContainsString('2202', $result->output);
+        $this->assertStringContainsString('ConnectTimeout=15', $result->output);
+        $this->assertStringContainsString('nodepilot@runner.example.internal', $result->output);
+        $this->assertStringContainsString('uname', $result->output);
+        $this->assertStringContainsString('-a', $result->output);
+    }
+
+    public function test_process_runner_rejects_non_system_path_storage_drivers(): void
+    {
+        $server = $this->createServerWithSshKey([
+            'storage_driver' => 'external_secret',
+        ]);
+
+        $runner = new ProcessSshCommandRunner('/bin/true');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Only system_path SSH key storage is supported by the current SSH runner.');
+
+        $runner->run($server, new FakeSshCommand(
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $sshKeyOverrides
+     * @param  array<string, mixed>  $serverOverrides
+     */
+    protected function createServerWithSshKey(array $sshKeyOverrides = [], array $serverOverrides = []): Server
+    {
+        $temporaryDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nodepilot-ssh-tests';
+
+        if (! is_dir($temporaryDirectory)) {
+            mkdir($temporaryDirectory, 0700, true);
+        }
+
+        $privateKeyPath = $temporaryDirectory . DIRECTORY_SEPARATOR . uniqid('key-', true);
+        file_put_contents($privateKeyPath, 'PRIVATE KEY');
+        chmod($privateKeyPath, 0600);
+
+        $sshKey = SshKey::create(array_merge([
+            'name' => 'Runner key',
+            'slug' => 'runner-key-' . uniqid(),
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:' . uniqid(),
+            'public_key' => 'ssh-ed25519 AAAAC3NzaRunner runner@example',
+            'private_key_reference' => $privateKeyPath,
+            'storage_driver' => 'system_path',
+            'generated_by_system' => true,
+            'is_active' => true,
+        ], $sshKeyOverrides));
+
+        return Server::create(array_merge([
+            'name' => 'Runner Host',
+            'slug' => 'runner-host-' . uniqid(),
+            'host' => 'runner.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->id,
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+        ], $serverOverrides));
+    }
+}
+
+final readonly class FakeSshCommand implements SshCommand
+{
+    /**
+     * @param  list<string>  $command
+     * @param  array<string, mixed>  $parameters
+     */
+    public function __construct(
+        private string $actionType,
+        private string $targetType,
+        private string $targetName,
+        private array $command,
+        private array $parameters = [],
+        private int $timeoutSeconds = 30,
+    ) {}
+
+    public function actionType(): string
+    {
+        return $this->actionType;
+    }
+
+    public function targetType(): string
+    {
+        return $this->targetType;
+    }
+
+    public function targetName(): string
+    {
+        return $this->targetName;
+    }
+
+    public function command(): array
+    {
+        return $this->command;
+    }
+
+    public function parameters(): array
+    {
+        return $this->parameters;
+    }
+
+    public function timeoutSeconds(): int
+    {
+        return $this->timeoutSeconds;
+    }
+}
+
+final readonly class FakeSshCommandRunner implements SshCommandRunner
+{
+    public function __construct(private SshExecutionResult $result) {}
+
+    public function run(Server $server, SshCommand $command): SshExecutionResult
+    {
+        return $this->result;
+    }
+}
+
+final readonly class ThrowingSshCommandRunner implements SshCommandRunner
+{
+    public function __construct(private string $message) {}
+
+    public function run(Server $server, SshCommand $command): SshExecutionResult
+    {
+        throw new RuntimeException($this->message);
+    }
+}
