@@ -84,5 +84,6 @@ The action runs the existing read-only SSH status probe, stores a fresh status s
 
 The current operator flow is synchronous so the user gets immediate success or failure feedback in the page.
 A reusable queueable job also exists for later flows that should run the same refresh process asynchronously.
+The same refresh also updates the observed Docker capability flag automatically when Docker is detected on the server.
 
 The resource behavior relies on the existing `ServerPolicy`.

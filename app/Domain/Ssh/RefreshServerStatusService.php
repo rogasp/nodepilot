@@ -28,9 +28,12 @@ class RefreshServerStatusService
 
         $snapshot = $this->snapshotStore->store($server, $statusData);
 
+        $hasDocker = $snapshot->docker_version !== null;
+
         $server->forceFill([
             'last_status' => 'online',
             'last_seen_at' => $snapshot->collected_at,
+            'has_docker' => $hasDocker,
         ])->save();
 
         return $snapshot;

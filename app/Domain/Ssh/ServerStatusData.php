@@ -18,6 +18,8 @@ final readonly class ServerStatusData
         public int $diskUsedKb,
         public string $filesystem,
         public string $mountPoint,
+        public ?string $dockerVersion = null,
+        public ?string $dockerComposeVersion = null,
     ) {}
 
     /**
@@ -39,6 +41,8 @@ final readonly class ServerStatusData
             'disk_used_kb' => $this->diskUsedKb,
             'filesystem' => $this->filesystem,
             'mount_point' => $this->mountPoint,
+            'docker_version' => $this->dockerVersion,
+            'docker_compose_version' => $this->dockerComposeVersion,
         ];
     }
 }

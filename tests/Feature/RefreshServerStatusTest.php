@@ -47,11 +47,39 @@ class RefreshServerStatusTest extends TestCase
         $server->refresh();
 
         $this->assertSame('online', $server->last_status);
+        $this->assertTrue($server->has_docker);
         $this->assertSame('2026-04-06 12:00:00', $server->last_seen_at?->toDateTimeString());
         $this->assertDatabaseHas('server_statuses', [
             'server_id' => $server->id,
             'os_name' => 'Debian GNU/Linux 12 (bookworm)',
             'kernel_version' => '6.1.0-21-amd64',
+            'docker_version' => '28.0.4',
+            'docker_compose_version' => '2.35.1',
+        ]);
+    }
+
+    public function test_service_marks_servers_without_docker_as_not_docker_enabled(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $server = $this->createServerWithSshKey('no-docker-status-host');
+        $server->forceFill(['has_docker' => true])->save();
+        $collector = \Mockery::mock(ReadOnlyServerStatusCollector::class);
+        $collector->shouldReceive('collect')
+            ->once()
+            ->andReturn($this->sampleStatusData(dockerVersion: null, dockerComposeVersion: null));
+
+        $service = new RefreshServerStatusService($collector, app(ServerStatusSnapshotStore::class));
+
+        $service->refresh($server);
+
+        $server->refresh();
+
+        $this->assertFalse($server->has_docker);
+        $this->assertDatabaseHas('server_statuses', [
+            'server_id' => $server->id,
+            'docker_version' => null,
+            'docker_compose_version' => null,
         ]);
     }
 
@@ -127,7 +155,7 @@ class RefreshServerStatusTest extends TestCase
         ]);
     }
 
-    protected function sampleStatusData(): ServerStatusData
+    protected function sampleStatusData(?string $dockerVersion = '28.0.4', ?string $dockerComposeVersion = '2.35.1'): ServerStatusData
     {
         return new ServerStatusData(
             osName: 'Debian GNU/Linux 12 (bookworm)',
@@ -143,6 +171,8 @@ class RefreshServerStatusTest extends TestCase
             diskUsedKb: 12538880,
             filesystem: '/dev/vda1',
             mountPoint: '/',
+            dockerVersion: $dockerVersion,
+            dockerComposeVersion: $dockerComposeVersion,
         );
     }
 }

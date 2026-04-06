@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Actions\AuditLogService;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Domain\Ssh\ReadOnlyServerStatusCollector;
 use App\Domain\Ssh\ReadOnlyServerStatusParser;
@@ -22,7 +23,7 @@ class ReadOnlyServerStatusCollectionTest extends TestCase
 
     public function test_parser_extracts_structured_status_data(): void
     {
-        $parser = new ReadOnlyServerStatusParser();
+        $parser = new ReadOnlyServerStatusParser;
 
         $status = $parser->parse($this->sampleProbeOutput());
 
@@ -39,16 +40,18 @@ class ReadOnlyServerStatusCollectionTest extends TestCase
         $this->assertSame(12538880, $status->diskUsedKb);
         $this->assertSame('/dev/vda1', $status->filesystem);
         $this->assertSame('/', $status->mountPoint);
+        $this->assertSame('28.0.4', $status->dockerVersion);
+        $this->assertSame('2.35.1', $status->dockerComposeVersion);
     }
 
     public function test_parser_rejects_invalid_memory_output(): void
     {
-        $parser = new ReadOnlyServerStatusParser();
+        $parser = new ReadOnlyServerStatusParser;
 
         $this->expectException(ServerStatusCollectionException::class);
         $this->expectExceptionMessage('The server status probe returned an invalid memory payload.');
 
-        $parser->parse(str_replace("Mem:           15926        2483        9135           9        4307       13443", 'BROKEN', $this->sampleProbeOutput()));
+        $parser->parse(str_replace('Mem:           15926        2483        9135           9        4307       13443', 'BROKEN', $this->sampleProbeOutput()));
     }
 
     public function test_collector_returns_status_data_and_records_a_successful_audit_entry(): void
@@ -58,9 +61,9 @@ class ReadOnlyServerStatusCollectionTest extends TestCase
         $collector = new ReadOnlyServerStatusCollector(
             new SshExecutionService(
                 new ReadOnlyStatusFakeRunner(new SshExecutionResult(0, $this->sampleProbeOutput(), '')),
-                app(\App\Domain\Actions\AuditLogService::class),
+                app(AuditLogService::class),
             ),
-            new ReadOnlyServerStatusParser(),
+            new ReadOnlyServerStatusParser,
         );
 
         $status = $collector->collect($server, $user);
@@ -82,9 +85,9 @@ class ReadOnlyServerStatusCollectionTest extends TestCase
         $collector = new ReadOnlyServerStatusCollector(
             new SshExecutionService(
                 new ReadOnlyStatusFakeRunner(new SshExecutionResult(1, '', 'Host unreachable')),
-                app(\App\Domain\Actions\AuditLogService::class),
+                app(AuditLogService::class),
             ),
-            new ReadOnlyServerStatusParser(),
+            new ReadOnlyServerStatusParser,
         );
 
         $this->expectException(ServerStatusCollectionException::class);
@@ -121,20 +124,24 @@ Swap:           2047           0        2047
 __NODEPILOT_SECTION__:disk
 Filesystem     1024-blocks     Used Available Capacity Mounted on
 /dev/vda1         51475008 12538880  36257792      26% /
+__NODEPILOT_SECTION__:docker_version
+28.0.4
+__NODEPILOT_SECTION__:docker_compose_version
+2.35.1
 OUTPUT;
     }
 
     protected function createServerWithSshKey(): Server
     {
-        $privateKeyPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('nodepilot-status-', true);
+        $privateKeyPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('nodepilot-status-', true);
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
         $sshKey = SshKey::create([
             'name' => 'Status key',
-            'slug' => 'status-key-' . uniqid(),
+            'slug' => 'status-key-'.uniqid(),
             'algorithm' => 'ed25519',
-            'fingerprint' => 'SHA256:' . uniqid(),
+            'fingerprint' => 'SHA256:'.uniqid(),
             'public_key' => 'ssh-ed25519 AAAAC3NzaStatus status@example',
             'private_key_reference' => $privateKeyPath,
             'storage_driver' => 'system_path',
@@ -144,7 +151,7 @@ OUTPUT;
 
         return Server::create([
             'name' => 'Status Host',
-            'slug' => 'status-host-' . uniqid(),
+            'slug' => 'status-host-'.uniqid(),
             'host' => 'status.example.internal',
             'port' => 22,
             'connection_type' => 'ssh',

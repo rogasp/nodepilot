@@ -21,6 +21,8 @@ class ReadOnlyServerStatusParser
         [$cpuLoad1, $cpuLoad5, $cpuLoad15] = $this->parseLoadAverage($this->requireSection($sections, 'loadavg'));
         [$memoryTotalMb, $memoryUsedMb] = $this->parseMemory($this->requireSection($sections, 'memory'));
         [$diskTotalKb, $diskUsedKb, $filesystem, $mountPoint] = $this->parseDisk($this->requireSection($sections, 'disk'));
+        $dockerVersion = $this->parseOptionalVersion($this->optionalSection($sections, 'docker_version'));
+        $dockerComposeVersion = $this->parseOptionalVersion($this->optionalSection($sections, 'docker_compose_version'));
 
         return new ServerStatusData(
             osName: $osRelease['PRETTY_NAME'] ?? $osRelease['NAME'] ?? 'Unknown Linux',
@@ -36,6 +38,8 @@ class ReadOnlyServerStatusParser
             diskUsedKb: $diskUsedKb,
             filesystem: $filesystem,
             mountPoint: $mountPoint,
+            dockerVersion: $dockerVersion,
+            dockerComposeVersion: $dockerComposeVersion,
         );
     }
 
@@ -60,7 +64,7 @@ class ReadOnlyServerStatusParser
                 continue;
             }
 
-            $sections[$currentSection] .= ($sections[$currentSection] === '' ? '' : "\n") . $line;
+            $sections[$currentSection] .= ($sections[$currentSection] === '' ? '' : "\n").$line;
         }
 
         return $sections;
@@ -78,6 +82,22 @@ class ReadOnlyServerStatusParser
         }
 
         return $section;
+    }
+
+    /**
+     * @param  array<string, string>  $sections
+     */
+    protected function optionalSection(array $sections, string $key): ?string
+    {
+        $section = $sections[$key] ?? null;
+
+        if (! is_string($section)) {
+            return null;
+        }
+
+        $section = trim($section);
+
+        return $section === '' ? null : $section;
     }
 
     /**
@@ -182,5 +202,24 @@ class ReadOnlyServerStatusParser
         }
 
         return [(int) $parts[1], (int) $parts[2], $parts[0], $parts[5]];
+    }
+
+    protected function parseOptionalVersion(?string $section): ?string
+    {
+        if ($section === null) {
+            return null;
+        }
+
+        $line = trim(strtok($section, "\n"));
+
+        if ($line === '') {
+            return null;
+        }
+
+        if (preg_match('/([0-9]+(?:\.[0-9A-Za-z-]+)+)/', $line, $matches) === 1) {
+            return $matches[1];
+        }
+
+        return $line;
     }
 }

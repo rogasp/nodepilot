@@ -37,6 +37,8 @@ The current parser returns a structured status object with these fields:
 | `disk_used_kb` | integer | used blocks for `/` from `df -kP /` |
 | `filesystem` | string | filesystem column for `/` |
 | `mount_point` | string | mount point column for `/` |
+| `docker_version` | string nullable | detected Docker server version when Docker is available |
+| `docker_compose_version` | string nullable | detected Docker Compose version when available |
 
 ## Error Handling
 
@@ -49,6 +51,9 @@ The collection flow is explicit about failure cases:
 This is intentional so later persistence and UI work can distinguish transport failures from parsing failures.
 
 ## Current Boundaries
+
+The status probe now also performs lightweight Docker capability detection during the same `Test Connection` flow.
+When Docker is available, the refresh flow updates `servers.has_docker` automatically based on the observed result.
 
 This issue does not yet:
 

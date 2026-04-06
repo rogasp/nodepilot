@@ -42,6 +42,14 @@ printf '%s\n' '__NODEPILOT_SECTION__:memory'
 free -m
 printf '%s\n' '__NODEPILOT_SECTION__:disk'
 df -kP /
+printf '%s\n' '__NODEPILOT_SECTION__:docker_version'
+if command -v docker >/dev/null 2>&1; then
+    docker version --format '{{.Server.Version}}' 2>/dev/null || docker --version 2>/dev/null || true
+fi
+printf '%s\n' '__NODEPILOT_SECTION__:docker_compose_version'
+if command -v docker >/dev/null 2>&1; then
+    docker compose version --short 2>/dev/null || docker compose version 2>/dev/null || true
+fi
 SCRIPT,
         ];
     }
@@ -57,6 +65,8 @@ SCRIPT,
                 'cat /proc/loadavg',
                 'free -m',
                 'df -kP /',
+                'docker version --format {{.Server.Version}} || docker --version',
+                'docker compose version --short || docker compose version',
             ],
         ];
     }
