@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'name',
@@ -40,6 +41,16 @@ class Server extends Model
     public function actions(): HasMany
     {
         return $this->hasMany(ServerAction::class);
+    }
+
+    public function statuses(): HasMany
+    {
+        return $this->hasMany(ServerStatus::class);
+    }
+
+    public function latestStatusSnapshot(): HasOne
+    {
+        return $this->hasOne(ServerStatus::class)->latestOfMany('collected_at');
     }
 
     public function sshKey(): BelongsTo
