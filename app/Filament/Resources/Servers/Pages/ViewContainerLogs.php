@@ -45,6 +45,10 @@ class ViewContainerLogs extends Page
             ->containerSnapshots()
             ->orderBy('container_name')
             ->value('id');
+
+        if ($this->selectedContainerSnapshotId !== null) {
+            $this->selectContainer($this->selectedContainerSnapshotId);
+        }
     }
 
     protected function authorizeAccess(): void
@@ -71,7 +75,7 @@ class ViewContainerLogs extends Page
 
         $this->authorizeAccess();
 
-        $containerSnapshotId = $this->selectedContainerSnapshotId;
+        $containerSnapshotId = $this->normalizeSelectedContainerSnapshotId();
 
         if (! is_int($containerSnapshotId)) {
             $this->logOutput = null;
@@ -100,6 +104,15 @@ class ViewContainerLogs extends Page
         }
     }
 
+    public function selectContainer(int | string $containerSnapshotId): void
+    {
+        $this->selectedContainerSnapshotId = is_numeric($containerSnapshotId)
+            ? (int) $containerSnapshotId
+            : null;
+
+        $this->loadLogs();
+    }
+
     /**
      * @return array<int, string>
      */
@@ -113,6 +126,59 @@ class ViewContainerLogs extends Page
                 $snapshot->id => sprintf('%s (%s, %s)', $snapshot->container_name, $snapshot->state, $snapshot->image),
             ])
             ->all();
+    }
+
+    /**
+     * @return list<array{id:int,name:string,state:string,image:string,status_text:string}>
+     */
+    public function getContainerCards(): array
+    {
+        return $this->getRecord()
+            ->containerSnapshots()
+            ->orderBy('container_name')
+            ->get()
+            ->map(fn (ContainerSnapshot $snapshot): array => [
+                'id' => $snapshot->id,
+                'name' => $snapshot->container_name,
+                'state' => $snapshot->state,
+                'image' => $snapshot->image,
+                'status_text' => $snapshot->status_text,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{id:int,name:string,state:string,image:string,status_text:string}|null
+     */
+    public function getSelectedContainerCard(): ?array
+    {
+        $selectedId = $this->normalizeSelectedContainerSnapshotId();
+
+        if (! is_int($selectedId)) {
+            return null;
+        }
+
+        foreach ($this->getContainerCards() as $snapshot) {
+            if ($snapshot['id'] === $selectedId) {
+                return $snapshot;
+            }
+        }
+
+        return null;
+    }
+
+    protected function normalizeSelectedContainerSnapshotId(): ?int
+    {
+        if (is_int($this->selectedContainerSnapshotId)) {
+            return $this->selectedContainerSnapshotId;
+        }
+
+        if (is_string($this->selectedContainerSnapshotId) && is_numeric($this->selectedContainerSnapshotId)) {
+            return (int) $this->selectedContainerSnapshotId;
+        }
+
+        return null;
     }
 
     public function getTailLimit(): int

@@ -475,8 +475,8 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewContainerLogs::class, ['record' => $server->getKey()])
             ->assertSee('Read-only container logs')
-            ->set('selectedContainerSnapshotId', $snapshot->id)
-            ->call('loadLogs')
+            ->assertSee('Known containers')
+            ->assertSee('nodepilot-web-1')
             ->assertSee('line 1')
             ->assertSee('line 2');
     }
