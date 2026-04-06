@@ -16,6 +16,9 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('does not require the monitored server to expose a public listener', $content);
         $this->assertStringContainsString('systemctl enable --now nodepilot-runtime-telemetry-agent.service', $content);
         $this->assertStringContainsString('/etc/nodepilot/runtime-telemetry-agent.env', $content);
+        $this->assertStringContainsString('NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL', $content);
+        $this->assertStringContainsString('https://rogasp.ngrok.dev', $content);
+        $this->assertStringContainsString('first installation can be bootstrapped over SSH from the Nodepilot host as `root`', $content);
     }
 
     public function test_the_installable_agent_posts_to_nodepilot(): void

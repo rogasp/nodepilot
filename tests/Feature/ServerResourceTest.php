@@ -452,15 +452,17 @@ class ServerResourceTest extends TestCase
             'runtime_telemetry_token' => 'push-secret-token',
         ])->save();
 
-        config()->set('app.url', 'https://rogasp.ngrok.dev');
+        config()->set('nodepilot.runtime_telemetry.public_base_url', 'https://rogasp.ngrok.dev');
 
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Install Push Agent')
-            ->assertSee('Copy install command')
+            ->assertSee('Copy SSH bootstrap command')
             ->assertSee('https://rogasp.ngrok.dev')
             ->assertSee('sudo ./scripts/runtime-telemetry-agent/install.sh')
+            ->assertSee('scp scripts/runtime-telemetry-agent/install.sh')
+            ->assertSee('ssh root@')
             ->assertSee('--server-slug')
             ->assertSee('push-install-host')
             ->assertSee('--token')
@@ -477,14 +479,14 @@ class ServerResourceTest extends TestCase
             'runtime_telemetry_token' => 'viewer-hidden-token',
         ])->save();
 
-        config()->set('app.url', 'https://rogasp.ngrok.dev');
+        config()->set('nodepilot.runtime_telemetry.public_base_url', 'https://rogasp.ngrok.dev');
 
         $this->signInToPanel($viewer);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertDontSee('Install Push Agent')
             ->assertDontSee('viewer-hidden-token')
-            ->assertDontSee('Copy install command');
+            ->assertDontSee('Copy SSH bootstrap command');
     }
 
     public function test_edit_page_does_not_use_runtime_metadata_as_primary_context(): void

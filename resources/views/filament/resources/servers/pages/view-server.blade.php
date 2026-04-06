@@ -118,21 +118,32 @@
                             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                                 <div>
                                     <h3 class="text-base font-semibold text-gray-950 dark:text-white">Install Push Agent</h3>
-                                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Run this from a checked-out Nodepilot repository on the monitored server. The command targets {{ $runtimeTelemetryInstall['base_url'] }} and configures {{ $runtimeTelemetryInstall['service_name'] }}.</p>
+                                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">The agent targets {{ $runtimeTelemetryInstall['base_url'] }} through the dedicated runtime telemetry public URL setting and configures {{ $runtimeTelemetryInstall['service_name'] }}.</p>
                                     <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Environment file: {{ $runtimeTelemetryInstall['env_path'] }}</p>
                                 </div>
 
                                 <button
                                     type="button"
-                                    x-on:click="navigator.clipboard.writeText(@js($runtimeTelemetryInstall['command'])); copied = true; setTimeout(() => copied = false, 1500)"
+                                    x-on:click="navigator.clipboard.writeText(@js($runtimeTelemetryInstall['ssh_bootstrap_command'])); copied = true; setTimeout(() => copied = false, 1500)"
                                     class="inline-flex min-h-11 items-center justify-center rounded-full border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-700 transition hover:bg-sky-100 dark:border-sky-400/30 dark:bg-sky-500/10 dark:text-sky-200 dark:hover:bg-sky-500/20"
                                 >
-                                    <span x-show="! copied">Copy install command</span>
+                                    <span x-show="! copied">Copy SSH bootstrap command</span>
                                     <span x-show="copied" x-cloak>Copied</span>
                                 </button>
                             </div>
 
-                            <pre class="mt-4 overflow-x-auto rounded-xl bg-gray-950 px-4 py-4 text-xs leading-6 text-gray-100"><code>{{ $runtimeTelemetryInstall['command'] }}</code></pre>
+                            <div class="mt-4 space-y-4">
+                                <div>
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Bootstrap From Nodepilot Host As Root</div>
+                                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Use this first-time path when the monitored server does not have a local Nodepilot checkout yet. It copies the installer bundle over SSH and runs the installation as `root`.</p>
+                                    <pre class="mt-3 overflow-x-auto rounded-xl bg-gray-950 px-4 py-4 text-xs leading-6 text-gray-100"><code>{{ $runtimeTelemetryInstall['ssh_bootstrap_command'] }}</code></pre>
+                                </div>
+
+                                <div>
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Install From A Local Repo Checkout On The Monitored Server</div>
+                                    <pre class="mt-3 overflow-x-auto rounded-xl bg-gray-950 px-4 py-4 text-xs leading-6 text-gray-100"><code>{{ $runtimeTelemetryInstall['repo_command'] }}</code></pre>
+                                </div>
+                            </div>
                         </div>
                     @endif
                 </div>

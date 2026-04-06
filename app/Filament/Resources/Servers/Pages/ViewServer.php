@@ -395,12 +395,33 @@ class ViewServer extends ViewRecord
             'base_url' => $baseUrl,
             'service_name' => 'nodepilot-runtime-telemetry-agent.service',
             'env_path' => '/etc/nodepilot/runtime-telemetry-agent.env',
-            'command' => implode(" \\\n+  ", [
+            'repo_command' => implode(" \\\n+  ", [
                 'sudo ./scripts/runtime-telemetry-agent/install.sh',
                 '--nodepilot-url '.escapeshellarg($baseUrl),
                 '--server-slug '.escapeshellarg((string) $record->slug),
                 '--token '.escapeshellarg((string) $record->runtime_telemetry_token),
                 '--interval 5',
+            ]),
+            'ssh_bootstrap_command' => implode(" && ", [
+                'mkdir -p /tmp/nodepilot-runtime-telemetry-agent',
+                sprintf(
+                    'scp scripts/runtime-telemetry-agent/install.sh scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.py scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.service root@%s:/tmp/nodepilot-runtime-telemetry-agent/',
+                    escapeshellarg((string) $record->host),
+                ),
+                sprintf(
+                    'ssh root@%s %s',
+                    escapeshellarg((string) $record->host),
+                    escapeshellarg(implode(' && ', [
+                        'cd /tmp/nodepilot-runtime-telemetry-agent',
+                        implode(' ', [
+                            './install.sh',
+                            '--nodepilot-url '.escapeshellarg($baseUrl),
+                            '--server-slug '.escapeshellarg((string) $record->slug),
+                            '--token '.escapeshellarg((string) $record->runtime_telemetry_token),
+                            '--interval 5',
+                        ]),
+                    ])),
+                ),
             ]),
         ];
     }
@@ -490,6 +511,12 @@ class ViewServer extends ViewRecord
 
     protected function nodepilotBaseUrl(): string
     {
+        $runtimeTelemetryBaseUrl = config('nodepilot.runtime_telemetry.public_base_url');
+
+        if (is_string($runtimeTelemetryBaseUrl) && trim($runtimeTelemetryBaseUrl) !== '') {
+            return rtrim(trim($runtimeTelemetryBaseUrl), '/');
+        }
+
         $configured = config('app.url');
 
         if (is_string($configured) && trim($configured) !== '' && trim($configured) !== 'http://localhost') {

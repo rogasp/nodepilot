@@ -140,6 +140,13 @@ class ServerResource extends Resource
             return '/api/servers/{server-slug}/runtime-telemetry';
         }
 
+        $baseUrl = config('nodepilot.runtime_telemetry.public_base_url');
+        $path = route('api.runtime-telemetry.ingest', ['server' => $record->slug], false);
+
+        if (is_string($baseUrl) && trim($baseUrl) !== '') {
+            return rtrim(trim($baseUrl), '/').$path;
+        }
+
         return route('api.runtime-telemetry.ingest', ['server' => $record->slug]);
     }
 

@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'runtime_telemetry' => [
+        'public_base_url' => env('NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL'),
+    ],
+
     'command_transport' => [
         'fallback' => 'ssh',
         'preferences' => [

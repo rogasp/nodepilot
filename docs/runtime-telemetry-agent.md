@@ -41,6 +41,14 @@ Authorization: Bearer {ingest-token}
 
 The final URL is the Nodepilot base URL plus that path.
 
+When the monitored server can only reach Nodepilot through a special ingress path, set:
+
+```text
+NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL=https://rogasp.ngrok.dev
+```
+
+This setting is intentionally separate from `APP_URL` so the agent can use a Contabo-only ingress URL without changing the rest of the application.
+
 ## Expected Push Payload
 
 The monitored server must send a JSON object with these fields:
@@ -80,6 +88,19 @@ The agent:
 - does not require the monitored server to expose a public listener
 
 ## Installation
+
+### First-Time Bootstrap Over SSH As Root
+
+If the monitored server does not already have a local Nodepilot checkout, the first installation can be bootstrapped over SSH from the Nodepilot host as `root`.
+
+The server view now shows a ready-made bootstrap command that:
+
+- copies the installer bundle to the monitored server over `scp`
+- connects as `root`
+- runs `install.sh` with the current server slug and ingest token
+
+This is intended as the temporary first-install path.
+After that, the agent runs locally as the dedicated `nodepilot-agent` user.
 
 From a checked-out Nodepilot repository on the monitored server, run:
 
