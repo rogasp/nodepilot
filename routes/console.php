@@ -3,6 +3,8 @@
 use App\Domain\Ssh\ProbeMeasurementService;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\Server;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -11,21 +13,45 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('nodepilot:dispatch-background-refresh', function (): int {
+Artisan::command('nodepilot:dispatch-background-refresh', function (CacheRepository $cache): int {
     $servers = Server::query()
         ->where('is_active', true)
         ->orderBy('id')
         ->get();
 
+    $dispatched = 0;
+    $skipped = 0;
+
+    $uniqueLock = new UniqueLock($cache);
+
     foreach ($servers as $server) {
+        $job = new RefreshServerStatusJob($server, null);
+
+        if (! $cache->lock(UniqueLock::getKey($job), 1)->get()) {
+            $skipped++;
+
+            continue;
+        }
+
+        $uniqueLock->release($job);
+
         RefreshServerStatusJob::dispatch($server, null);
+        $dispatched++;
     }
 
     $this->info(sprintf(
         'Dispatched background refresh jobs for %d active server%s.',
-        $servers->count(),
-        $servers->count() === 1 ? '' : 's',
+        $dispatched,
+        $dispatched === 1 ? '' : 's',
     ));
+
+    if ($skipped > 0) {
+        $this->warn(sprintf(
+            'Skipped %d server%s because a background refresh job lock already exists.',
+            $skipped,
+            $skipped === 1 ? '' : 's',
+        ));
+    }
 
     return self::SUCCESS;
 })->purpose('Dispatch background status refresh jobs for active servers');

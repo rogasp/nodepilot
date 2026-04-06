@@ -56,6 +56,34 @@ class BackgroundRefreshCommandTest extends TestCase
         });
     }
 
+    public function test_command_reports_servers_skipped_by_existing_unique_job_locks(): void
+    {
+        Queue::fake();
+
+        $server = Server::create([
+            'name' => 'Locked Host',
+            'slug' => 'locked-host',
+            'host' => 'locked.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        $job = new RefreshServerStatusJob($server);
+        cache()->lock(\Illuminate\Bus\UniqueLock::getKey($job), 600)->get();
+
+        $this->artisan('nodepilot:dispatch-background-refresh')
+            ->expectsOutputToContain('Dispatched background refresh jobs for 0 active servers.')
+            ->expectsOutputToContain('Skipped 1 server because a background refresh job lock already exists.')
+            ->assertExitCode(0);
+
+        Queue::assertNothingPushed();
+    }
+
     public function test_scheduler_registers_the_background_refresh_command(): void
     {
         $events = collect(app(Schedule::class)->events());
