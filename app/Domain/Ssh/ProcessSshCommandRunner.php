@@ -35,6 +35,7 @@ class ProcessSshCommandRunner implements SshCommandRunner
         $privateKeyPath = $this->resolvePrivateKeyPath($server);
         $knownHostsPath = $this->resolveKnownHostsPath();
         $connectionTarget = sprintf('%s@%s', $server->ssh_user, $server->host);
+        $remoteCommand = $this->buildRemoteCommand($command);
 
         return [
             $this->sshBinary,
@@ -53,8 +54,16 @@ class ProcessSshCommandRunner implements SshCommandRunner
             '-o',
             sprintf('ConnectTimeout=%d', $this->connectTimeoutSeconds),
             $connectionTarget,
-            ...$command->command(),
+            $remoteCommand,
         ];
+    }
+
+    protected function buildRemoteCommand(SshCommand $command): string
+    {
+        return implode(' ', array_map(
+            static fn (string $argument): string => escapeshellarg($argument),
+            $command->command(),
+        ));
     }
 
     protected function resolveKnownHostsPath(): string

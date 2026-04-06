@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Actions\AuditLogService;
 use App\Domain\Ssh\Exceptions\DockerContainerSnapshotCollectionException;
+use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCollector;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotParser;
 use App\Domain\Ssh\SshCommand;
@@ -52,6 +53,18 @@ class DockerContainerSnapshotCollectionTest extends TestCase
         $this->expectExceptionMessage('The Docker container inventory probe returned invalid JSON.');
 
         $parser->parse('{broken json');
+    }
+
+    public function test_command_uses_a_direct_docker_ps_invocation(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $command = new ReadOnlyDockerContainerSnapshotCommand($server);
+
+        $this->assertSame(['docker', 'ps', '--no-trunc', '--format', '{{json .}}'], $command->command());
+        $this->assertSame(
+            'docker ps --no-trunc --format {{json .}}',
+            $command->parameters()['commands'][0],
+        );
     }
 
     public function test_collector_returns_snapshots_and_records_a_successful_audit_entry(): void

@@ -26,9 +26,11 @@ final readonly class ReadOnlyDockerContainerSnapshotCommand implements SshComman
     public function command(): array
     {
         return [
-            'sh',
-            '-lc',
-            'docker ps --no-trunc --format {{json .}}',
+            'docker',
+            'ps',
+            '--no-trunc',
+            '--format',
+            '{{json .}}',
         ];
     }
 

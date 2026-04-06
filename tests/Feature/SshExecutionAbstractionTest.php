@@ -145,6 +145,41 @@ class SshExecutionAbstractionTest extends TestCase
         $this->assertStringContainsString('nodepilot@runner.example.internal', $result->output);
         $this->assertStringContainsString('uname', $result->output);
         $this->assertStringContainsString('-a', $result->output);
+        $this->assertStringContainsString("'uname' '-a'", $result->output);
+    }
+
+    public function test_process_runner_shell_escapes_remote_command_arguments(): void
+    {
+        $temporaryDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nodepilot-ssh-tests';
+
+        if (! is_dir($temporaryDirectory)) {
+            mkdir($temporaryDirectory, 0700, true);
+        }
+
+        $fakeSshBinary = $temporaryDirectory.DIRECTORY_SEPARATOR.'fake-ssh.sh';
+        file_put_contents($fakeSshBinary, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+        chmod($fakeSshBinary, 0700);
+
+        $privateKeyPath = $temporaryDirectory.DIRECTORY_SEPARATOR.'runner-key-format';
+        file_put_contents($privateKeyPath, 'PRIVATE KEY');
+        chmod($privateKeyPath, 0600);
+
+        $server = $this->createServerWithSshKey(
+            sshKeyOverrides: [
+                'private_key_reference' => $privateKeyPath,
+            ],
+        );
+
+        $runner = new ProcessSshCommandRunner($fakeSshBinary, 15);
+        $result = $runner->run($server, new FakeSshCommand(
+            actionType: 'docker.refresh_container_snapshots',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['docker', 'ps', '--no-trunc', '--format', '{{json .}}'],
+        ));
+
+        $this->assertTrue($result->succeeded());
+        $this->assertStringContainsString("'docker' 'ps' '--no-trunc' '--format' '{{json .}}'", $result->output);
     }
 
     public function test_process_runner_rejects_non_system_path_storage_drivers(): void
