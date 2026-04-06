@@ -1,0 +1,91 @@
+# Development Workflow
+
+## Purpose
+
+This document defines how Nodepilot work is planned, implemented, tested, verified, and closed.
+It is intentionally strict so the project remains deliberate, well documented, and easy to review.
+
+## Working Principles
+
+- All code, repository documentation, and GitHub issues are written in English.
+- Collaboration in chat can happen in Swedish.
+- Work is driven by GitHub issues.
+- Each issue should stay focused on one deliverable.
+- Implementation should favor a deliberate pace over fast, loosely reviewed changes.
+
+## Issue Lifecycle
+
+Each issue should move through the following lifecycle:
+
+1. Planned: the issue exists in GitHub with scope, acceptance criteria, documentation expectations, and verification notes.
+2. In progress: implementation work has started and progress is checked in frequently.
+3. Ready for review: code, documentation, and tests for the issue are complete.
+4. Ready for verification: changes are pushed and the user is asked to verify the issue outcome.
+5. Closed: the user has explicitly verified the issue and approved closing it.
+
+Issues must not be closed before explicit user verification.
+
+## Delivery Expectations Per Issue
+
+Each issue should include the following when applicable:
+
+- implementation that satisfies the issue scope
+- documentation updates that describe the delivered behavior
+- automated tests that verify the delivered behavior
+- manual verification notes when user confirmation is required
+
+The implementation should not silently expand scope beyond the active issue.
+
+## Commit And Push Policy
+
+- Work is committed and pushed at least once when an issue is solved.
+- Additional commits during implementation are acceptable when they represent a stable checkpoint.
+- An issue is only considered ready for verification after the relevant commits are pushed.
+
+## Testing Policy
+
+All routine project commands must be run through Laravel Sail.
+
+Common commands:
+
+```bash
+./vendor/bin/sail up -d
+./vendor/bin/sail artisan test
+./vendor/bin/sail composer test
+./vendor/bin/sail artisan migrate
+```
+
+Testing expectations:
+
+- Add or update automated tests for every implementation issue.
+- Run the relevant test scope before handing the issue over for verification.
+- If an issue is documentation-only, document why no broader automated coverage is needed and still perform an appropriate verification step.
+
+## Documentation Policy
+
+Documentation is part of the deliverable, not follow-up work.
+
+- Update repository documentation for every behavior, workflow, or operational change that affects future work.
+- Keep documentation concise, accurate, and aligned with the current implementation.
+- Prefer focused documents in the `docs` directory for project guidance.
+
+## Definition Of Done
+
+An issue is done when all of the following are true:
+
+- the agreed scope is implemented
+- documentation is updated in English
+- relevant automated tests have been added or updated
+- relevant verification commands have been run through Sail
+- changes are committed and pushed
+- the user has reviewed and verified the outcome
+
+## Review And Verification Flow
+
+Before asking for verification, provide a concise summary of:
+
+- what changed
+- which tests were run through Sail
+- any limitations, assumptions, or follow-up items
+
+After the user verifies the issue, the issue can be closed in GitHub.
