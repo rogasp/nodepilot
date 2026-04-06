@@ -23,6 +23,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 
 - Product plan: [docs/new-project.md](docs/new-project.md)
 - Development workflow: [docs/development-workflow.md](docs/development-workflow.md)
+- V1 hardening and operations: [docs/v1-hardening-and-operations.md](docs/v1-hardening-and-operations.md)
 - Server inventory model: [docs/server-inventory.md](docs/server-inventory.md)
 - Authorization model: [docs/authorization.md](docs/authorization.md)
 - Audit log foundation: [docs/audit-log.md](docs/audit-log.md)
