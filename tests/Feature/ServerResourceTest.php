@@ -528,6 +528,42 @@ class ServerResourceTest extends TestCase
             ->assertSee('line 2');
     }
 
+    public function test_admin_can_view_container_logs_from_the_server_view_modal(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('container-logs-modal-host');
+        $server->forceFill(['has_docker' => true])->save();
+        $snapshot = ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'container_name' => 'nodepilot-web-1',
+            'container_id' => 'sha256:web',
+            'image' => 'nginx:1.27',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => ['0.0.0.0:80->80/tcp'],
+            'collected_at' => now(),
+        ]);
+
+        $service = \Mockery::mock(ReadOnlyDockerContainerLogsService::class);
+        $service->shouldReceive('view')
+            ->once()
+            ->withArgs(fn (Server $passedServer, int $containerSnapshotId, ?User $passedUser): bool => $passedServer->is($server)
+                && $containerSnapshotId === $snapshot->id
+                && $passedUser?->is($admin))
+            ->andReturn("line 1\nline 2\n");
+        $this->app->instance(ReadOnlyDockerContainerLogsService::class, $service);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->call('openContainerLogsModal', (string) $snapshot->id)
+            ->assertSet('isContainerLogsModalOpen', true)
+            ->assertSet('containerLogsContainerName', 'nodepilot-web-1')
+            ->assertSee('Container Logs')
+            ->assertSee('line 1')
+            ->assertSee('line 2');
+    }
+
     public function test_view_page_shows_missing_status_when_no_snapshot_exists(): void
     {
         $viewer = User::factory()->viewer()->create();

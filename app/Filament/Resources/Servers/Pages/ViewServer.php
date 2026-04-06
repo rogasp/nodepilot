@@ -2,10 +2,11 @@
 
 namespace App\Filament\Resources\Servers\Pages;
 
-use App\Domain\Ssh\DockerContainerActionCommand;
 use App\Domain\Ssh\Exceptions\DockerContainerActionException;
+use App\Domain\Ssh\Exceptions\DockerContainerLogException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
+use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
@@ -17,7 +18,6 @@ use Carbon\CarbonInterval;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
@@ -29,6 +29,14 @@ class ViewServer extends ViewRecord
     protected string $view = 'filament.resources.servers.pages.view-server';
 
     protected const STATUS_STALE_AFTER_MINUTES = 15;
+
+    public bool $isContainerLogsModalOpen = false;
+
+    public ?string $containerLogsOutput = null;
+
+    public ?string $containerLogsError = null;
+
+    public ?string $containerLogsContainerName = null;
 
     protected function getHeaderActions(): array
     {
@@ -143,6 +151,49 @@ class ViewServer extends ViewRecord
         ]);
     }
 
+    public function openContainerLogsModal(int | string $containerSnapshotId): void
+    {
+        $server = $this->getRecord();
+        $user = Filament::auth()->user();
+
+        $this->authorize('manageActions', $server);
+
+        $snapshot = $server->containerSnapshots()->find((int) $containerSnapshotId);
+
+        if (! $snapshot instanceof ContainerSnapshot) {
+            Notification::make()
+                ->title('Container logs unavailable')
+                ->body('Only known container snapshots can be targeted.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->containerLogsContainerName = $snapshot->container_name;
+        $this->containerLogsOutput = null;
+        $this->containerLogsError = null;
+        $this->isContainerLogsModalOpen = true;
+
+        try {
+            $this->containerLogsOutput = app(ReadOnlyDockerContainerLogsService::class)->view(
+                $server,
+                $snapshot->id,
+                $user instanceof User ? $user : null,
+            );
+        } catch (DockerContainerLogException $exception) {
+            $this->containerLogsError = $exception->getMessage();
+        }
+    }
+
+    public function closeContainerLogsModal(): void
+    {
+        $this->isContainerLogsModalOpen = false;
+        $this->containerLogsOutput = null;
+        $this->containerLogsError = null;
+        $this->containerLogsContainerName = null;
+    }
+
     protected function refreshRecordContext(): void
     {
         $this->record = $this->getRecord()->fresh(['sshKey', 'latestStatusSnapshot', 'containerSnapshots']);
@@ -227,6 +278,8 @@ class ViewServer extends ViewRecord
                 'image' => $snapshot->image,
                 'state' => $snapshot->state,
                 'status_text' => $snapshot->status_text,
+                'can_start' => $snapshot->state !== 'running',
+                'can_stop' => $snapshot->state === 'running',
                 'ports' => is_array($snapshot->ports_json) && $snapshot->ports_json !== [] ? implode(', ', $snapshot->ports_json) : 'No published ports',
             ])
             ->all();

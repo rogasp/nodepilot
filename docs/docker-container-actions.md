@@ -21,9 +21,11 @@ The current implementation works like this:
 
 1. The server view page exposes per-container actions from the Docker container list.
 2. The operator chooses one known container row and one allowed operation from that row's action menu.
-3. `ExecuteDockerContainerActionService` validates the target against the server's current snapshot rows.
-4. `SshExecutionService` executes the typed Docker command and records the full audit log lifecycle.
-5. The latest known container snapshots are refreshed so the table reflects current runtime state.
+3. The menu is state-aware: `Start` is disabled for already-running containers, and `Stop` is disabled for containers that are not currently running.
+4. The same row menu can open a bounded log modal for the selected known container without leaving the server view.
+5. `ExecuteDockerContainerActionService` validates the target against the server's current snapshot rows.
+6. `SshExecutionService` executes the typed Docker command and records the full audit log lifecycle.
+7. The latest known container snapshots are refreshed so the table reflects current runtime state.
 
 ## Current Action Set
 
@@ -39,9 +41,7 @@ All actions are executed as `docker container <operation> <container_name>` agai
 
 This issue does not yet:
 
-- refresh container snapshots automatically after an action
-- expose actions from a dedicated container inventory view
 - support Docker Compose project-level actions
-- support log viewing or arbitrary Docker subcommands
+- support arbitrary Docker subcommands
 
 Those behaviors will be layered on in later Docker issues.

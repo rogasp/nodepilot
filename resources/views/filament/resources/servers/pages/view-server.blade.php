@@ -3,7 +3,7 @@
     @php($runtimeMetadata = $this->getRuntimeMetadataItems())
     @php($containers = $this->getDockerContainers())
 
-    <div class="space-y-6" x-data="{ tab: 'runtime' }">
+    <div class="space-y-6" x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen') }">
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
                 <div class="mb-5 flex items-start justify-between gap-4">
@@ -154,7 +154,7 @@
                                                         }
 
                                                         const rect = this.$refs.button.getBoundingClientRect();
-                                                        const estimatedMenuHeight = 132;
+                                                        const estimatedMenuHeight = 172;
                                                         this.placement = rect.top > estimatedMenuHeight + 24 ? 'up' : 'down';
                                                         this.top = this.placement === 'up' ? rect.top - 8 : rect.bottom + 8;
                                                         this.left = rect.right;
@@ -236,9 +236,20 @@
                                                                         : `top: ${top}px; left: ${left}px; transform: translateX(-100%);`"
                                                                     class="fixed z-[100] w-36 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-white/10 dark:bg-gray-900"
                                                                 >
-                                                                    <button type="button" x-on:click="runAction('start')" class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">Start</button>
-                                                                    <button type="button" x-on:click="runAction('stop')" class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">Stop</button>
+                                                                    <button
+                                                                        type="button"
+                                                                        x-on:click="runAction('start')"
+                                                                        @disabled(! $container['can_start'])
+                                                                        class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 dark:text-gray-300 dark:hover:bg-white/5 dark:disabled:bg-white/5 dark:disabled:text-gray-500"
+                                                                    >Start</button>
+                                                                    <button
+                                                                        type="button"
+                                                                        x-on:click="runAction('stop')"
+                                                                        @disabled(! $container['can_stop'])
+                                                                        class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 dark:text-gray-300 dark:hover:bg-white/5 dark:disabled:bg-white/5 dark:disabled:text-gray-500"
+                                                                    >Stop</button>
                                                                     <button type="button" x-on:click="runAction('restart')" class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">Restart</button>
+                                                                    <button type="button" x-on:click="open = false; $wire.openContainerLogsModal({{ $container['id'] }})" class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">View Logs</button>
                                                                 </div>
                                                             </template>
                                                             </div>
@@ -274,5 +285,59 @@
                 </div>
             </div>
         </section>
+
+        <div
+            x-show="logModalOpen"
+            x-cloak
+            class="fixed inset-0 z-[120] flex items-center justify-center p-4"
+        >
+            <div x-on:click="logModalOpen = false; $wire.closeContainerLogsModal()" class="absolute inset-0 bg-gray-950/50 backdrop-blur-sm"></div>
+
+            <div class="relative z-[121] flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-white/10">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-950 dark:text-white">Container Logs</h3>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">{{ $this->containerLogsContainerName ?? 'Selected container' }}</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        x-on:click="logModalOpen = false; $wire.closeContainerLogsModal()"
+                        class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-gray-500 transition hover:bg-gray-50 hover:text-gray-700 dark:border-white/10 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white"
+                        aria-label="Close container logs"
+                    >
+                        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path fill-rule="evenodd" d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72 4.72a.75.75 0 1 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 0 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="min-h-[22rem] flex-1 overflow-auto bg-gray-950 px-6 py-5 text-sm text-gray-100">
+                    <div wire:loading.delay.flex wire:target="openContainerLogsModal" class="h-full items-center justify-center">
+                        <div class="inline-flex items-center gap-3 rounded-full bg-white/5 px-4 py-2 text-sm text-gray-200">
+                            <svg class="h-4 w-4 animate-spin text-sky-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path>
+                            </svg>
+                            Loading logs...
+                        </div>
+                    </div>
+
+                    <div wire:loading.remove wire:target="openContainerLogsModal">
+                        @if ($this->containerLogsError)
+                            <div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+                                {{ $this->containerLogsError }}
+                            </div>
+                        @elseif (filled($this->containerLogsOutput))
+                            <pre class="whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-gray-100">{{ $this->containerLogsOutput }}</pre>
+                        @else
+                            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-gray-300">
+                                No log output was returned for this container.
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </x-filament-panels::page>
