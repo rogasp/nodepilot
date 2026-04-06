@@ -31,7 +31,7 @@ Purpose:
 Keep the server view operationally fresh for the metrics an operator expects to change frequently.
 
 Recommended starting cadence:
-- every `2 minutes` on a very small fleet
+- every `1 minute` on a very small fleet when using the lightweight runtime-only probe
 - relax to every `5 minutes` if queue pressure or host latency grows
 
 Fields in this profile:
@@ -52,6 +52,11 @@ Why these belong here:
 - they are cheap to collect from `/proc`, `free`, and `df`
 - they support the most time-sensitive operator questions
 - they are the fields that make the dashboard feel alive
+
+Current implementation status:
+- implemented as a separate `nodepilot:dispatch-runtime-telemetry-refresh` scheduler path
+- backed by `RefreshRuntimeTelemetryJob`
+- stores a fresh runtime snapshot while carrying forward the last known low-change metadata from the latest full snapshot
 
 ### 2. Inventory Profile
 
@@ -158,4 +163,5 @@ Use this as the starting plan for implementation:
 3. Move capability/version checks to the slowest profile.
 4. Keep `Test Connection` as the explicit full probe.
 
-That order preserves operator value while keeping both remote load and implementation risk bounded.
+The first step is now in place.
+That preserves operator value while keeping both remote load and implementation risk bounded.

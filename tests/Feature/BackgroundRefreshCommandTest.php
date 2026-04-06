@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\Server;
 use Illuminate\Console\Scheduling\Schedule;
@@ -90,6 +91,82 @@ class BackgroundRefreshCommandTest extends TestCase
 
         $this->assertTrue($events->contains(function ($event): bool {
             return is_string($event->command) && str_contains($event->command, 'nodepilot:dispatch-background-refresh');
+        }));
+    }
+
+    public function test_command_dispatches_runtime_telemetry_jobs_for_active_servers_only(): void
+    {
+        Queue::fake();
+
+        $activeServer = Server::create([
+            'name' => 'Runtime Host',
+            'slug' => 'runtime-host',
+            'host' => 'runtime.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        Server::create([
+            'name' => 'Inactive Runtime Host',
+            'slug' => 'inactive-runtime-host',
+            'host' => 'inactive-runtime.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => false,
+        ]);
+
+        $this->artisan('nodepilot:dispatch-runtime-telemetry-refresh')
+            ->expectsOutputToContain('Dispatched runtime telemetry refresh jobs for 1 active server.')
+            ->assertExitCode(0);
+
+        Queue::assertPushed(RefreshRuntimeTelemetryJob::class, function (RefreshRuntimeTelemetryJob $job) use ($activeServer): bool {
+            return $job->server->is($activeServer) && $job->user === null;
+        });
+    }
+
+    public function test_runtime_telemetry_command_reports_servers_skipped_by_existing_unique_job_locks(): void
+    {
+        Queue::fake();
+
+        $server = Server::create([
+            'name' => 'Locked Runtime Host',
+            'slug' => 'locked-runtime-host',
+            'host' => 'locked-runtime.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        $job = new RefreshRuntimeTelemetryJob($server);
+        cache()->lock(\Illuminate\Bus\UniqueLock::getKey($job), 120)->get();
+
+        $this->artisan('nodepilot:dispatch-runtime-telemetry-refresh')
+            ->expectsOutputToContain('Dispatched runtime telemetry refresh jobs for 0 active servers.')
+            ->expectsOutputToContain('Skipped 1 server because a runtime telemetry job lock already exists.')
+            ->assertExitCode(0);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_scheduler_registers_the_runtime_telemetry_refresh_command(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $this->assertTrue($events->contains(function ($event): bool {
+            return is_string($event->command) && str_contains($event->command, 'nodepilot:dispatch-runtime-telemetry-refresh');
         }));
     }
 }

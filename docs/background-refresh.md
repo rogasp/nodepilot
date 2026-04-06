@@ -7,35 +7,38 @@ This keeps the operator view reasonably current without depending entirely on ma
 
 ## Current Implementation
 
-The first implementation is intentionally conservative.
+The implementation now has two background refresh lanes.
 
 It works like this:
 
-1. A scheduled command dispatches refresh jobs for active servers.
-2. Each job reuses the existing `RefreshServerStatusService` flow.
-3. If Docker is detected during that refresh, the latest `container_snapshots` set is also refreshed.
-4. The jobs are system-initiated, so resulting `server_actions` rows keep `user_id = null`.
+1. A scheduled command dispatches lightweight runtime telemetry jobs for active servers.
+2. A second scheduled command dispatches the broader status refresh jobs.
+3. The runtime telemetry jobs refresh uptime, load, memory, and disk through a narrower probe.
+4. The broader status jobs still reuse the existing `RefreshServerStatusService` flow.
+5. If Docker is detected during the broader refresh, the latest `container_snapshots` set is also refreshed.
+6. The jobs are system-initiated, so resulting `server_actions` rows keep `user_id = null`.
 
-This means the background path currently uses the existing full refresh flow rather than already-separated profile-specific probe commands.
+This means Nodepilot now has an implemented fast runtime lane while broader inventory and capability fields still ride on the existing full refresh flow.
 
 ## Current Cadence
 
-The initial scheduler cadence is:
+The current scheduler cadence is:
 
+- every `1 minute` for lightweight runtime telemetry
 - every `5 minutes`
 
-That is a deliberate compromise:
+That is a deliberate split:
 
-- frequent enough to keep a small fleet from feeling stale
-- conservative enough for the current shared full-probe implementation
-- simple to reason about until profile-specific background jobs are introduced
+- frequent enough to keep CPU, memory, uptime, and disk feeling alive
+- conservative enough for the broader full refresh path
+- simple to reason about while the slower inventory and capability paths are still being split further
 
-## Why The Cadence Is Conservative
+## Why The Cadence Is Split
 
 The profile design work recommends separate runtime, inventory, and capability refresh paths.
-However, the current implementation still uses the existing combined refresh service.
+That split has now started, but only the runtime lane has been separated so far.
 
-Until those command boundaries are split further, a shared `5 minute` cadence is the safer operational starting point.
+Until the remaining command boundaries are split further, the broader `5 minute` cadence is the safer operational default for non-runtime data.
 
 ## Queue Safety
 
@@ -45,6 +48,7 @@ That prevents the same server from accumulating overlapping status refresh jobs 
 The current uniqueness scope is:
 
 - one queued or running `RefreshServerStatusJob` per server at a time
+- one queued or running `RefreshRuntimeTelemetryJob` per server at a time
 
 ## Operator-Facing Behavior
 
@@ -85,8 +89,9 @@ This is the first background refresh implementation, not the end state.
 
 The intended next refinement is to move from the shared full refresh job toward the documented refresh profiles:
 
-- faster runtime cadence
 - slower Docker inventory cadence
 - slow capability/version cadence
+
+The fast runtime cadence is now implemented first, which keeps the remaining roadmap focused on splitting inventory and capability refresh out of the broader status path.
 
 That later split should build on the current scheduler path rather than replace it entirely.

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ssh\ProbeMeasurementService;
+use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\Server;
 use Illuminate\Bus\UniqueLock;
@@ -55,6 +56,49 @@ Artisan::command('nodepilot:dispatch-background-refresh', function (CacheReposit
 
     return self::SUCCESS;
 })->purpose('Dispatch background status refresh jobs for active servers');
+
+Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (CacheRepository $cache): int {
+    $servers = Server::query()
+        ->where('is_active', true)
+        ->orderBy('id')
+        ->get();
+
+    $dispatched = 0;
+    $skipped = 0;
+
+    $uniqueLock = new UniqueLock($cache);
+
+    foreach ($servers as $server) {
+        $job = new RefreshRuntimeTelemetryJob($server, null);
+
+        if (! $cache->lock(UniqueLock::getKey($job), 1)->get()) {
+            $skipped++;
+
+            continue;
+        }
+
+        $uniqueLock->release($job);
+
+        RefreshRuntimeTelemetryJob::dispatch($server, null);
+        $dispatched++;
+    }
+
+    $this->info(sprintf(
+        'Dispatched runtime telemetry refresh jobs for %d active server%s.',
+        $dispatched,
+        $dispatched === 1 ? '' : 's',
+    ));
+
+    if ($skipped > 0) {
+        $this->warn(sprintf(
+            'Skipped %d server%s because a runtime telemetry job lock already exists.',
+            $skipped,
+            $skipped === 1 ? '' : 's',
+        ));
+    }
+
+    return self::SUCCESS;
+})->purpose('Dispatch lightweight runtime telemetry refresh jobs for active servers');
 
 Artisan::command('nodepilot:measure-probes {server : Server id or slug} {--iterations=5 : Number of samples per probe} {--with-logs : Include bounded container log measurements when possible}', function (ProbeMeasurementService $measurementService): int {
     $serverArgument = (string) $this->argument('server');
@@ -131,4 +175,8 @@ Artisan::command('nodepilot:measure-probes {server : Server id or slug} {--itera
 
 Schedule::command('nodepilot:dispatch-background-refresh')
     ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+Schedule::command('nodepilot:dispatch-runtime-telemetry-refresh')
+    ->everyMinute()
     ->withoutOverlapping();

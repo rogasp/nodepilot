@@ -16,8 +16,10 @@ class BackgroundRefreshDocumentationTest extends TestCase
         $content = file_get_contents(base_path('docs/background-refresh.md'));
 
         $this->assertIsString($content);
+        $this->assertStringContainsString('every `1 minute`', $content);
         $this->assertStringContainsString('every `5 minutes`', $content);
         $this->assertStringContainsString('RefreshServerStatusJob', $content);
+        $this->assertStringContainsString('RefreshRuntimeTelemetryJob', $content);
         $this->assertStringContainsString('queue worker', $content);
         $this->assertStringContainsString('schedule:run', $content);
         $this->assertStringContainsString('Test Connection', $content);

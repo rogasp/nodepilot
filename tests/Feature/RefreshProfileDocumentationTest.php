@@ -21,8 +21,9 @@ class RefreshProfileDocumentationTest extends TestCase
         $this->assertStringContainsString('Capability Profile', $content);
         $this->assertStringContainsString('Manual Full Probe', $content);
         $this->assertStringContainsString('Test Connection', $content);
-        $this->assertStringContainsString('every `2 minutes`', $content);
+        $this->assertStringContainsString('every `1 minute`', $content);
         $this->assertStringContainsString('every `10 minutes`', $content);
         $this->assertStringContainsString('every `60 minutes`', $content);
+        $this->assertStringContainsString('RefreshRuntimeTelemetryJob', $content);
     }
 }
