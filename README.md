@@ -23,6 +23,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 
 - Product plan: [docs/new-project.md](docs/new-project.md)
 - Development workflow: [docs/development-workflow.md](docs/development-workflow.md)
+- Server inventory model: [docs/server-inventory.md](docs/server-inventory.md)
 
 ## Local Development
 

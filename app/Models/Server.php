@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+
+#[Fillable([
+    'name',
+    'slug',
+    'description',
+    'host',
+    'port',
+    'connection_type',
+    'ssh_user',
+    'auth_method',
+    'ssh_key_name',
+    'environment',
+    'has_docker',
+    'is_active',
+    'last_seen_at',
+    'last_status',
+    'tags',
+])]
+class Server extends Model
+{
+    protected function casts(): array
+    {
+        return [
+            'port' => 'integer',
+            'has_docker' => 'boolean',
+            'is_active' => 'boolean',
+            'last_seen_at' => 'datetime',
+            'tags' => 'array',
+        ];
+    }
+}
