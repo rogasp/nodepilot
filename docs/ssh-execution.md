@@ -73,6 +73,8 @@ Later phases can replace the bound runner with another implementation, such as:
 - a secret-manager-backed SSH runner
 - a hardened runtime wrapper around the system SSH client
 
+See `docs/agent-transport-evaluation.md` for the current recommendation on when an agent is justified and how it should preserve the existing command boundary.
+
 The rest of the application should continue to depend on `SshCommandRunner` and `SshExecutionService`, not on `ProcessSshCommandRunner` directly.
 
 ## Current Limitations
