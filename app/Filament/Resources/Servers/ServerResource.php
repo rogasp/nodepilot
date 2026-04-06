@@ -9,6 +9,7 @@ use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\Server;
 use App\Models\SshKey;
+use App\Models\ServerStatus;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -19,12 +20,15 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Carbon\CarbonInterval;
+use Illuminate\Database\Eloquent\Builder;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -32,6 +36,8 @@ use Illuminate\Support\Str;
 
 class ServerResource extends Resource
 {
+    protected const STATUS_STALE_AFTER_MINUTES = 15;
+
     protected static ?string $model = Server::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedServerStack;
@@ -43,6 +49,95 @@ class ServerResource extends Resource
     protected static ?string $pluralModelLabel = 'Servers';
 
     protected static ?string $recordTitleAttribute = 'name';
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with(['sshKey', 'latestStatusSnapshot']);
+    }
+
+    protected static function latestSnapshot(?Server $record): ?ServerStatus
+    {
+        return $record?->latestStatusSnapshot;
+    }
+
+    protected static function statusPresentation(?Server $record): array
+    {
+        $snapshot = static::latestSnapshot($record);
+
+        if ($snapshot === null) {
+            return [
+                'label' => 'Missing',
+                'color' => 'gray',
+            ];
+        }
+
+        if ($snapshot->collected_at->lt(now()->subMinutes(static::STATUS_STALE_AFTER_MINUTES))) {
+            return [
+                'label' => 'Stale',
+                'color' => 'warning',
+            ];
+        }
+
+        return [
+            'label' => 'Fresh',
+            'color' => 'success',
+        ];
+    }
+
+    protected static function formattedLastContact(?Server $record): string
+    {
+        $snapshot = static::latestSnapshot($record);
+
+        return $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet';
+    }
+
+    protected static function formattedUptime(?Server $record): string
+    {
+        $snapshot = static::latestSnapshot($record);
+
+        if ($snapshot === null) {
+            return 'Not collected yet';
+        }
+
+        return CarbonInterval::seconds($snapshot->uptime_seconds)
+            ->cascade()
+            ->forHumans(short: true);
+    }
+
+    protected static function formattedLoadAverage(?Server $record): string
+    {
+        $snapshot = static::latestSnapshot($record);
+
+        if ($snapshot === null) {
+            return 'Not collected yet';
+        }
+
+        return sprintf('%.2f / %.2f / %.2f', $snapshot->cpu_load_1, $snapshot->cpu_load_5, $snapshot->cpu_load_15);
+    }
+
+    protected static function formattedMemory(?Server $record): string
+    {
+        $snapshot = static::latestSnapshot($record);
+
+        if ($snapshot === null) {
+            return 'Not collected yet';
+        }
+
+        return sprintf('%d / %d MB', $snapshot->memory_used_mb, $snapshot->memory_total_mb);
+    }
+
+    protected static function formattedDisk(?Server $record): string
+    {
+        $snapshot = static::latestSnapshot($record);
+
+        if ($snapshot === null || $snapshot->disk_total_kb === 0) {
+            return 'Not collected yet';
+        }
+
+        $usagePercent = ($snapshot->disk_used_kb / $snapshot->disk_total_kb) * 100;
+
+        return sprintf('%s: %.1f%% used', $snapshot->mount_point, $usagePercent);
+    }
 
     protected static function getInlineSshKeyAction(): Action
     {
@@ -201,17 +296,66 @@ class ServerResource extends Resource
                             }),
                         Placeholder::make('last_status_display')
                             ->label('Last status')
-                            ->content(fn (?Server $record): string => $record?->last_status ?? 'Not collected yet'),
+                            ->content(fn (?Server $record): string => static::statusPresentation($record)['label']),
                         Placeholder::make('last_seen_at_display')
                             ->label('Last seen at')
-                            ->content(fn (?Server $record): string => $record?->last_seen_at?->toDateTimeString() ?? 'Not collected yet'),
+                            ->content(fn (?Server $record): string => static::formattedLastContact($record)),
                     ]),
             ]);
     }
 
     public static function infolist(Schema $schema): Schema
     {
-        return $schema;
+        return $schema
+            ->components([
+                Section::make('Inventory')
+                    ->columns(2)
+                    ->schema([
+                        TextEntry::make('name'),
+                        TextEntry::make('environment')
+                            ->badge(),
+                        TextEntry::make('host'),
+                        TextEntry::make('ssh_user')
+                            ->label('SSH user'),
+                        TextEntry::make('sshKey.name')
+                            ->label('SSH key')
+                            ->placeholder('No SSH key selected.'),
+                        TextEntry::make('tags')
+                            ->badge()
+                            ->separator(', ')
+                            ->placeholder('No tags assigned.'),
+                    ]),
+                Section::make('Latest status')
+                    ->columns(2)
+                    ->schema([
+                        TextEntry::make('status_freshness')
+                            ->label('Status freshness')
+                            ->state(fn (?Server $record): string => static::statusPresentation($record)['label'])
+                            ->badge()
+                            ->color(fn (?Server $record): string => static::statusPresentation($record)['color']),
+                        TextEntry::make('latest_status_snapshot.collected_at')
+                            ->label('Last contact')
+                            ->state(fn (?Server $record): string => static::formattedLastContact($record)),
+                        TextEntry::make('latest_status_snapshot.os_name')
+                            ->label('Operating system')
+                            ->state(fn (?Server $record): string => static::latestSnapshot($record)?->os_name ?? 'Not collected yet'),
+                        TextEntry::make('latest_status_snapshot.kernel_version')
+                            ->label('Kernel')
+                            ->state(fn (?Server $record): string => static::latestSnapshot($record)?->kernel_version ?? 'Not collected yet'),
+                        TextEntry::make('latest_status_snapshot.uptime_seconds')
+                            ->label('Uptime')
+                            ->state(fn (?Server $record): string => static::formattedUptime($record)),
+                        TextEntry::make('latest_status_snapshot.cpu_load_1')
+                            ->label('Load average')
+                            ->state(fn (?Server $record): string => static::formattedLoadAverage($record)),
+                        TextEntry::make('latest_status_snapshot.memory_total_mb')
+                            ->label('Memory usage')
+                            ->state(fn (?Server $record): string => static::formattedMemory($record)),
+                        TextEntry::make('latest_status_snapshot.disk_total_kb')
+                            ->label('Disk usage')
+                            ->state(fn (?Server $record): string => static::formattedDisk($record)),
+                    ]),
+            ]);
     }
 
     public static function table(Table $table): Table
@@ -239,12 +383,14 @@ class ServerResource extends Resource
                 IconColumn::make('is_active')
                     ->label('Active')
                     ->boolean(),
-                TextColumn::make('last_status')
+                TextColumn::make('status_summary')
+                    ->label('Status')
+                    ->state(fn (Server $record): string => static::statusPresentation($record)['label'])
                     ->badge()
-                    ->placeholder('Unknown'),
-                TextColumn::make('last_seen_at')
+                    ->color(fn (Server $record): string => static::statusPresentation($record)['color']),
+                TextColumn::make('last_contact_summary')
                     ->label('Last seen')
-                    ->dateTime()
+                    ->state(fn (Server $record): string => static::formattedLastContact($record))
                     ->sortable()
                     ->placeholder('Never'),
             ])

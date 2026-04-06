@@ -40,6 +40,19 @@ The following fields are treated as observed machine metadata instead of manual 
 - `last_status`
 - `last_seen_at`
 
+The detail view now also surfaces the latest persisted status snapshot when one exists. The current presentation shows:
+
+- status freshness: `Fresh`, `Stale`, or `Missing`
+- last contact timestamp from the latest snapshot
+- operating system and kernel version
+- uptime
+- load average
+- memory usage
+- root filesystem usage
+
+If no snapshot exists yet, the view explicitly renders `Missing` and `Not collected yet` instead of showing empty values.
+If the latest snapshot is older than 15 minutes, the status is shown as `Stale`.
+
 These values are displayed as read-only metadata in the resource and are intended to be updated by later connection and probing flows.
 
 ## Validation Rules

@@ -8,10 +8,12 @@ use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\Server;
+use App\Models\ServerStatus;
 use App\Models\SshKey;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -261,6 +263,120 @@ class ServerResourceTest extends TestCase
         $this->assertFalse($server->is_active);
         $this->assertSame(['ops', 'lab'], $server->tags);
         $this->assertSame($updatedSshKey->id, $server->ssh_key_id);
+    }
+
+    public function test_view_page_shows_latest_status_snapshot_details(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $viewer = User::factory()->viewer()->create();
+        $server = Server::create([
+            'name' => 'Status Host',
+            'slug' => 'status-host',
+            'host' => 'status.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+            'tags' => ['docker', 'lab'],
+        ]);
+
+        ServerStatus::create([
+            'server_id' => $server->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'os_version' => '12',
+            'kernel_version' => '6.1.0-21-amd64',
+            'uptime_seconds' => 7200,
+            'cpu_load_1' => 0.15,
+            'cpu_load_5' => 0.22,
+            'cpu_load_15' => 0.31,
+            'memory_total_mb' => 16000,
+            'memory_used_mb' => 2400,
+            'disk_total_kb' => 50000000,
+            'disk_used_kb' => 12500000,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'collected_at' => now()->subMinutes(5),
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Fresh')
+            ->assertSee('Debian GNU/Linux 12 (bookworm)')
+            ->assertSee('6.1.0-21-amd64')
+            ->assertSee('0.15 / 0.22 / 0.31')
+            ->assertSee('2400 / 16000 MB')
+            ->assertSee('/: 25.0% used');
+    }
+
+    public function test_view_page_shows_missing_status_when_no_snapshot_exists(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = Server::create([
+            'name' => 'No Status Host',
+            'slug' => 'no-status-host',
+            'host' => 'nostatus.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Missing')
+            ->assertSee('Not collected yet');
+    }
+
+    public function test_list_page_surfaces_stale_status_summary(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $viewer = User::factory()->viewer()->create();
+        $server = Server::create([
+            'name' => 'Stale Host',
+            'slug' => 'stale-host',
+            'host' => 'stale.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        ServerStatus::create([
+            'server_id' => $server->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'os_version' => '12',
+            'kernel_version' => '6.1.0-21-amd64',
+            'uptime_seconds' => 9000,
+            'cpu_load_1' => 0.10,
+            'cpu_load_5' => 0.20,
+            'cpu_load_15' => 0.30,
+            'memory_total_mb' => 16000,
+            'memory_used_mb' => 2800,
+            'disk_total_kb' => 50000000,
+            'disk_used_kb' => 15000000,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'collected_at' => now()->subMinutes(45),
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ListServers::class)
+            ->assertSee('Stale')
+            ->assertSee('2026-04-06 11:15:00');
     }
 }
 
