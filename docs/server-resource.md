@@ -40,10 +40,17 @@ The following fields are treated as observed machine metadata instead of manual 
 - `last_status`
 - `last_seen_at`
 
-The detail view now also surfaces the latest persisted status snapshot when one exists. The current presentation shows:
+The edit form stays focused on editable inventory data.
+Observed runtime metadata is now surfaced on the server view page instead of using the edit form as the primary inspection surface.
 
+The detail view now surfaces both observed runtime metadata and the latest persisted status snapshot when one exists. The current presentation shows:
+
+- Docker capability
+- observed server status
+- observed last seen timestamp
+- latest snapshot contact timestamp
+- Docker version and Docker Compose version when available
 - status freshness: `Fresh`, `Stale`, or `Missing`
-- last contact timestamp from the latest snapshot
 - operating system and kernel version
 - uptime
 - load average

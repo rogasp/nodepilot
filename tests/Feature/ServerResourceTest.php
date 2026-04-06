@@ -320,18 +320,49 @@ class ServerResourceTest extends TestCase
             'disk_used_kb' => 12500000,
             'filesystem' => '/dev/vda1',
             'mount_point' => '/',
+            'docker_version' => '28.0.4',
+            'docker_compose_version' => '2.35.1',
             'collected_at' => now()->subMinutes(5),
         ]);
+
+        $server->forceFill([
+            'last_status' => 'online',
+            'last_seen_at' => now(),
+        ])->save();
 
         $this->signInToPanel($viewer);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Fresh')
+            ->assertSee('Docker detected')
+            ->assertSee('Online')
+            ->assertSee('2026-04-06 12:00:00')
             ->assertSee('Debian GNU/Linux 12 (bookworm)')
             ->assertSee('6.1.0-21-amd64')
+            ->assertSee('28.0.4')
+            ->assertSee('2.35.1')
             ->assertSee('0.15 / 0.22 / 0.31')
             ->assertSee('2400 / 16000 MB')
             ->assertSee('/: 25.0% used');
+    }
+
+    public function test_edit_page_does_not_use_runtime_metadata_as_primary_context(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('edit-runtime-host');
+        $server->forceFill([
+            'has_docker' => true,
+            'last_status' => 'online',
+            'last_seen_at' => Carbon::parse('2026-04-06 12:00:00'),
+        ])->save();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(EditServer::class, ['record' => $server->getKey()])
+            ->assertDontSee('Runtime metadata')
+            ->assertDontSee('Docker capability')
+            ->assertDontSee('Observed status')
+            ->assertDontSee('Observed last seen');
     }
 
     public function test_admin_can_run_test_connection_from_the_view_page(): void

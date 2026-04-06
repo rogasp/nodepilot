@@ -16,7 +16,6 @@ use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
@@ -90,6 +89,42 @@ class ServerResource extends Resource
         $snapshot = static::latestSnapshot($record);
 
         return $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet';
+    }
+
+    protected static function formattedObservedStatus(?Server $record): string
+    {
+        if ($record === null || blank($record->last_status)) {
+            return 'Unknown';
+        }
+
+        return str($record->last_status)
+            ->replace('_', ' ')
+            ->title()
+            ->value();
+    }
+
+    protected static function formattedObservedLastSeen(?Server $record): string
+    {
+        return $record?->last_seen_at?->toDateTimeString() ?? 'Not observed yet';
+    }
+
+    protected static function formattedDockerCapability(?Server $record): string
+    {
+        return match (true) {
+            $record === null => 'Not probed yet',
+            $record->has_docker => 'Docker detected',
+            default => 'Docker not detected',
+        };
+    }
+
+    protected static function formattedDockerVersion(?Server $record): string
+    {
+        return static::latestSnapshot($record)?->docker_version ?? 'Not collected yet';
+    }
+
+    protected static function formattedDockerComposeVersion(?Server $record): string
+    {
+        return static::latestSnapshot($record)?->docker_compose_version ?? 'Not collected yet';
     }
 
     protected static function formattedUptime(?Server $record): string
@@ -285,23 +320,6 @@ class ServerResource extends Resource
                             ])
                             ->default(true),
                     ]),
-                Section::make('Runtime metadata')
-                    ->columns(2)
-                    ->schema([
-                        Placeholder::make('has_docker_display')
-                            ->label('Docker capability')
-                            ->content(fn (?Server $record): string => match (true) {
-                                $record === null => 'Not probed yet',
-                                $record->has_docker => 'Docker detected',
-                                default => 'Docker not detected',
-                            }),
-                        Placeholder::make('last_status_display')
-                            ->label('Last status')
-                            ->content(fn (?Server $record): string => static::statusPresentation($record)['label']),
-                        Placeholder::make('last_seen_at_display')
-                            ->label('Last seen at')
-                            ->content(fn (?Server $record): string => static::formattedLastContact($record)),
-                    ]),
             ]);
     }
 
@@ -325,6 +343,28 @@ class ServerResource extends Resource
                             ->badge()
                             ->separator(', ')
                             ->placeholder('No tags assigned.'),
+                    ]),
+                Section::make('Runtime metadata')
+                    ->columns(2)
+                    ->schema([
+                        TextEntry::make('runtime_docker_capability')
+                            ->label('Docker capability')
+                            ->state(fn (?Server $record): string => static::formattedDockerCapability($record)),
+                        TextEntry::make('runtime_last_status')
+                            ->label('Observed status')
+                            ->state(fn (?Server $record): string => static::formattedObservedStatus($record)),
+                        TextEntry::make('runtime_last_seen_at')
+                            ->label('Observed last seen')
+                            ->state(fn (?Server $record): string => static::formattedObservedLastSeen($record)),
+                        TextEntry::make('runtime_last_contact')
+                            ->label('Latest snapshot contact')
+                            ->state(fn (?Server $record): string => static::formattedLastContact($record)),
+                        TextEntry::make('runtime_docker_version')
+                            ->label('Docker version')
+                            ->state(fn (?Server $record): string => static::formattedDockerVersion($record)),
+                        TextEntry::make('runtime_docker_compose_version')
+                            ->label('Docker Compose version')
+                            ->state(fn (?Server $record): string => static::formattedDockerComposeVersion($record)),
                     ]),
                 Section::make('Latest status')
                     ->columns(2)
