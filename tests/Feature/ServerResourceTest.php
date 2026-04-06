@@ -6,6 +6,7 @@ use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
 use App\Domain\Ssh\ReadOnlyServerStatusCommand;
+use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
@@ -21,6 +22,7 @@ use App\Models\Server;
 use App\Models\ServerStatus;
 use App\Models\SshKey;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -77,7 +79,7 @@ class ServerResourceTest extends TestCase
             ->assertStatus(200)
             ->assertActionHidden('runTestConnection')
             ->assertActionHidden('viewContainerLogs')
-            ->assertActionHidden('runContainerAction');
+            ->assertDontSee('Actions');
 
         Livewire::test(CreateServer::class)
             ->assertStatus(403);
@@ -333,6 +335,10 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($viewer);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Inventory')
+            ->assertSee('Latest Status')
+            ->assertSee('Runtime Metadata')
+            ->assertSee('Docker Containers')
             ->assertSee('Fresh')
             ->assertSee('Docker detected')
             ->assertSee('Online')
@@ -445,14 +451,18 @@ class ServerResourceTest extends TestCase
             ->andReturn(new SshExecutionResult(0, 'nodepilot-web-1', ''));
         $this->app->instance(ExecuteDockerContainerActionService::class, $service);
 
+        $refreshSnapshots = \Mockery::mock(RefreshDockerContainerSnapshotsService::class);
+        $refreshSnapshots->shouldReceive('refresh')
+            ->once()
+            ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($admin))
+            ->andReturn(new EloquentCollection([$snapshot]));
+        $this->app->instance(RefreshDockerContainerSnapshotsService::class, $refreshSnapshots);
+
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionExists('runContainerAction')
-            ->callAction('runContainerAction', [
-                'operation' => 'restart',
-                'container_snapshot_id' => $snapshot->id,
-            ]);
+            ->assertSee('nodepilot-web-1')
+            ->call('runContainerActionForSnapshot', (string) $snapshot->id, 'restart');
     }
 
     public function test_viewer_cannot_access_the_container_logs_page(): void

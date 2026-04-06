@@ -6,10 +6,14 @@ use App\Domain\Ssh\DockerContainerActionCommand;
 use App\Domain\Ssh\Exceptions\DockerContainerActionException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
+use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
+use App\Models\Server;
+use App\Models\ServerStatus;
 use App\Models\User;
+use Carbon\CarbonInterval;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
@@ -22,6 +26,10 @@ class ViewServer extends ViewRecord
 {
     protected static string $resource = ServerResource::class;
 
+    protected string $view = 'filament.resources.servers.pages.view-server';
+
+    protected const STATUS_STALE_AFTER_MINUTES = 15;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -32,37 +40,6 @@ class ViewServer extends ViewRecord
                 ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->has_docker)
                 ->disabled(fn (): bool => ! $this->getRecord()->containerSnapshots()->exists())
                 ->url(fn (): string => ServerResource::getUrl('logs', ['record' => $this->getRecord()])),
-            Action::make('runContainerAction')
-                ->label('Container Action')
-                ->icon(Heroicon::OutlinedCube)
-                ->color('gray')
-                ->modalWidth('2xl')
-                ->modalHeading('Run container action')
-                ->modalDescription('Select a known container snapshot and run a whitelist-based Docker action.')
-                ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->has_docker)
-                ->disabled(fn (): bool => ! $this->getRecord()->containerSnapshots()->exists())
-                ->schema([
-                    Select::make('operation')
-                        ->required()
-                        ->options([
-                            DockerContainerActionCommand::ACTION_START => 'Start',
-                            DockerContainerActionCommand::ACTION_STOP => 'Stop',
-                            DockerContainerActionCommand::ACTION_RESTART => 'Restart',
-                        ]),
-                    Select::make('container_snapshot_id')
-                        ->label('Container')
-                        ->required()
-                        ->options(fn (): array => $this->getRecord()->containerSnapshots()
-                            ->orderBy('container_name')
-                            ->get()
-                            ->mapWithKeys(fn (ContainerSnapshot $snapshot): array => [
-                                $snapshot->id => sprintf('%s (%s, %s)', $snapshot->container_name, $snapshot->state, $snapshot->image),
-                            ])
-                            ->all()),
-                ])
-                ->action(function (array $data): void {
-                    $this->runContainerAction($data);
-                }),
             Action::make('runTestConnection')
                 ->label('Test Connection')
                 ->icon(Heroicon::OutlinedArrowPath)
@@ -144,11 +121,26 @@ class ViewServer extends ViewRecord
             return;
         }
 
+        app(RefreshDockerContainerSnapshotsService::class)->refresh(
+            $server,
+            $user instanceof User ? $user : null,
+        );
+
+        $this->refreshRecordContext();
+
         Notification::make()
             ->title('Container action succeeded')
             ->body(sprintf('The %s action completed for the selected container.', $data['operation']))
             ->success()
             ->send();
+    }
+
+    public function runContainerActionForSnapshot(int | string $containerSnapshotId, string $operation): void
+    {
+        $this->runContainerAction([
+            'container_snapshot_id' => (int) $containerSnapshotId,
+            'operation' => $operation,
+        ]);
     }
 
     protected function refreshRecordContext(): void
@@ -172,5 +164,159 @@ class ViewServer extends ViewRecord
             $snapshotCount,
             $snapshotCount === 1 ? '' : 's',
         );
+    }
+
+    public function getInventoryItems(): array
+    {
+        $record = $this->recordWithRelations();
+        $tags = is_array($record->tags) ? $record->tags : [];
+
+        return [
+            ['label' => 'Environment', 'value' => (string) $record->environment],
+            ['label' => 'Host', 'value' => (string) $record->host],
+            ['label' => 'SSH user', 'value' => (string) $record->ssh_user],
+            ['label' => 'SSH key', 'value' => (string) ($record->sshKey?->name ?? 'No SSH key selected')],
+            ['label' => 'Tags', 'value' => $tags !== [] ? implode(', ', $tags) : 'No tags assigned'],
+            ['label' => 'Active', 'value' => $record->is_active ? 'Active' : 'Inactive'],
+        ];
+    }
+
+    public function getLatestStatusPanel(): array
+    {
+        $record = $this->recordWithRelations();
+        $snapshot = $record->latestStatusSnapshot;
+        $status = $this->statusPresentation($snapshot);
+
+        return [
+            'freshness_label' => $status['label'],
+            'freshness_color' => $status['color'],
+            'last_contact' => $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet',
+            'os_name' => $snapshot?->os_name ?? 'Not collected yet',
+            'kernel_version' => $snapshot?->kernel_version ?? 'Not collected yet',
+            'uptime' => $this->formattedUptime($snapshot),
+            'load_average' => $this->formattedLoadAverage($snapshot),
+            'memory' => $this->memoryMetric($snapshot),
+            'disk' => $this->diskMetric($snapshot),
+        ];
+    }
+
+    public function getRuntimeMetadataItems(): array
+    {
+        $record = $this->recordWithRelations();
+        $snapshot = $record->latestStatusSnapshot;
+
+        return [
+            ['label' => 'Docker capability', 'value' => $record->has_docker ? 'Docker detected' : 'Docker not detected'],
+            ['label' => 'Observed status', 'value' => filled($record->last_status) ? str($record->last_status)->replace('_', ' ')->title()->value() : 'Unknown'],
+            ['label' => 'Observed last seen', 'value' => $record->last_seen_at?->toDateTimeString() ?? 'Not observed yet'],
+            ['label' => 'Latest snapshot contact', 'value' => $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet'],
+            ['label' => 'Docker version', 'value' => $snapshot?->docker_version ?? 'Not collected yet'],
+            ['label' => 'Docker Compose version', 'value' => $snapshot?->docker_compose_version ?? 'Not collected yet'],
+        ];
+    }
+
+    public function getDockerContainers(): array
+    {
+        return $this->recordWithRelations()
+            ->containerSnapshots
+            ->sortBy('container_name')
+            ->values()
+            ->map(fn (ContainerSnapshot $snapshot): array => [
+                'id' => $snapshot->id,
+                'name' => $snapshot->container_name,
+                'image' => $snapshot->image,
+                'state' => $snapshot->state,
+                'status_text' => $snapshot->status_text,
+                'ports' => is_array($snapshot->ports_json) && $snapshot->ports_json !== [] ? implode(', ', $snapshot->ports_json) : 'No published ports',
+            ])
+            ->all();
+    }
+
+    protected function recordWithRelations(): Server
+    {
+        /** @var Server $record */
+        $record = $this->getRecord()->loadMissing(['sshKey', 'latestStatusSnapshot', 'containerSnapshots']);
+
+        return $record;
+    }
+
+    protected function statusPresentation(?ServerStatus $snapshot): array
+    {
+        if ($snapshot === null) {
+            return [
+                'label' => 'Missing',
+                'color' => 'gray',
+            ];
+        }
+
+        if ($snapshot->collected_at->lt(now()->subMinutes(static::STATUS_STALE_AFTER_MINUTES))) {
+            return [
+                'label' => 'Stale',
+                'color' => 'warning',
+            ];
+        }
+
+        return [
+            'label' => 'Fresh',
+            'color' => 'success',
+        ];
+    }
+
+    protected function formattedUptime(?ServerStatus $snapshot): string
+    {
+        if ($snapshot === null) {
+            return 'Not collected yet';
+        }
+
+        return CarbonInterval::seconds($snapshot->uptime_seconds)
+            ->cascade()
+            ->forHumans(short: true);
+    }
+
+    protected function formattedLoadAverage(?ServerStatus $snapshot): string
+    {
+        if ($snapshot === null) {
+            return 'Not collected yet';
+        }
+
+        return sprintf('%.2f / %.2f / %.2f', $snapshot->cpu_load_1, $snapshot->cpu_load_5, $snapshot->cpu_load_15);
+    }
+
+    protected function memoryMetric(?ServerStatus $snapshot): array
+    {
+        if ($snapshot === null || $snapshot->memory_total_mb <= 0) {
+            return [
+                'label' => 'Memory usage',
+                'value' => 'Not collected yet',
+                'percent' => 0,
+            ];
+        }
+
+        $percent = (int) round(($snapshot->memory_used_mb / $snapshot->memory_total_mb) * 100);
+
+        return [
+            'label' => 'Memory usage',
+            'value' => sprintf('%d / %d MB', $snapshot->memory_used_mb, $snapshot->memory_total_mb),
+            'percent' => max(0, min(100, $percent)),
+        ];
+    }
+
+    protected function diskMetric(?ServerStatus $snapshot): array
+    {
+        if ($snapshot === null || $snapshot->disk_total_kb <= 0) {
+            return [
+                'label' => 'Disk usage',
+                'value' => 'Not collected yet',
+                'percent' => 0,
+            ];
+        }
+
+        $percent = (int) round(($snapshot->disk_used_kb / $snapshot->disk_total_kb) * 100);
+
+        return [
+            'label' => 'Disk usage',
+            'value' => sprintf('%s: %.1f%% used', $snapshot->mount_point, ($snapshot->disk_used_kb / $snapshot->disk_total_kb) * 100),
+            'percent' => max(0, min(100, $percent)),
+        ];
     }
 }

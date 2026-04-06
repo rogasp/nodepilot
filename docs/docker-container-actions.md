@@ -19,10 +19,11 @@ There is no free-form container name input and no arbitrary Docker CLI access th
 
 The current implementation works like this:
 
-1. The server view page exposes a `Container Action` modal for Docker-enabled servers.
-2. The operator selects one known container snapshot and one allowed operation.
+1. The server view page exposes per-container actions from the Docker container list.
+2. The operator chooses one known container row and one allowed operation from that row's action menu.
 3. `ExecuteDockerContainerActionService` validates the target against the server's current snapshot rows.
 4. `SshExecutionService` executes the typed Docker command and records the full audit log lifecycle.
+5. The latest known container snapshots are refreshed so the table reflects current runtime state.
 
 ## Current Action Set
 

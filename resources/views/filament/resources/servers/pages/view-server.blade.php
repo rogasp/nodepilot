@@ -1,0 +1,278 @@
+<x-filament-panels::page>
+    @php($status = $this->getLatestStatusPanel())
+    @php($runtimeMetadata = $this->getRuntimeMetadataItems())
+    @php($containers = $this->getDockerContainers())
+
+    <div class="space-y-6" x-data="{ tab: 'runtime' }">
+        <div class="grid gap-6 lg:grid-cols-2">
+            <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                <div class="mb-5 flex items-start justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Inventory</h2>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Stable server inventory and connection details.</p>
+                    </div>
+                    <div class="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600 dark:bg-white/5 dark:text-gray-300">
+                        {{ $this->getRecord()->name }}
+                    </div>
+                </div>
+
+                <dl class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                    @foreach ($this->getInventoryItems() as $item)
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $item['label'] }}</dt>
+                            <dd class="mt-2 text-sm font-medium text-gray-950 dark:text-white">{{ $item['value'] }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            </section>
+
+            <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                <div class="mb-5 flex items-start justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Latest Status</h2>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Last collected runtime snapshot with quick health context.</p>
+                    </div>
+                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($status['freshness_color']) {
+                        'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                        'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+                        default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
+                    } }}">
+                        {{ $status['freshness_label'] }}
+                    </span>
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Operating system</div>
+                        <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['os_name'] }}</div>
+                        <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">Kernel: {{ $status['kernel_version'] }}</div>
+                    </div>
+
+                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Last contact</div>
+                        <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['last_contact'] }}</div>
+                        <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">Uptime: {{ $status['uptime'] }}</div>
+                    </div>
+
+                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $status['memory']['label'] }}</div>
+                            <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $status['memory']['percent'] }}%</div>
+                        </div>
+                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
+                            <div class="h-full rounded-full bg-sky-500" style="width: {{ $status['memory']['percent'] }}%"></div>
+                        </div>
+                        <div class="mt-3 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['memory']['value'] }}</div>
+                    </div>
+
+                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $status['disk']['label'] }}</div>
+                            <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $status['disk']['percent'] }}%</div>
+                        </div>
+                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
+                            <div class="h-full rounded-full bg-amber-500" style="width: {{ $status['disk']['percent'] }}%"></div>
+                        </div>
+                        <div class="mt-3 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['disk']['value'] }}</div>
+                    </div>
+                </div>
+
+                <div class="mt-4 rounded-xl border border-dashed border-gray-200 p-4 dark:border-white/10">
+                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Load average</div>
+                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['load_average'] }}</div>
+                </div>
+            </section>
+        </div>
+
+        <section class="rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <div class="border-b border-gray-200 px-4 py-3 dark:border-white/10">
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" x-on:click="tab = 'runtime'" x-bind:class="tab === 'runtime' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Runtime Metadata</button>
+                    <button type="button" x-on:click="tab = 'containers'" x-bind:class="tab === 'containers' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Docker Containers</button>
+                    <button type="button" x-on:click="tab = 'compose'" x-bind:class="tab === 'compose' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Compose Projects</button>
+                    <button type="button" x-on:click="tab = 'history'" x-bind:class="tab === 'history' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Action History</button>
+                    <button type="button" x-on:click="tab = 'notes'" x-bind:class="tab === 'notes' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Notes</button>
+                </div>
+            </div>
+
+            <div class="p-6">
+                <div x-show="tab === 'runtime'" x-cloak>
+                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        @foreach ($runtimeMetadata as $item)
+                            <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $item['label'] }}</div>
+                                <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $item['value'] }}</div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div x-show="tab === 'containers'" x-cloak>
+                    @if ($containers === [])
+                        <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
+                            No known Docker containers are available yet. Run Test Connection to refresh the current container inventory.
+                        </div>
+                    @else
+                        <div class="rounded-2xl border border-gray-200 dark:border-white/10">
+                            <div class="border-b border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-400">
+                                {{ count($containers) }} known container{{ count($containers) === 1 ? '' : 's' }}
+                            </div>
+
+                            <div class="overflow-visible">
+                                <div class="overflow-x-auto rounded-b-2xl">
+                                <table class="min-w-full divide-y divide-gray-200 dark:divide-white/10">
+                                    <thead class="bg-white dark:bg-gray-900">
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Container</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Image</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">State</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Status</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Ports</th>
+                                            <th class="px-4 py-3 text-right text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                                                <span class="sr-only">Menu</span>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-200 bg-white dark:divide-white/10 dark:bg-gray-900">
+                                        @foreach ($containers as $container)
+                                            <tr
+                                                x-data="{
+                                                    open: false,
+                                                    top: 0,
+                                                    left: 0,
+                                                    placement: 'up',
+                                                    loading: false,
+                                                    pendingOperation: null,
+                                                    toggleMenu() {
+                                                        if (this.loading) {
+                                                            return;
+                                                        }
+
+                                                        if (this.open) {
+                                                            this.open = false;
+                                                            return;
+                                                        }
+
+                                                        const rect = this.$refs.button.getBoundingClientRect();
+                                                        const estimatedMenuHeight = 132;
+                                                        this.placement = rect.top > estimatedMenuHeight + 24 ? 'up' : 'down';
+                                                        this.top = this.placement === 'up' ? rect.top - 8 : rect.bottom + 8;
+                                                        this.left = rect.right;
+                                                        this.open = true;
+                                                    },
+                                                    async runAction(operation) {
+                                                        this.loading = true;
+                                                        this.pendingOperation = operation;
+                                                        this.open = false;
+
+                                                        try {
+                                                            await $wire.runContainerActionForSnapshot({{ $container['id'] }}, operation);
+                                                        } finally {
+                                                            this.loading = false;
+                                                            this.pendingOperation = null;
+                                                        }
+                                                    },
+                                                    progressLabel() {
+                                                        if (this.pendingOperation === null) {
+                                                            return '';
+                                                        }
+
+                                                        return `${this.pendingOperation.charAt(0).toUpperCase()}${this.pendingOperation.slice(1)}ing...`;
+                                                    },
+                                                }"
+                                                class="align-top"
+                                            >
+                                                <td class="px-4 py-3 text-sm font-semibold text-gray-950 dark:text-white">{{ $container['name'] }}</td>
+                                                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $container['image'] }}</td>
+                                                <td class="px-4 py-3">
+                                                    <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ $container['state'] === 'running'
+                                                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' }}">
+                                                        {{ $container['state'] }}
+                                                    </span>
+                                                </td>
+                                                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">
+                                                    <div x-show="! loading" x-cloak="false">
+                                                        {{ $container['status_text'] }}
+                                                    </div>
+
+                                                    <div x-show="loading" x-cloak class="inline-flex items-center gap-2 text-xs font-medium text-sky-600 dark:text-sky-400">
+                                                        <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                            <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path>
+                                                        </svg>
+                                                        <span x-text="progressLabel()"></span>
+                                                    </div>
+                                                </td>
+                                                <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{{ $container['ports'] }}</td>
+                                                <td class="px-4 py-3 text-right">
+                                                    @can('manageActions', $this->getRecord())
+                                                        <div x-on:keydown.escape.window="open = false" x-on:scroll.window="open = false" x-on:resize.window="open = false" class="inline-flex items-center text-left">
+                                                            <div class="inline-block">
+                                                            <button
+                                                                x-ref="button"
+                                                                type="button"
+                                                                x-on:click="toggleMenu()"
+                                                                x-bind:disabled="loading"
+                                                                x-bind:class="loading ? 'cursor-wait opacity-60' : ''"
+                                                                class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 transition hover:bg-gray-50 disabled:pointer-events-none dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10"
+                                                                aria-label="Open container menu"
+                                                            >
+                                                                <span class="sr-only">Open container menu</span>
+                                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                                    <circle cx="8" cy="3" r="1.25" />
+                                                                    <circle cx="8" cy="8" r="1.25" />
+                                                                    <circle cx="8" cy="13" r="1.25" />
+                                                                </svg>
+                                                            </button>
+
+                                                            <template x-teleport="body">
+                                                                <div
+                                                                    x-show="open"
+                                                                    x-cloak
+                                                                    x-on:click.outside="open = false"
+                                                                    x-bind:style="placement === 'up'
+                                                                        ? `top: ${top}px; left: ${left}px; transform: translate(-100%, -100%);`
+                                                                        : `top: ${top}px; left: ${left}px; transform: translateX(-100%);`"
+                                                                    class="fixed z-[100] w-36 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-white/10 dark:bg-gray-900"
+                                                                >
+                                                                    <button type="button" x-on:click="runAction('start')" class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">Start</button>
+                                                                    <button type="button" x-on:click="runAction('stop')" class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">Stop</button>
+                                                                    <button type="button" x-on:click="runAction('restart')" class="block w-full px-3 py-2 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5">Restart</button>
+                                                                </div>
+                                                            </template>
+                                                            </div>
+                                                        </div>
+                                                    @endcan
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+                </div>
+
+                <div x-show="tab === 'compose'" x-cloak>
+                    <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
+                        Reserved for Docker Compose project visibility in a later iteration.
+                    </div>
+                </div>
+
+                <div x-show="tab === 'history'" x-cloak>
+                    <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
+                        Reserved for action history and audit-focused server activity in a later iteration.
+                    </div>
+                </div>
+
+                <div x-show="tab === 'notes'" x-cloak>
+                    <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
+                        Reserved for additional server-level notes or operational context later.
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</x-filament-panels::page>
