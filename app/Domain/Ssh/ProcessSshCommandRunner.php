@@ -16,7 +16,7 @@ class ProcessSshCommandRunner implements SshCommandRunner
 
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {
-        $process = new Process($this->buildProcessCommand($server, $command), base_path());
+        $process = new Process($this->buildProcessCommand($server, $command), $this->basePath());
         $process->setTimeout($command->timeoutSeconds());
         $process->run();
 
@@ -68,7 +68,7 @@ class ProcessSshCommandRunner implements SshCommandRunner
 
     protected function resolveKnownHostsPath(): string
     {
-        $directory = storage_path('app/private/ssh');
+        $directory = $this->storagePath('app/private/ssh');
 
         if (! is_dir($directory)) {
             File::ensureDirectoryExists($directory, 0700, true);
@@ -118,14 +118,70 @@ class ProcessSshCommandRunner implements SshCommandRunner
             throw new RuntimeException('The assigned SSH key does not define a private key path.');
         }
 
-        if (! is_file($privateKeyPath)) {
+        $resolvedPrivateKeyPath = $this->resolveStoredPrivateKeyPath($privateKeyPath);
+
+        if ($resolvedPrivateKeyPath === null) {
             throw new RuntimeException('The assigned SSH private key file does not exist.');
         }
 
-        if (! is_readable($privateKeyPath)) {
+        if (! is_readable($resolvedPrivateKeyPath)) {
             throw new RuntimeException('The assigned SSH private key file is not readable.');
         }
 
-        return $privateKeyPath;
+        return $resolvedPrivateKeyPath;
+    }
+
+    protected function resolveStoredPrivateKeyPath(string $privateKeyReference): ?string
+    {
+        $candidates = [trim($privateKeyReference)];
+
+        if (str_starts_with($privateKeyReference, 'app'.DIRECTORY_SEPARATOR) || str_starts_with($privateKeyReference, 'app/')) {
+            $candidates[] = $this->storagePath($privateKeyReference);
+        }
+
+        if (str_starts_with($privateKeyReference, 'storage'.DIRECTORY_SEPARATOR) || str_starts_with($privateKeyReference, 'storage/')) {
+            $candidates[] = $this->basePath($privateKeyReference);
+        }
+
+        $storageMarker = DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR;
+        $normalizedReference = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $privateKeyReference);
+        $storagePosition = strpos($normalizedReference, $storageMarker);
+
+        if ($storagePosition !== false) {
+            $storageSuffix = substr($normalizedReference, $storagePosition + strlen($storageMarker));
+
+            if (is_string($storageSuffix) && $storageSuffix !== '') {
+                $candidates[] = $this->storagePath($storageSuffix);
+            }
+        }
+
+        $managedKeyMarker = implode(DIRECTORY_SEPARATOR, ['app', 'private', 'managed-ssh-keys']).DIRECTORY_SEPARATOR;
+        $managedKeyPosition = strpos($normalizedReference, $managedKeyMarker);
+
+        if ($managedKeyPosition !== false) {
+            $managedKeySuffix = substr($normalizedReference, $managedKeyPosition + strlen($managedKeyMarker));
+
+            if (is_string($managedKeySuffix) && $managedKeySuffix !== '') {
+                $candidates[] = $this->storagePath('app/private/managed-ssh-keys'.DIRECTORY_SEPARATOR.$managedKeySuffix);
+            }
+        }
+
+        foreach (array_values(array_unique($candidates)) as $candidatePath) {
+            if (is_string($candidatePath) && $candidatePath !== '' && is_file($candidatePath)) {
+                return $candidatePath;
+            }
+        }
+
+        return null;
+    }
+
+    protected function storagePath(string $path = ''): string
+    {
+        return storage_path($path);
+    }
+
+    protected function basePath(string $path = ''): string
+    {
+        return base_path($path);
     }
 }

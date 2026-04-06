@@ -182,6 +182,78 @@ class SshExecutionAbstractionTest extends TestCase
         $this->assertStringContainsString("'docker' 'ps' '--no-trunc' '--format' '{{json .}}'", $result->output);
     }
 
+    public function test_process_runner_resolves_storage_relative_private_key_references(): void
+    {
+        $storageRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nodepilot-relative-storage';
+        $temporaryDirectory = $storageRoot.DIRECTORY_SEPARATOR.'app/private/managed-ssh-keys';
+
+        if (! is_dir($temporaryDirectory)) {
+            mkdir($temporaryDirectory, 0700, true);
+        }
+
+        $privateKeyPath = $temporaryDirectory.DIRECTORY_SEPARATOR.'relative-key';
+        file_put_contents($privateKeyPath, 'PRIVATE KEY');
+        chmod($privateKeyPath, 0600);
+
+        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner {
+            public function __construct(string $sshBinary, int $connectTimeoutSeconds, private readonly string $storageRoot)
+            {
+                parent::__construct($sshBinary, $connectTimeoutSeconds);
+            }
+
+            public function resolveReference(string $path): ?string
+            {
+                return $this->resolveStoredPrivateKeyPath($path);
+            }
+
+            protected function storagePath(string $path = ''): string
+            {
+                return rtrim($this->storageRoot, DIRECTORY_SEPARATOR).($path !== '' ? DIRECTORY_SEPARATOR.ltrim($path, DIRECTORY_SEPARATOR) : '');
+            }
+        };
+
+        $this->assertSame(
+            $privateKeyPath,
+            $runner->resolveReference('app/private/managed-ssh-keys/relative-key'),
+        );
+    }
+
+    public function test_process_runner_resolves_legacy_container_private_key_paths(): void
+    {
+        $storageRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nodepilot-legacy-storage';
+        $temporaryDirectory = $storageRoot.DIRECTORY_SEPARATOR.'app/private/managed-ssh-keys';
+
+        if (! is_dir($temporaryDirectory)) {
+            mkdir($temporaryDirectory, 0700, true);
+        }
+
+        $privateKeyPath = $temporaryDirectory.DIRECTORY_SEPARATOR.'legacy-key';
+        file_put_contents($privateKeyPath, 'PRIVATE KEY');
+        chmod($privateKeyPath, 0600);
+
+        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner {
+            public function __construct(string $sshBinary, int $connectTimeoutSeconds, private readonly string $storageRoot)
+            {
+                parent::__construct($sshBinary, $connectTimeoutSeconds);
+            }
+
+            public function resolveReference(string $path): ?string
+            {
+                return $this->resolveStoredPrivateKeyPath($path);
+            }
+
+            protected function storagePath(string $path = ''): string
+            {
+                return rtrim($this->storageRoot, DIRECTORY_SEPARATOR).($path !== '' ? DIRECTORY_SEPARATOR.ltrim($path, DIRECTORY_SEPARATOR) : '');
+            }
+        };
+
+        $this->assertSame(
+            $privateKeyPath,
+            $runner->resolveReference('/var/www/html/storage/app/private/managed-ssh-keys/legacy-key'),
+        );
+    }
+
     public function test_process_runner_rejects_non_system_path_storage_drivers(): void
     {
         $server = $this->createServerWithSshKey([

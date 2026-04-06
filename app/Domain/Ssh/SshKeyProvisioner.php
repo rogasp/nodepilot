@@ -58,7 +58,7 @@ class SshKeyProvisioner
         return [
             'fingerprint' => $fingerprint,
             'public_key' => $publicKey,
-            'private_key_reference' => $privateKeyPath,
+            'private_key_reference' => 'app/private/managed-ssh-keys/'.$slug,
             'storage_driver' => 'system_path',
             'generated_by_system' => true,
         ];
