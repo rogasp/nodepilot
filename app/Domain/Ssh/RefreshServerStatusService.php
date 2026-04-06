@@ -12,6 +12,8 @@ class RefreshServerStatusService
     public function __construct(
         private readonly ReadOnlyServerStatusCollector $collector,
         private readonly ServerStatusSnapshotStore $snapshotStore,
+        private readonly RefreshDockerContainerSnapshotsService $refreshDockerContainerSnapshots,
+        private readonly DockerContainerSnapshotStore $dockerContainerSnapshotStore,
     ) {}
 
     public function refresh(Server $server, ?User $user = null): ServerStatus
@@ -35,6 +37,12 @@ class RefreshServerStatusService
             'last_seen_at' => $snapshot->collected_at,
             'has_docker' => $hasDocker,
         ])->save();
+
+        if ($hasDocker) {
+            $this->refreshDockerContainerSnapshots->refresh($server, $user);
+        } else {
+            $this->dockerContainerSnapshotStore->replace($server, []);
+        }
 
         return $snapshot;
     }

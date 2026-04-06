@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
+use App\Domain\Ssh\DockerContainerSnapshotStore;
 use App\Domain\Ssh\ReadOnlyServerStatusCollector;
+use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\RefreshServerStatusService;
 use App\Domain\Ssh\ServerStatusData;
 use App\Domain\Ssh\ServerStatusSnapshotStore;
 use App\Jobs\RefreshServerStatusJob;
+use App\Models\ContainerSnapshot;
 use App\Models\Server;
 use App\Models\SshKey;
 use App\Models\User;
@@ -37,8 +40,17 @@ class RefreshServerStatusTest extends TestCase
             ->once()
             ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($user))
             ->andReturn($this->sampleStatusData());
+        $dockerSnapshots = \Mockery::mock(RefreshDockerContainerSnapshotsService::class);
+        $dockerSnapshots->shouldReceive('refresh')
+            ->once()
+            ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($user));
 
-        $service = new RefreshServerStatusService($collector, app(ServerStatusSnapshotStore::class));
+        $service = new RefreshServerStatusService(
+            $collector,
+            app(ServerStatusSnapshotStore::class),
+            $dockerSnapshots,
+            app(DockerContainerSnapshotStore::class),
+        );
 
         $snapshot = $service->refresh($server, $user);
 
@@ -64,18 +76,36 @@ class RefreshServerStatusTest extends TestCase
 
         $server = $this->createServerWithSshKey('no-docker-status-host');
         $server->forceFill(['has_docker' => true])->save();
+        ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'container_name' => 'stale-container',
+            'container_id' => 'sha256:stale',
+            'image' => 'alpine:3.20',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => [],
+            'collected_at' => now(),
+        ]);
         $collector = \Mockery::mock(ReadOnlyServerStatusCollector::class);
         $collector->shouldReceive('collect')
             ->once()
             ->andReturn($this->sampleStatusData(dockerVersion: null, dockerComposeVersion: null));
+        $dockerSnapshots = \Mockery::mock(RefreshDockerContainerSnapshotsService::class);
+        $dockerSnapshots->shouldNotReceive('refresh');
 
-        $service = new RefreshServerStatusService($collector, app(ServerStatusSnapshotStore::class));
+        $service = new RefreshServerStatusService(
+            $collector,
+            app(ServerStatusSnapshotStore::class),
+            $dockerSnapshots,
+            app(DockerContainerSnapshotStore::class),
+        );
 
         $service->refresh($server);
 
         $server->refresh();
 
         $this->assertFalse($server->has_docker);
+        $this->assertSame(0, $server->containerSnapshots()->count());
         $this->assertDatabaseHas('server_statuses', [
             'server_id' => $server->id,
             'docker_version' => null,
@@ -91,8 +121,15 @@ class RefreshServerStatusTest extends TestCase
         $collector->shouldReceive('collect')
             ->once()
             ->andThrow(new ServerStatusCollectionException('Host unreachable'));
+        $dockerSnapshots = \Mockery::mock(RefreshDockerContainerSnapshotsService::class);
+        $dockerSnapshots->shouldNotReceive('refresh');
 
-        $service = new RefreshServerStatusService($collector, app(ServerStatusSnapshotStore::class));
+        $service = new RefreshServerStatusService(
+            $collector,
+            app(ServerStatusSnapshotStore::class),
+            $dockerSnapshots,
+            app(DockerContainerSnapshotStore::class),
+        );
 
         $this->expectException(ServerStatusCollectionException::class);
         $this->expectExceptionMessage('Host unreachable');

@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
+use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
+use App\Domain\Ssh\ReadOnlyServerStatusCommand;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
 use App\Domain\Ssh\SshExecutionResult;
@@ -337,7 +339,10 @@ class ServerResourceTest extends TestCase
 
         $this->app->instance(
             SshCommandRunner::class,
-            new ServerResourceFakeRunner(new SshExecutionResult(0, $this->sampleProbeOutput(), '')),
+            new ServerResourceFakeRunner([
+                ReadOnlyServerStatusCommand::class => new SshExecutionResult(0, $this->sampleProbeOutput(), ''),
+                ReadOnlyDockerContainerSnapshotCommand::class => new SshExecutionResult(0, $this->sampleDockerSnapshotOutput(), ''),
+            ]),
         );
 
         $this->signInToPanel($admin);
@@ -360,6 +365,18 @@ class ServerResourceTest extends TestCase
             'user_id' => $admin->id,
             'action_type' => 'server.refresh_status',
             'status' => 'succeeded',
+        ]);
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->id,
+            'user_id' => $admin->id,
+            'action_type' => 'docker.refresh_container_snapshots',
+            'status' => 'succeeded',
+        ]);
+        $this->assertDatabaseHas('container_snapshots', [
+            'server_id' => $server->id,
+            'container_name' => 'nodepilot-web-1',
+            'image' => 'nginx:1.27',
+            'state' => 'running',
         ]);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
@@ -523,16 +540,31 @@ Swap:           2047           0        2047
 __NODEPILOT_SECTION__:disk
 Filesystem     1024-blocks     Used Available Capacity Mounted on
 /dev/vda1         51475008 12538880  36257792      26% /
+__NODEPILOT_SECTION__:docker_version
+28.0.4
+__NODEPILOT_SECTION__:docker_compose_version
+2.35.1
+OUTPUT;
+    }
+
+    protected function sampleDockerSnapshotOutput(): string
+    {
+        return <<<'OUTPUT'
+{"ID":"sha256:container-web","Image":"nginx:1.27","Command":"nginx -g 'daemon off;'","CreatedAt":"2026-04-06 12:00:00 +0000 UTC","RunningFor":"2 hours ago","Ports":"0.0.0.0:80->80/tcp","Status":"Up 2 hours","Size":"0B","Names":"nodepilot-web-1","Labels":"","Mounts":"","Networks":"bridge","State":"running"}
 OUTPUT;
     }
 }
 
 final readonly class ServerResourceFakeRunner implements SshCommandRunner
 {
-    public function __construct(private SshExecutionResult $result) {}
+    /**
+     * @param  array<class-string<SshCommand>, SshExecutionResult>  $results
+     */
+    public function __construct(private array $results) {}
 
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {
-        return $this->result;
+        return $this->results[$command::class]
+            ?? new SshExecutionResult(1, '', sprintf('No fake SSH result configured for [%s].', $command::class));
     }
 }

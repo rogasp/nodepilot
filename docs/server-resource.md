@@ -80,7 +80,7 @@ These values are displayed as read-only metadata in the resource and are intende
 ## Manual Refresh
 
 Admins can now trigger a `Test Connection` action from the view page.
-The action runs the existing read-only SSH status probe, stores a fresh status snapshot, and updates the server's observed connection fields.
+The action runs the existing read-only SSH status probe, stores a fresh status snapshot, updates the server's observed connection fields, and refreshes the latest known Docker container snapshots when Docker is detected.
 
 The current operator flow is synchronous so the user gets immediate success or failure feedback in the page.
 A reusable queueable job also exists for later flows that should run the same refresh process asynchronously.

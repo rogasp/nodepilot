@@ -54,6 +54,7 @@ This is intentional so later persistence and UI work can distinguish transport f
 
 The status probe now also performs lightweight Docker capability detection during the same `Test Connection` flow.
 When Docker is available, the refresh flow updates `servers.has_docker` automatically based on the observed result.
+The same refresh flow now also repopulates the latest known `container_snapshots` inventory for Docker-enabled servers and clears stale snapshot rows when Docker is no longer detected.
 
 This issue does not yet:
 
@@ -69,6 +70,7 @@ The collector is now used by a later refresh flow that:
 
 - stores the parsed snapshot in `server_statuses`
 - updates `servers.last_status` and `servers.last_seen_at`
+- refreshes the latest known Docker container snapshots when Docker is available
 - exposes a `Test Connection` action on the server view page
 
 The collector itself remains intentionally focused on transport plus parsing so the refresh orchestration can be reused from both synchronous UI actions and queueable jobs.

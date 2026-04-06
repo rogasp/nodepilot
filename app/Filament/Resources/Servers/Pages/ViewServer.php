@@ -103,7 +103,7 @@ class ViewServer extends ViewRecord
 
         Notification::make()
             ->title('Connection succeeded')
-            ->body("Latest status snapshot collected at {$collectedAt}.")
+            ->body($this->buildSuccessfulConnectionMessage($collectedAt))
             ->success()
             ->send();
 
@@ -146,8 +146,24 @@ class ViewServer extends ViewRecord
 
     protected function refreshRecordContext(): void
     {
-        $this->record = $this->getRecord()->fresh(['sshKey', 'latestStatusSnapshot']);
+        $this->record = $this->getRecord()->fresh(['sshKey', 'latestStatusSnapshot', 'containerSnapshots']);
 
         unset($this->cachedSchemas['infolist']);
+    }
+
+    protected function buildSuccessfulConnectionMessage(string $collectedAt): string
+    {
+        $snapshotCount = $this->record->containerSnapshots->count();
+
+        if (! $this->record->has_docker) {
+            return "Latest status snapshot collected at {$collectedAt}. Docker was not detected on this server.";
+        }
+
+        return sprintf(
+            'Latest status snapshot collected at %s. Refreshed %d Docker container snapshot%s.',
+            $collectedAt,
+            $snapshotCount,
+            $snapshotCount === 1 ? '' : 's',
+        );
     }
 }
