@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
+use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
 use App\Domain\Ssh\ReadOnlyServerStatusCommand;
+use App\Filament\Resources\Servers\ServerResource;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
 use App\Domain\Ssh\SshExecutionResult;
@@ -12,6 +14,7 @@ use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
+use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\ContainerSnapshot;
 use App\Models\Server;
@@ -73,6 +76,7 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertStatus(200)
             ->assertActionHidden('runTestConnection')
+            ->assertActionHidden('viewContainerLogs')
             ->assertActionHidden('runContainerAction');
 
         Livewire::test(CreateServer::class)
@@ -418,6 +422,63 @@ class ServerResourceTest extends TestCase
                 'operation' => 'restart',
                 'container_snapshot_id' => $snapshot->id,
             ]);
+    }
+
+    public function test_viewer_cannot_access_the_container_logs_page(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = $this->createServerWithManagedSshKey('container-logs-viewer-host');
+        $server->forceFill(['has_docker' => true])->save();
+        ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'container_name' => 'nodepilot-web-1',
+            'container_id' => 'sha256:web',
+            'image' => 'nginx:1.27',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => ['0.0.0.0:80->80/tcp'],
+            'collected_at' => now(),
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        $this->get(ServerResource::getUrl('logs', ['record' => $server]))
+            ->assertForbidden();
+    }
+
+    public function test_admin_can_view_container_logs_from_the_dedicated_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('container-logs-admin-host');
+        $server->forceFill(['has_docker' => true])->save();
+        $snapshot = ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'container_name' => 'nodepilot-web-1',
+            'container_id' => 'sha256:web',
+            'image' => 'nginx:1.27',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => ['0.0.0.0:80->80/tcp'],
+            'collected_at' => now(),
+        ]);
+
+        $service = \Mockery::mock(ReadOnlyDockerContainerLogsService::class);
+        $service->shouldReceive('view')
+            ->once()
+            ->withArgs(fn (Server $passedServer, int $containerSnapshotId, ?User $passedUser): bool => $passedServer->is($server)
+                && $containerSnapshotId === $snapshot->id
+                && $passedUser?->is($admin))
+            ->andReturn("line 1\nline 2\n");
+        $this->app->instance(ReadOnlyDockerContainerLogsService::class, $service);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewContainerLogs::class, ['record' => $server->getKey()])
+            ->assertSee('Read-only container logs')
+            ->set('selectedContainerSnapshotId', $snapshot->id)
+            ->call('loadLogs')
+            ->assertSee('line 1')
+            ->assertSee('line 2');
     }
 
     public function test_view_page_shows_missing_status_when_no_snapshot_exists(): void

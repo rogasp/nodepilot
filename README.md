@@ -34,6 +34,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - Docker container snapshots: [docs/docker-container-snapshots.md](docs/docker-container-snapshots.md)
 - Docker Compose projects: [docs/docker-projects.md](docs/docker-projects.md)
 - Docker container actions: [docs/docker-container-actions.md](docs/docker-container-actions.md)
+- Docker container logs: [docs/docker-container-logs.md](docs/docker-container-logs.md)
 
 ## Local Development
 

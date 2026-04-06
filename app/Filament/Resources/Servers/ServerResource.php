@@ -6,6 +6,7 @@ use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
+use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\Server;
 use App\Models\SshKey;
@@ -417,6 +418,7 @@ class ServerResource extends Resource
             'index' => ListServers::route('/'),
             'create' => CreateServer::route('/create'),
             'view' => ViewServer::route('/{record}'),
+            'logs' => ViewContainerLogs::route('/{record}/container-logs'),
             'edit' => EditServer::route('/{record}/edit'),
         ];
     }

@@ -86,4 +86,9 @@ The current operator flow is synchronous so the user gets immediate success or f
 A reusable queueable job also exists for later flows that should run the same refresh process asynchronously.
 The same refresh also updates the observed Docker capability flag automatically when Docker is detected on the server.
 
+## Container Logs
+
+Admins can also open a dedicated `Container Logs` page from the server view when Docker is enabled and known container snapshots exist.
+The page only allows read-only log access for known containers and shows intentionally bounded output.
+
 The resource behavior relies on the existing `ServerPolicy`.

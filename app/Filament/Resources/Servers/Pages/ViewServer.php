@@ -25,6 +25,13 @@ class ViewServer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('viewContainerLogs')
+                ->label('Container Logs')
+                ->icon(Heroicon::OutlinedDocumentText)
+                ->color('gray')
+                ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->has_docker)
+                ->disabled(fn (): bool => ! $this->getRecord()->containerSnapshots()->exists())
+                ->url(fn (): string => ServerResource::getUrl('logs', ['record' => $this->getRecord()])),
             Action::make('runContainerAction')
                 ->label('Container Action')
                 ->icon(Heroicon::OutlinedCube)
