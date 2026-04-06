@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Actions\AuditLogService;
 use App\Domain\Ssh\ProcessSshCommandRunner;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
@@ -25,7 +26,7 @@ class SshExecutionAbstractionTest extends TestCase
         $user = User::factory()->admin()->create();
         $service = new SshExecutionService(
             new FakeSshCommandRunner(new SshExecutionResult(0, "linux-host\n", '')),
-            app(\App\Domain\Actions\AuditLogService::class),
+            app(AuditLogService::class),
         );
 
         $result = $service->execute($user, $server, new FakeSshCommand(
@@ -52,7 +53,7 @@ class SshExecutionAbstractionTest extends TestCase
         $server = $this->createServerWithSshKey();
         $service = new SshExecutionService(
             new FakeSshCommandRunner(new SshExecutionResult(2, 'partial output', 'Permission denied')),
-            app(\App\Domain\Actions\AuditLogService::class),
+            app(AuditLogService::class),
         );
 
         $result = $service->execute(null, $server, new FakeSshCommand(
@@ -77,7 +78,7 @@ class SshExecutionAbstractionTest extends TestCase
         $server = $this->createServerWithSshKey();
         $service = new SshExecutionService(
             new ThrowingSshCommandRunner('The assigned SSH private key file does not exist.'),
-            app(\App\Domain\Actions\AuditLogService::class),
+            app(AuditLogService::class),
         );
 
         $this->expectException(RuntimeException::class);
@@ -100,17 +101,17 @@ class SshExecutionAbstractionTest extends TestCase
 
     public function test_process_runner_builds_the_expected_ssh_invocation(): void
     {
-        $temporaryDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nodepilot-ssh-tests';
+        $temporaryDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nodepilot-ssh-tests';
 
         if (! is_dir($temporaryDirectory)) {
             mkdir($temporaryDirectory, 0700, true);
         }
 
-        $fakeSshBinary = $temporaryDirectory . DIRECTORY_SEPARATOR . 'fake-ssh.sh';
+        $fakeSshBinary = $temporaryDirectory.DIRECTORY_SEPARATOR.'fake-ssh.sh';
         file_put_contents($fakeSshBinary, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
         chmod($fakeSshBinary, 0700);
 
-        $privateKeyPath = $temporaryDirectory . DIRECTORY_SEPARATOR . 'runner-key';
+        $privateKeyPath = $temporaryDirectory.DIRECTORY_SEPARATOR.'runner-key';
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
@@ -138,6 +139,8 @@ class SshExecutionAbstractionTest extends TestCase
         $this->assertStringContainsString('-i', $result->output);
         $this->assertStringContainsString($privateKeyPath, $result->output);
         $this->assertStringContainsString('2202', $result->output);
+        $this->assertStringContainsString('StrictHostKeyChecking=accept-new', $result->output);
+        $this->assertMatchesRegularExpression('/UserKnownHostsFile=.*known_hosts/', $result->output);
         $this->assertStringContainsString('ConnectTimeout=15', $result->output);
         $this->assertStringContainsString('nodepilot@runner.example.internal', $result->output);
         $this->assertStringContainsString('uname', $result->output);
@@ -169,21 +172,21 @@ class SshExecutionAbstractionTest extends TestCase
      */
     protected function createServerWithSshKey(array $sshKeyOverrides = [], array $serverOverrides = []): Server
     {
-        $temporaryDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nodepilot-ssh-tests';
+        $temporaryDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nodepilot-ssh-tests';
 
         if (! is_dir($temporaryDirectory)) {
             mkdir($temporaryDirectory, 0700, true);
         }
 
-        $privateKeyPath = $temporaryDirectory . DIRECTORY_SEPARATOR . uniqid('key-', true);
+        $privateKeyPath = $temporaryDirectory.DIRECTORY_SEPARATOR.uniqid('key-', true);
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
         $sshKey = SshKey::create(array_merge([
             'name' => 'Runner key',
-            'slug' => 'runner-key-' . uniqid(),
+            'slug' => 'runner-key-'.uniqid(),
             'algorithm' => 'ed25519',
-            'fingerprint' => 'SHA256:' . uniqid(),
+            'fingerprint' => 'SHA256:'.uniqid(),
             'public_key' => 'ssh-ed25519 AAAAC3NzaRunner runner@example',
             'private_key_reference' => $privateKeyPath,
             'storage_driver' => 'system_path',
@@ -193,7 +196,7 @@ class SshExecutionAbstractionTest extends TestCase
 
         return Server::create(array_merge([
             'name' => 'Runner Host',
-            'slug' => 'runner-host-' . uniqid(),
+            'slug' => 'runner-host-'.uniqid(),
             'host' => 'runner.example.internal',
             'port' => 22,
             'connection_type' => 'ssh',

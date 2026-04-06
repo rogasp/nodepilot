@@ -43,6 +43,7 @@ The default binding uses `ProcessSshCommandRunner`, which:
 - resolves the server connection details from the `servers` and `ssh_keys` records
 - requires `ssh_key` authentication
 - requires the SSH key to use the `system_path` storage driver
+- manages a local `known_hosts` file for non-interactive host key trust-on-first-use
 - executes the SSH call through the local `ssh` client in the application runtime
 
 The process runner currently validates local misconfiguration eagerly, including:
@@ -51,6 +52,17 @@ The process runner currently validates local misconfiguration eagerly, including
 - inactive SSH keys
 - unsupported storage drivers
 - missing or unreadable private key files
+- an unwritable SSH `known_hosts` file
+
+## Host Key Behavior
+
+The current SSH runner uses `StrictHostKeyChecking=accept-new` together with an application-managed `known_hosts` file under `storage/app/private/ssh/known_hosts`.
+
+This means:
+
+- first contact with a new host is accepted non-interactively and recorded locally
+- subsequent connections still verify the stored host key
+- unexpected host key changes fail closed instead of being ignored
 
 ## Future Transport Work
 

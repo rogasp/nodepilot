@@ -3,6 +3,7 @@
 namespace App\Domain\Ssh;
 
 use App\Models\Server;
+use Illuminate\Support\Facades\File;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
@@ -32,6 +33,7 @@ class ProcessSshCommandRunner implements SshCommandRunner
     protected function buildProcessCommand(Server $server, SshCommand $command): array
     {
         $privateKeyPath = $this->resolvePrivateKeyPath($server);
+        $knownHostsPath = $this->resolveKnownHostsPath();
         $connectionTarget = sprintf('%s@%s', $server->ssh_user, $server->host);
 
         return [
@@ -45,10 +47,36 @@ class ProcessSshCommandRunner implements SshCommandRunner
             '-o',
             'IdentitiesOnly=yes',
             '-o',
+            'StrictHostKeyChecking=accept-new',
+            '-o',
+            sprintf('UserKnownHostsFile=%s', $knownHostsPath),
+            '-o',
             sprintf('ConnectTimeout=%d', $this->connectTimeoutSeconds),
             $connectionTarget,
             ...$command->command(),
         ];
+    }
+
+    protected function resolveKnownHostsPath(): string
+    {
+        $directory = storage_path('app/private/ssh');
+
+        if (! is_dir($directory)) {
+            File::ensureDirectoryExists($directory, 0700, true);
+        }
+
+        $knownHostsPath = $directory.DIRECTORY_SEPARATOR.'known_hosts';
+
+        if (! is_file($knownHostsPath)) {
+            File::put($knownHostsPath, '');
+            @chmod($knownHostsPath, 0600);
+        }
+
+        if (! is_writable($knownHostsPath)) {
+            throw new RuntimeException('The SSH known_hosts file is not writable.');
+        }
+
+        return $knownHostsPath;
     }
 
     protected function resolvePrivateKeyPath(Server $server): string
