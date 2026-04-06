@@ -26,6 +26,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - Server inventory model: [docs/server-inventory.md](docs/server-inventory.md)
 - Authorization model: [docs/authorization.md](docs/authorization.md)
 - Audit log foundation: [docs/audit-log.md](docs/audit-log.md)
+- Server resource: [docs/server-resource.md](docs/server-resource.md)
 
 ## Local Development
 
