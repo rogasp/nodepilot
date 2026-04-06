@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'connection_type',
     'ssh_user',
     'auth_method',
+    'runtime_telemetry_transport',
+    'runtime_telemetry_token',
     'ssh_key_id',
     'environment',
     'has_docker',
@@ -34,8 +36,20 @@ class Server extends Model
             'has_docker' => 'boolean',
             'is_active' => 'boolean',
             'last_seen_at' => 'datetime',
+            'runtime_telemetry_token' => 'encrypted',
             'tags' => 'array',
         ];
+    }
+
+    public function matchesRuntimeTelemetryToken(?string $token): bool
+    {
+        $configuredToken = $this->runtime_telemetry_token;
+
+        return is_string($configuredToken)
+            && $configuredToken !== ''
+            && is_string($token)
+            && $token !== ''
+            && hash_equals($configuredToken, $token);
     }
 
     public function actions(): HasMany

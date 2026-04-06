@@ -4,6 +4,7 @@ namespace App\Domain\Ssh;
 
 use App\Models\Server;
 use RuntimeException;
+use Throwable;
 
 class HybridSshCommandRunner implements SshCommandRunner
 {
@@ -28,6 +29,9 @@ class HybridSshCommandRunner implements SshCommandRunner
 
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {
+        $lastFailureResult = null;
+        $lastException = null;
+
         foreach ($this->resolver->preferredTransports($server, $command) as $transportName) {
             $driver = $this->drivers[$transportName] ?? null;
 
@@ -35,7 +39,27 @@ class HybridSshCommandRunner implements SshCommandRunner
                 continue;
             }
 
-            return $driver->run($server, $command);
+            try {
+                $result = $driver->run($server, $command);
+            } catch (Throwable $throwable) {
+                $lastException = $throwable;
+
+                continue;
+            }
+
+            if ($result->succeeded()) {
+                return $result;
+            }
+
+            $lastFailureResult = $result;
+        }
+
+        if ($lastFailureResult instanceof SshExecutionResult) {
+            return $lastFailureResult;
+        }
+
+        if ($lastException instanceof Throwable) {
+            throw $lastException;
         }
 
         throw new RuntimeException(sprintf(

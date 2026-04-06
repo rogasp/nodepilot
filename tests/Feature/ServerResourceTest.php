@@ -151,6 +151,8 @@ class ServerResourceTest extends TestCase
                 'port' => 2222,
                 'connection_type' => 'ssh',
                 'ssh_user' => 'nodepilot',
+                'runtime_telemetry_transport' => 'push',
+                'runtime_telemetry_token' => 'agent-token',
                 'ssh_key_id' => $sshKey->id,
                 'environment' => 'prod',
                 'is_active' => true,
@@ -171,8 +173,13 @@ class ServerResourceTest extends TestCase
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
             'ssh_key_id' => $sshKey->id,
+            'runtime_telemetry_transport' => 'push',
             'has_docker' => false,
         ]);
+
+        $server = Server::query()->where('slug', 'docker-gateway')->firstOrFail();
+
+        $this->assertSame('agent-token', $server->runtime_telemetry_token);
     }
 
     public function test_admin_can_generate_an_ssh_key_inline_from_the_server_form(): void
@@ -268,6 +275,8 @@ class ServerResourceTest extends TestCase
                 'port' => 2200,
                 'connection_type' => 'ssh',
                 'ssh_user' => 'ops',
+                'runtime_telemetry_transport' => 'push',
+                'runtime_telemetry_token' => 'updated-agent-token',
                 'ssh_key_id' => $updatedSshKey->id,
                 'environment' => 'lab',
                 'is_active' => false,
@@ -288,6 +297,8 @@ class ServerResourceTest extends TestCase
         $this->assertFalse($server->is_active);
         $this->assertSame(['ops', 'lab'], $server->tags);
         $this->assertSame($updatedSshKey->id, $server->ssh_key_id);
+        $this->assertSame('push', $server->runtime_telemetry_transport);
+        $this->assertSame('updated-agent-token', $server->runtime_telemetry_token);
     }
 
     public function test_view_page_shows_latest_status_snapshot_details(): void

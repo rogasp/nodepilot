@@ -127,6 +127,22 @@ class ServerResource extends Resource
         return static::latestSnapshot($record)?->docker_compose_version ?? 'Not collected yet';
     }
 
+    protected static function formattedRuntimeTelemetryTransport(?Server $record): string
+    {
+        return $record?->runtime_telemetry_transport === 'push'
+            ? 'Push agent to Nodepilot'
+            : 'SSH only';
+    }
+
+    protected static function runtimeTelemetryIngestUrl(?Server $record): string
+    {
+        if ($record === null || blank($record->slug)) {
+            return '/api/servers/{server-slug}/runtime-telemetry';
+        }
+
+        return route('api.runtime-telemetry.ingest', ['server' => $record->slug]);
+    }
+
     protected static function formattedUptime(?Server $record): string
     {
         $snapshot = static::latestSnapshot($record);
@@ -308,6 +324,30 @@ class ServerResource extends Resource
                             ->suffixAction(static::getInlineSshKeyAction(), true)
                                 ->helperText('Select a stored SSH key record or create a new one inline. You can review the public key afterwards in SSH Keys. Password authentication is intentionally unsupported.'),
                     ]),
+                Section::make('Runtime telemetry')
+                    ->columns(2)
+                    ->schema([
+                        Select::make('runtime_telemetry_transport')
+                            ->label('Telemetry transport')
+                            ->required()
+                            ->default('ssh')
+                            ->live()
+                            ->options([
+                                'ssh' => 'SSH only',
+                                'push' => 'Push agent to Nodepilot',
+                            ])
+                            ->helperText('SSH remains the bootstrap and action path. Push mode only changes how lightweight runtime telemetry reaches Nodepilot.'),
+                        TextInput::make('runtime_telemetry_token')
+                            ->label('Ingest token')
+                            ->password()
+                            ->revealable()
+                            ->default(fn (?Server $record): ?string => $record?->runtime_telemetry_token ?? Str::random(64))
+                            ->maxLength(2048)
+                            ->required(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
+                            ->visible(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
+                            ->columnSpanFull()
+                            ->helperText('The monitored server POSTs telemetry to /api/servers/{server-slug}/runtime-telemetry with this bearer token. SSH remains required for bootstrap and actions.'),
+                    ]),
                 Section::make('Management')
                     ->columns(1)
                     ->schema([
@@ -350,6 +390,13 @@ class ServerResource extends Resource
                         TextEntry::make('runtime_docker_capability')
                             ->label('Docker capability')
                             ->state(fn (?Server $record): string => static::formattedDockerCapability($record)),
+                        TextEntry::make('runtime_telemetry_transport')
+                            ->label('Runtime telemetry transport')
+                            ->state(fn (?Server $record): string => static::formattedRuntimeTelemetryTransport($record)),
+                        TextEntry::make('runtime_telemetry_ingest_url')
+                            ->label('Runtime telemetry ingest URL')
+                            ->state(fn (?Server $record): string => static::runtimeTelemetryIngestUrl($record))
+                            ->visible(fn (?Server $record): bool => $record?->runtime_telemetry_transport === 'push'),
                         TextEntry::make('runtime_last_status')
                             ->label('Observed status')
                             ->state(fn (?Server $record): string => static::formattedObservedStatus($record)),

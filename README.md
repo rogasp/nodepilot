@@ -23,6 +23,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 
 - Product plan: [docs/new-project.md](docs/new-project.md)
 - Development workflow: [docs/development-workflow.md](docs/development-workflow.md)
+- Private development tunnel: [docs/private-dev-tunnel.md](docs/private-dev-tunnel.md)
 - V1 hardening and operations: [docs/v1-hardening-and-operations.md](docs/v1-hardening-and-operations.md)
 - Server inventory model: [docs/server-inventory.md](docs/server-inventory.md)
 - Authorization model: [docs/authorization.md](docs/authorization.md)
@@ -33,6 +34,7 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - SSH probe measurement: [docs/ssh-probe-measurement.md](docs/ssh-probe-measurement.md)
 - Background refresh: [docs/background-refresh.md](docs/background-refresh.md)
 - Refresh profiles: [docs/refresh-profiles.md](docs/refresh-profiles.md)
+- Runtime telemetry push prototype: [docs/runtime-telemetry-agent.md](docs/runtime-telemetry-agent.md)
 - Read-only status collection: [docs/read-only-status.md](docs/read-only-status.md)
 - Server status snapshots: [docs/server-status-snapshots.md](docs/server-status-snapshots.md)
 - Docker container snapshots: [docs/docker-container-snapshots.md](docs/docker-container-snapshots.md)

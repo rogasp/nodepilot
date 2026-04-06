@@ -366,6 +366,8 @@ class ViewServer extends ViewRecord
 
         return [
             ['label' => 'Docker capability', 'value' => $record->has_docker ? 'Docker detected' : 'Docker not detected'],
+            ['label' => 'Runtime telemetry transport', 'value' => $record->runtime_telemetry_transport === 'push' ? 'Push agent to Nodepilot' : 'SSH only'],
+            ['label' => 'Runtime telemetry ingest URL', 'value' => $record->runtime_telemetry_transport === 'push' ? route('api.runtime-telemetry.ingest', ['server' => $record->slug]) : 'Not used'],
             ['label' => 'Observed status', 'value' => filled($record->last_status) ? str($record->last_status)->replace('_', ' ')->title()->value() : 'Unknown'],
             ['label' => 'Observed last seen', 'value' => $record->last_seen_at?->toDateTimeString() ?? 'Not observed yet'],
             ['label' => 'Latest snapshot contact', 'value' => $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet'],

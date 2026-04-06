@@ -342,6 +342,48 @@ class SshExecutionAbstractionTest extends TestCase
         $this->assertSame('ssh', $result->output);
     }
 
+    public function test_hybrid_runner_falls_back_to_ssh_when_preferred_transport_returns_failure(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $runner = new HybridSshCommandRunner([
+            new FakeCommandTransportDriver('runtime-agent', true, new SshExecutionResult(503, '', 'agent unavailable')),
+            new FakeCommandTransportDriver('ssh', true, new SshExecutionResult(0, 'ssh', '')),
+        ], new CommandTransportResolver([
+            'server_status' => ['runtime-agent'],
+        ]));
+
+        $result = $runner->run($server, new FakeSshCommand(
+            transportCapability: 'server_status',
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+
+        $this->assertSame('ssh', $result->output);
+    }
+
+    public function test_hybrid_runner_falls_back_to_ssh_when_preferred_transport_throws(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $runner = new HybridSshCommandRunner([
+            new ThrowingCommandTransportDriver('runtime-agent', 'agent timeout'),
+            new FakeCommandTransportDriver('ssh', true, new SshExecutionResult(0, 'ssh', '')),
+        ], new CommandTransportResolver([
+            'server_status' => ['runtime-agent'],
+        ]));
+
+        $result = $runner->run($server, new FakeSshCommand(
+            transportCapability: 'server_status',
+            actionType: 'server.refresh_status',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+
+        $this->assertSame('ssh', $result->output);
+    }
+
     /**
      * @param  array<string, mixed>  $sshKeyOverrides
      * @param  array<string, mixed>  $serverOverrides
@@ -479,5 +521,28 @@ final readonly class FakeCommandTransportDriver implements CommandTransportDrive
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {
         return $this->result;
+    }
+}
+
+final readonly class ThrowingCommandTransportDriver implements CommandTransportDriver
+{
+    public function __construct(
+        private string $transportName,
+        private string $message,
+    ) {}
+
+    public function transportName(): string
+    {
+        return $this->transportName;
+    }
+
+    public function supports(Server $server, SshCommand $command): bool
+    {
+        return true;
+    }
+
+    public function run(Server $server, SshCommand $command): SshExecutionResult
+    {
+        throw new RuntimeException($this->message);
     }
 }
