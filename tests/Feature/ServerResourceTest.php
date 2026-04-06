@@ -758,6 +758,9 @@ class ServerResourceTest extends TestCase
             ->assertSee('Server Refresh Status')
             ->assertSee('Details available')
             ->assertSee('View')
+            ->assertSee('Target')
+            ->assertSee('Started')
+            ->assertSee('Duration')
             ->assertSee('Succeeded')
             ->assertSee('Failed')
             ->assertSee('nodepilot-web-1')
@@ -797,7 +800,37 @@ class ServerResourceTest extends TestCase
             ->assertSee('Docker Refresh Container Snapshots')
             ->assertSee($server->name)
             ->assertSee('Ops Admin')
-            ->assertSee('{"Status":"Up 22 hours"}');
+            ->assertSee('Up 22 hours');
+    }
+
+    public function test_view_page_formats_server_status_output_into_sections_in_action_history_modal(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $admin = User::factory()->admin()->create(['name' => 'Ops Admin']);
+        $server = $this->createServerWithManagedSshKey('history-sections-host');
+
+        $action = ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => null,
+            'action_type' => 'server.refresh_status',
+            'target_type' => 'server',
+            'target_name' => $server->name,
+            'status' => ServerAction::STATUS_SUCCEEDED,
+            'output_text' => "__NODEPILOT_SECTION__:os_release\nDebian GNU/Linux 13\n__NODEPILOT_SECTION__:docker_version\n29.3.1\n",
+            'started_at' => now()->subMinute(),
+            'finished_at' => now()->subMinute()->addSeconds(2),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->call('openActionHistoryModal', (string) $action->id)
+            ->assertSee('Os Release')
+            ->assertSee('Docker Version')
+            ->assertSee('Debian GNU/Linux 13')
+            ->assertSee('29.3.1')
+            ->assertDontSee('__NODEPILOT_SECTION__:os_release');
     }
 
     protected function createServerWithManagedSshKey(string $slug): Server

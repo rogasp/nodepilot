@@ -228,8 +228,8 @@ class ViewServer extends ViewRecord
             'started_at' => $action->started_at?->toDateTimeString() ?? 'Not recorded',
             'finished_at' => $action->finished_at?->toDateTimeString() ?? 'Still running',
             'duration' => $this->formatActionDuration($action),
-            'error_text' => $action->error_text,
-            'output_text' => $action->output_text,
+            'error_detail' => $this->formatActionDetail($action->error_text),
+            'output_detail' => $this->formatActionDetail($action->output_text),
         ];
 
         $this->isActionHistoryModalOpen = true;
@@ -484,5 +484,109 @@ class ViewServer extends ViewRecord
         return CarbonInterval::seconds($seconds)
             ->cascade()
             ->forHumans(short: true);
+    }
+
+    protected function formatActionDetail(?string $content): ?array
+    {
+        if (blank($content)) {
+            return null;
+        }
+
+        $trimmed = trim($content);
+
+        if ($sections = $this->parseNodepilotSections($trimmed)) {
+            return [
+                'type' => 'sections',
+                'sections' => $sections,
+            ];
+        }
+
+        if ($json = $this->parseJsonPayload($trimmed)) {
+            return [
+                'type' => 'json',
+                'content' => json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+            ];
+        }
+
+        return [
+            'type' => 'text',
+            'content' => $trimmed,
+        ];
+    }
+
+    protected function parseJsonPayload(string $content): array | null
+    {
+        $decoded = json_decode($content, true);
+
+        if (json_last_error() === JSON_ERROR_NONE) {
+            return $decoded;
+        }
+
+        $lines = preg_split('/\r?\n/', $content) ?: [];
+        $decodedLines = [];
+
+        foreach ($lines as $line) {
+            $line = trim($line);
+
+            if ($line === '') {
+                continue;
+            }
+
+            $item = json_decode($line, true);
+
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                return null;
+            }
+
+            $decodedLines[] = $item;
+        }
+
+        return $decodedLines === [] ? null : $decodedLines;
+    }
+
+    protected function parseNodepilotSections(string $content): array
+    {
+        if (! str_contains($content, '__NODEPILOT_SECTION__:')) {
+            return [];
+        }
+
+        $sections = [];
+        $currentSection = null;
+        $currentLines = [];
+
+        foreach (preg_split('/\r?\n/', $content) ?: [] as $line) {
+            if (str_starts_with($line, '__NODEPILOT_SECTION__:')) {
+                if ($currentSection !== null) {
+                    $sections[] = [
+                        'label' => $this->formatSectionLabel($currentSection),
+                        'content' => trim(implode("\n", $currentLines)),
+                    ];
+                }
+
+                $currentSection = substr($line, strlen('__NODEPILOT_SECTION__:'));
+                $currentLines = [];
+
+                continue;
+            }
+
+            $currentLines[] = $line;
+        }
+
+        if ($currentSection !== null) {
+            $sections[] = [
+                'label' => $this->formatSectionLabel($currentSection),
+                'content' => trim(implode("\n", $currentLines)),
+            ];
+        }
+
+        return array_values(array_filter($sections, fn (array $section): bool => $section['content'] !== ''));
+    }
+
+    protected function formatSectionLabel(string $section): string
+    {
+        return str($section)
+            ->replace('_', ' ')
+            ->title()
+            ->value();
     }
 }
