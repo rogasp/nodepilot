@@ -54,7 +54,8 @@ class SshKeyResourceTest extends TestCase
             ->andReturn([
                 'fingerprint' => 'SHA256:prod-key',
                 'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIProdKey prod@example',
-                'private_key' => "-----BEGIN OPENSSH PRIVATE KEY-----\nprod-key\n-----END OPENSSH PRIVATE KEY-----",
+                'private_key_reference' => '/srv/nodepilot/managed-ssh-keys/production-key',
+                'storage_driver' => 'system_path',
                 'generated_by_system' => true,
             ]);
 
@@ -66,8 +67,6 @@ class SshKeyResourceTest extends TestCase
             ->fillForm([
                 'name' => 'Production key',
                 'algorithm' => 'ed25519',
-                'storage_driver' => 'external_secret',
-                'private_key_reference' => 'vault://nodepilot/production-key',
                 'is_active' => true,
                 'notes' => 'Primary production SSH key',
             ])
@@ -75,9 +74,7 @@ class SshKeyResourceTest extends TestCase
                 'slug' => 'production-key',
             ])
             ->call('create')
-            ->assertSet('generatedKeyReveal.private_key', "-----BEGIN OPENSSH PRIVATE KEY-----\nprod-key\n-----END OPENSSH PRIVATE KEY-----")
             ->assertHasNoFormErrors()
-            ->call('create')
             ->assertRedirect();
 
         $this->assertDatabaseHas('ssh_keys', [
@@ -85,43 +82,33 @@ class SshKeyResourceTest extends TestCase
             'slug' => 'production-key',
             'algorithm' => 'ed25519',
             'fingerprint' => 'SHA256:prod-key',
-            'private_key_reference' => 'vault://nodepilot/production-key',
-            'storage_driver' => 'external_secret',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIProdKey prod@example',
+            'private_key_reference' => '/srv/nodepilot/managed-ssh-keys/production-key',
+            'storage_driver' => 'system_path',
             'generated_by_system' => true,
         ]);
     }
 
-    public function test_admin_can_register_an_existing_private_key_reference(): void
+    public function test_admin_can_view_the_generated_public_key(): void
     {
         $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Generated key',
+            'slug' => 'generated-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:generated-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaGenerated generated@example',
+            'private_key_reference' => '/srv/nodepilot/managed-ssh-keys/generated-key',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => true,
+            'is_active' => true,
+        ]);
 
         $this->signInToPanel($admin);
 
-        Livewire::test(CreateSshKey::class)
-            ->fillForm([
-                'provisioning_mode' => 'reference_existing',
-                'name' => 'Imported key',
-                'algorithm' => 'rsa',
-                'fingerprint' => 'SHA256:imported-key',
-                'storage_driver' => 'external_secret',
-                'private_key_reference' => 'vault://nodepilot/imported-key',
-                'is_active' => true,
-                'public_key' => 'ssh-rsa AAAAB3NzaImported imported@example',
-                'notes' => 'Imported from existing vault storage',
-            ])
-            ->assertSchemaStateSet([
-                'slug' => 'imported-key',
-            ])
-            ->call('create')
-            ->assertHasNoFormErrors();
-
-        $this->assertDatabaseHas('ssh_keys', [
-            'name' => 'Imported key',
-            'slug' => 'imported-key',
-            'storage_driver' => 'external_secret',
-            'private_key_reference' => 'vault://nodepilot/imported-key',
-            'generated_by_system' => false,
-        ]);
+        Livewire::test(\App\Filament\Resources\SshKeys\Pages\ViewSshKey::class, ['record' => $sshKey->getKey()])
+            ->assertSee('ssh-ed25519 AAAAC3NzaGenerated generated@example')
+            ->assertSee('SHA256:generated-key');
     }
 
     public function test_admin_can_update_an_ssh_key_record(): void
@@ -145,13 +132,7 @@ class SshKeyResourceTest extends TestCase
             ->fillForm([
                 'name' => 'Updated key',
                 'slug' => 'updated-key',
-                'algorithm' => 'ed25519',
-                'fingerprint' => 'SHA256:updated-key',
-                'storage_driver' => 'external_secret',
-                'private_key_reference' => 'vault://nodepilot/prod-key',
-                'generated_by_system' => true,
                 'is_active' => false,
-                'public_key' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIUpdated updated@example',
                 'notes' => 'Rotated key',
             ])
             ->call('save')
@@ -161,11 +142,11 @@ class SshKeyResourceTest extends TestCase
 
         $this->assertSame('Updated key', $sshKey->name);
         $this->assertSame('updated-key', $sshKey->slug);
-        $this->assertSame('ed25519', $sshKey->algorithm);
-        $this->assertSame('SHA256:updated-key', $sshKey->fingerprint);
-        $this->assertSame('vault://nodepilot/prod-key', $sshKey->private_key_reference);
-        $this->assertSame('external_secret', $sshKey->storage_driver);
-        $this->assertTrue($sshKey->generated_by_system);
+        $this->assertSame('rsa', $sshKey->algorithm);
+        $this->assertSame('SHA256:old-key', $sshKey->fingerprint);
+        $this->assertSame('/secure/keys/old', $sshKey->private_key_reference);
+        $this->assertSame('system_path', $sshKey->storage_driver);
+        $this->assertFalse($sshKey->generated_by_system);
         $this->assertFalse($sshKey->is_active);
     }
 }
