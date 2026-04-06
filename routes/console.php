@@ -1,13 +1,34 @@
 <?php
 
 use App\Domain\Ssh\ProbeMeasurementService;
+use App\Jobs\RefreshServerStatusJob;
 use App\Models\Server;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('nodepilot:dispatch-background-refresh', function (): int {
+    $servers = Server::query()
+        ->where('is_active', true)
+        ->orderBy('id')
+        ->get();
+
+    foreach ($servers as $server) {
+        RefreshServerStatusJob::dispatch($server, null);
+    }
+
+    $this->info(sprintf(
+        'Dispatched background refresh jobs for %d active server%s.',
+        $servers->count(),
+        $servers->count() === 1 ? '' : 's',
+    ));
+
+    return self::SUCCESS;
+})->purpose('Dispatch background status refresh jobs for active servers');
 
 Artisan::command('nodepilot:measure-probes {server : Server id or slug} {--iterations=5 : Number of samples per probe} {--with-logs : Include bounded container log measurements when possible}', function (ProbeMeasurementService $measurementService): int {
     $serverArgument = (string) $this->argument('server');
@@ -81,3 +102,7 @@ Artisan::command('nodepilot:measure-probes {server : Server id or slug} {--itera
 
     return self::SUCCESS;
 })->purpose('Measure SSH-backed probe duration against a real server');
+
+Schedule::command('nodepilot:dispatch-background-refresh')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();

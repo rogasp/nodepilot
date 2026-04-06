@@ -143,6 +143,7 @@ The current project assumes all of the following:
 - the managed server inventory is small and curated
 - operators understand which SSH user and key should be installed on each target host
 - Docker-enabled servers are explicitly identified through refresh, not operator guesswork
+- production runs a Laravel queue worker and scheduler when background refresh is enabled
 - GitHub issues drive delivery, review, and closure
 - user verification happens before issues are closed
 

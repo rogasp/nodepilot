@@ -159,6 +159,15 @@ class RefreshServerStatusTest extends TestCase
         $job->handle($service);
     }
 
+    public function test_refresh_job_is_unique_per_server(): void
+    {
+        $server = $this->createServerWithSshKey('unique-status-host');
+        $job = new RefreshServerStatusJob($server);
+
+        $this->assertSame(sprintf('server-status-refresh:%d', $server->id), $job->uniqueId());
+        $this->assertSame(600, $job->uniqueFor);
+    }
+
     protected function createServerWithSshKey(string $slug): Server
     {
         $privateKeyPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('nodepilot-refresh-', true);

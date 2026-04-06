@@ -1,0 +1,25 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class BackgroundRefreshDocumentationTest extends TestCase
+{
+    public function test_the_background_refresh_document_exists(): void
+    {
+        $this->assertFileExists(base_path('docs/background-refresh.md'));
+    }
+
+    public function test_the_background_refresh_document_describes_the_initial_scheduler_strategy(): void
+    {
+        $content = file_get_contents(base_path('docs/background-refresh.md'));
+
+        $this->assertIsString($content);
+        $this->assertStringContainsString('every `5 minutes`', $content);
+        $this->assertStringContainsString('RefreshServerStatusJob', $content);
+        $this->assertStringContainsString('queue worker', $content);
+        $this->assertStringContainsString('schedule:run', $content);
+        $this->assertStringContainsString('Test Connection', $content);
+    }
+}
