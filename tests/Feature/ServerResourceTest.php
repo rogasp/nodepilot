@@ -942,6 +942,98 @@ class ServerResourceTest extends TestCase
             ->assertSee('Up 22 hours');
     }
 
+    public function test_view_page_action_history_can_show_all_rows_and_filter_by_target(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $admin = User::factory()->admin()->create(['name' => 'Ops Admin']);
+        $server = $this->createServerWithManagedSshKey('history-all-host');
+
+        foreach (range(1, 30) as $index) {
+            ServerAction::create([
+                'server_id' => $server->id,
+                'user_id' => $admin->id,
+                'action_type' => 'server.refresh_status',
+                'target_type' => 'server',
+                'target_name' => $index === 30 ? 'legacy-target' : 'server-target-'.$index,
+                'status' => ServerAction::STATUS_SUCCEEDED,
+                'output_text' => 'Action completed.',
+                'started_at' => now()->subMinutes($index),
+                'finished_at' => now()->subMinutes($index)->addSecond(),
+                'duration_ms' => 1000,
+            ]);
+        }
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertDontSee('legacy-target')
+            ->set('actionHistoryPerPage', 'all')
+            ->assertSee('legacy-target')
+            ->set('actionHistoryTargetFilter', 'legacy-target')
+            ->assertSee('legacy-target')
+            ->assertDontSee('server-target-1');
+    }
+
+    public function test_view_page_action_history_supports_sorting_and_filtering_by_actor_and_status(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $alpha = User::factory()->admin()->create(['name' => 'Alpha Admin']);
+        $zeta = User::factory()->admin()->create(['name' => 'Zeta Admin']);
+        $server = $this->createServerWithManagedSshKey('history-filters-host');
+
+        ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => $zeta->id,
+            'action_type' => 'docker.container.restart',
+            'target_type' => 'container',
+            'target_name' => 'zeta-target',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+            'started_at' => now()->subMinutes(3),
+            'finished_at' => now()->subMinutes(3)->addSecond(),
+            'duration_ms' => 1000,
+        ]);
+
+        ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => $alpha->id,
+            'action_type' => 'docker.container.stop',
+            'target_type' => 'container',
+            'target_name' => 'alpha-target',
+            'status' => ServerAction::STATUS_FAILED,
+            'error_text' => 'Failure output.',
+            'started_at' => now()->subMinutes(2),
+            'finished_at' => now()->subMinutes(2)->addSecond(),
+            'duration_ms' => 1000,
+        ]);
+
+        ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => null,
+            'action_type' => 'server.refresh_status',
+            'target_type' => 'server',
+            'target_name' => 'system-target',
+            'status' => ServerAction::STATUS_RUNNING,
+            'started_at' => now()->subMinute(),
+        ]);
+
+        $this->signInToPanel($alpha);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->call('sortActionHistoryBy', 'target')
+            ->assertSeeInOrder(['alpha-target', 'system-target', 'zeta-target'])
+            ->set('actionHistoryActorFilter', 'system')
+            ->assertSee('system-target')
+            ->assertDontSee('alpha-target')
+            ->assertDontSee('zeta-target')
+            ->set('actionHistoryActorFilter', '')
+            ->set('actionHistoryStatusFilter', ServerAction::STATUS_FAILED)
+            ->assertSee('alpha-target')
+            ->assertDontSee('system-target')
+            ->assertDontSee('zeta-target');
+    }
+
     public function test_view_page_formats_server_status_output_into_sections_in_action_history_modal(): void
     {
         Carbon::setTestNow('2026-04-06 12:00:00');

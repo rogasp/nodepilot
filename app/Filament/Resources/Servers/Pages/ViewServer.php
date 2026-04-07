@@ -20,6 +20,7 @@ use App\Models\ServerStatus;
 use App\Models\User;
 use Carbon\CarbonInterval;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
@@ -48,6 +49,22 @@ class ViewServer extends ViewRecord
     public bool $isActionHistoryModalOpen = false;
 
     public ?array $selectedActionHistory = null;
+
+    public string $actionHistorySortColumn = 'started_at';
+
+    public string $actionHistorySortDirection = 'desc';
+
+    public string $actionHistoryActionFilter = '';
+
+    public string $actionHistoryTargetFilter = '';
+
+    public string $actionHistoryStatusFilter = '';
+
+    public string $actionHistoryActorFilter = '';
+
+    public string $actionHistoryPerPage = '25';
+
+    public int $actionHistoryPage = 1;
 
     public bool $isComposeProjectModalOpen = false;
 
@@ -345,6 +362,76 @@ class ViewServer extends ViewRecord
         return static::LIVE_REFRESH_INTERVAL;
     }
 
+    public function sortActionHistoryBy(string $column): void
+    {
+        if (! array_key_exists($column, $this->actionHistorySortableColumns())) {
+            return;
+        }
+
+        if ($this->actionHistorySortColumn === $column) {
+            $this->actionHistorySortDirection = $this->actionHistorySortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->actionHistorySortColumn = $column;
+            $this->actionHistorySortDirection = $column === 'started_at' ? 'desc' : 'asc';
+        }
+
+        $this->actionHistoryPage = 1;
+    }
+
+    public function previousActionHistoryPage(): void
+    {
+        if ($this->actionHistoryPage > 1) {
+            $this->actionHistoryPage--;
+        }
+    }
+
+    public function nextActionHistoryPage(): void
+    {
+        $table = $this->getActionHistoryTable();
+
+        if ($table['has_next_page']) {
+            $this->actionHistoryPage++;
+        }
+    }
+
+    public function resetActionHistoryFilters(): void
+    {
+        $this->actionHistoryActionFilter = '';
+        $this->actionHistoryTargetFilter = '';
+        $this->actionHistoryStatusFilter = '';
+        $this->actionHistoryActorFilter = '';
+        $this->actionHistoryPage = 1;
+    }
+
+    public function updatedActionHistoryActionFilter(): void
+    {
+        $this->actionHistoryPage = 1;
+    }
+
+    public function updatedActionHistoryTargetFilter(): void
+    {
+        $this->actionHistoryPage = 1;
+    }
+
+    public function updatedActionHistoryStatusFilter(): void
+    {
+        $this->actionHistoryPage = 1;
+    }
+
+    public function updatedActionHistoryActorFilter(): void
+    {
+        $this->actionHistoryPage = 1;
+    }
+
+    public function updatedActionHistoryPerPage(string $value): void
+    {
+        if (! array_key_exists($value, $this->actionHistoryPerPageOptions())) {
+            $this->actionHistoryPerPage = '25';
+        }
+
+        $this->actionHistoryPage = 1;
+    }
+
     protected function refreshRecordContext(): void
     {
         $this->record = $this->getRecord()->fresh(['sshKey', 'latestStatusSnapshot', 'containerSnapshots']);
@@ -501,29 +588,183 @@ class ViewServer extends ViewRecord
             ->all();
     }
 
-    public function getRecentActionHistory(): array
+    public function getActionHistoryTable(): array
+    {
+        $query = $this->actionHistoryQuery();
+        $total = (clone $query)->count('server_actions.id');
+        $perPage = $this->resolvedActionHistoryPerPage();
+
+        if ($perPage === null) {
+            $actions = $query->get();
+
+            return [
+                'rows' => $actions->map(fn (ServerAction $action): array => $this->mapActionHistoryRow($action))->all(),
+                'total' => $total,
+                'from' => $total > 0 ? 1 : 0,
+                'to' => $total,
+                'current_page' => 1,
+                'last_page' => 1,
+                'has_previous_page' => false,
+                'has_next_page' => false,
+            ];
+        }
+
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $currentPage = min(max(1, $this->actionHistoryPage), $lastPage);
+        $this->actionHistoryPage = $currentPage;
+
+        $actions = $query
+            ->skip(($currentPage - 1) * $perPage)
+            ->take($perPage)
+            ->get();
+
+        $from = $total === 0 ? 0 : (($currentPage - 1) * $perPage) + 1;
+        $to = $total === 0 ? 0 : min($total, $from + $actions->count() - 1);
+
+        return [
+            'rows' => $actions->map(fn (ServerAction $action): array => $this->mapActionHistoryRow($action))->all(),
+            'total' => $total,
+            'from' => $from,
+            'to' => $to,
+            'current_page' => $currentPage,
+            'last_page' => $lastPage,
+            'has_previous_page' => $currentPage > 1,
+            'has_next_page' => $currentPage < $lastPage,
+        ];
+    }
+
+    public function actionHistoryPerPageOptions(): array
+    {
+        return [
+            '10' => '10',
+            '25' => '25',
+            '50' => '50',
+            '100' => '100',
+            'all' => 'All',
+        ];
+    }
+
+    public function actionHistoryStatusOptions(): array
+    {
+        return [
+            ServerAction::STATUS_PENDING => 'Pending',
+            ServerAction::STATUS_RUNNING => 'Running',
+            ServerAction::STATUS_SUCCEEDED => 'Succeeded',
+            ServerAction::STATUS_FAILED => 'Failed',
+        ];
+    }
+
+    public function actionHistoryActionOptions(): array
     {
         return ServerAction::query()
-            ->with('user')
             ->whereBelongsTo($this->getRecord())
-            ->orderByDesc('started_at')
-            ->orderByDesc('id')
-            ->limit(12)
-            ->get()
-            ->map(fn (ServerAction $action): array => [
-                'id' => $action->id,
-                'action_label' => $this->formatActionType($action->action_type),
-                'status_label' => str($action->status)->replace('_', ' ')->title()->value(),
-                'status_color' => $this->historyStatusColor($action->status),
-                'target' => $action->target_name,
-                'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
-                'actor' => $action->user?->name ?? 'System',
-                'started_at' => $this->formatDisplayDateTime($action->started_at, 'Not recorded'),
-                'finished_at' => $this->formatDisplayDateTime($action->finished_at, 'Still running'),
-                'duration' => $this->formatActionDuration($action),
-                'has_details' => filled($action->error_text) || filled($action->output_text),
-            ])
+            ->distinct()
+            ->orderBy('action_type')
+            ->pluck('action_type')
+            ->mapWithKeys(fn (string $actionType): array => [$actionType => $this->formatActionType($actionType)])
             ->all();
+    }
+
+    public function actionHistoryActorOptions(): array
+    {
+        $options = [];
+
+        if (ServerAction::query()->whereBelongsTo($this->getRecord())->whereNull('user_id')->exists()) {
+            $options['system'] = 'System';
+        }
+
+        $userOptions = User::query()
+            ->join('server_actions', 'server_actions.user_id', '=', 'users.id')
+            ->where('server_actions.server_id', $this->getRecord()->getKey())
+            ->distinct()
+            ->orderBy('users.name')
+            ->pluck('users.name', 'users.id')
+            ->all();
+
+        foreach ($userOptions as $id => $name) {
+            $options['user:'.$id] = $name;
+        }
+
+        return $options;
+    }
+
+    public function actionHistorySortableColumns(): array
+    {
+        return [
+            'action' => 'Action',
+            'status' => 'Status',
+            'target' => 'Target',
+            'actor' => 'Actor',
+            'started_at' => 'Started',
+            'duration' => 'Duration',
+        ];
+    }
+
+    protected function actionHistoryQuery(): Builder
+    {
+        $query = ServerAction::query()
+            ->select('server_actions.*')
+            ->with('user')
+            ->leftJoin('users', 'users.id', '=', 'server_actions.user_id')
+            ->whereBelongsTo($this->getRecord());
+
+        if ($this->actionHistoryActionFilter !== '') {
+            $query->where('server_actions.action_type', $this->actionHistoryActionFilter);
+        }
+
+        if ($this->actionHistoryTargetFilter !== '') {
+            $query->where('server_actions.target_name', 'like', '%'.$this->actionHistoryTargetFilter.'%');
+        }
+
+        if ($this->actionHistoryStatusFilter !== '') {
+            $query->where('server_actions.status', $this->actionHistoryStatusFilter);
+        }
+
+        if ($this->actionHistoryActorFilter === 'system') {
+            $query->whereNull('server_actions.user_id');
+        } elseif (str_starts_with($this->actionHistoryActorFilter, 'user:')) {
+            $query->where('server_actions.user_id', (int) str($this->actionHistoryActorFilter)->after('user:')->value());
+        }
+
+        return $this->applyActionHistorySorting($query);
+    }
+
+    protected function applyActionHistorySorting(Builder $query): Builder
+    {
+        $direction = $this->actionHistorySortDirection === 'asc' ? 'asc' : 'desc';
+
+        match ($this->actionHistorySortColumn) {
+            'action' => $query->orderBy('server_actions.action_type', $direction),
+            'status' => $query->orderBy('server_actions.status', $direction),
+            'target' => $query->orderBy('server_actions.target_name', $direction),
+            'actor' => $query->orderByRaw("COALESCE(users.name, 'System') {$direction}"),
+            'duration' => $query->orderByRaw("COALESCE(server_actions.duration_ms, 0) {$direction}"),
+            default => $query->orderBy('server_actions.started_at', $direction),
+        };
+
+        return $query->orderBy('server_actions.id', $direction);
+    }
+
+    protected function resolvedActionHistoryPerPage(): ?int
+    {
+        return $this->actionHistoryPerPage === 'all' ? null : (int) $this->actionHistoryPerPage;
+    }
+
+    protected function mapActionHistoryRow(ServerAction $action): array
+    {
+        return [
+            'id' => $action->id,
+            'action_label' => $this->formatActionType($action->action_type),
+            'status_label' => str($action->status)->replace('_', ' ')->title()->value(),
+            'status_color' => $this->historyStatusColor($action->status),
+            'target' => $action->target_name,
+            'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
+            'actor' => $action->user?->name ?? 'System',
+            'started_at' => $this->formatDisplayDateTime($action->started_at, 'Not recorded'),
+            'finished_at' => $this->formatDisplayDateTime($action->finished_at, 'Still running'),
+            'duration' => $this->formatActionDuration($action),
+            'has_details' => filled($action->error_text) || filled($action->output_text),
+        ];
     }
 
     protected function recordWithRelations(): Server

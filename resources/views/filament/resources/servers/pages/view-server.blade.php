@@ -4,7 +4,7 @@
     @php($runtimeTelemetryInstall = $this->getRuntimeTelemetryInstallPanel())
     @php($containers = $this->getDockerContainers())
     @php($projects = $this->getDockerProjects())
-    @php($recentActions = $this->getRecentActionHistory())
+    @php($actionHistory = $this->getActionHistoryTable())
 
     <div
         wire:poll.visible.{{ $this->liveRefreshInterval() }}="refreshLiveData"
@@ -414,27 +414,95 @@
                 </div>
 
                 <div x-show="tab === 'history'" x-cloak>
-                    @if ($recentActions === [])
+                    @if ($actionHistory['rows'] === [])
                         <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
                             No server-scoped actions have been recorded yet.
                         </div>
                     @else
+                        <div class="space-y-4">
+                            <div class="rounded-2xl border border-gray-200 bg-gray-50/80 p-4 dark:border-white/10 dark:bg-white/5">
+                                <div class="grid gap-3 lg:grid-cols-5">
+                                    <label class="space-y-2">
+                                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Action</span>
+                                        <select wire:model.live="actionHistoryActionFilter" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                                            <option value="">All actions</option>
+                                            @foreach ($this->actionHistoryActionOptions() as $value => $label)
+                                                <option value="{{ $value }}">{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+
+                                    <label class="space-y-2">
+                                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Target</span>
+                                        <input wire:model.live.debounce.300ms="actionHistoryTargetFilter" type="text" placeholder="Filter target" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 placeholder:text-gray-400 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:placeholder:text-gray-500" />
+                                    </label>
+
+                                    <label class="space-y-2">
+                                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Status</span>
+                                        <select wire:model.live="actionHistoryStatusFilter" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                                            <option value="">All statuses</option>
+                                            @foreach ($this->actionHistoryStatusOptions() as $value => $label)
+                                                <option value="{{ $value }}">{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+
+                                    <label class="space-y-2">
+                                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Actor</span>
+                                        <select wire:model.live="actionHistoryActorFilter" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                                            <option value="">All actors</option>
+                                            @foreach ($this->actionHistoryActorOptions() as $value => $label)
+                                                <option value="{{ $value }}">{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+
+                                    <div class="flex flex-col justify-end gap-2 sm:flex-row lg:flex-col lg:items-stretch xl:flex-row">
+                                        <label class="space-y-2 sm:flex-1">
+                                            <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Rows</span>
+                                            <select wire:model.live="actionHistoryPerPage" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                                                @foreach ($this->actionHistoryPerPageOptions() as $value => $label)
+                                                    <option value="{{ $value }}">{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                        </label>
+
+                                        <button type="button" wire:click="resetActionHistoryFilters" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Reset Filters</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col gap-3 text-sm text-gray-600 dark:text-gray-400 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    Showing {{ $actionHistory['from'] }}-{{ $actionHistory['to'] }} of {{ $actionHistory['total'] }} action{{ $actionHistory['total'] === 1 ? '' : 's' }}
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" wire:click="previousActionHistoryPage" @disabled(! $actionHistory['has_previous_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Previous</button>
+                                    <span>Page {{ $actionHistory['current_page'] }} of {{ $actionHistory['last_page'] }}</span>
+                                    <button type="button" wire:click="nextActionHistoryPage" @disabled(! $actionHistory['has_next_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Next</button>
+                                </div>
+                            </div>
+
                         <div class="rounded-2xl border border-gray-200 dark:border-white/10">
                             <div class="overflow-x-auto rounded-2xl">
                                 <table class="min-w-full divide-y divide-gray-200 dark:divide-white/10">
                                     <thead class="bg-gray-50 dark:bg-white/5">
                                         <tr>
-                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Action</th>
-                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Status</th>
-                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Target</th>
-                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Actor</th>
-                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Started</th>
-                                            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Duration</th>
+                                            @foreach ($this->actionHistorySortableColumns() as $column => $label)
+                                                <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                                                    <button type="button" wire:click="sortActionHistoryBy('{{ $column }}')" class="inline-flex items-center gap-2 transition hover:text-gray-900 dark:hover:text-white">
+                                                        <span>{{ $label }}</span>
+                                                        @if ($this->actionHistorySortColumn === $column)
+                                                            <span>{{ $this->actionHistorySortDirection === 'asc' ? '↑' : '↓' }}</span>
+                                                        @endif
+                                                    </button>
+                                                </th>
+                                            @endforeach
                                             <th class="px-4 py-3 text-right text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400"><span class="sr-only">Menu</span></th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-gray-200 bg-white dark:divide-white/10 dark:bg-gray-900">
-                                        @foreach ($recentActions as $action)
+                                        @foreach ($actionHistory['rows'] as $action)
                                             <tr
                                                 wire:key="action-history-{{ $action['id'] }}"
                                                 x-data="{
@@ -522,6 +590,7 @@
                                     </tbody>
                                 </table>
                             </div>
+                        </div>
                         </div>
                     @endif
                 </div>
