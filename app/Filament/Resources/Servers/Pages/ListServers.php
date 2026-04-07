@@ -31,6 +31,10 @@ class ListServers extends ListRecords
 
     protected function getTablePollingInterval(): ?string
     {
+        if (filled($this->mountedActions)) {
+            return null;
+        }
+
         return '2s';
     }
 

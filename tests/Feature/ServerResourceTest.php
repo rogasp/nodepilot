@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class ServerResourceTest extends TestCase
@@ -130,6 +131,29 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ListServers::class)
             ->assertCanSeeTableRecords($servers);
+    }
+
+    public function test_list_page_pauses_polling_while_an_action_modal_is_open(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->signInToPanel($admin);
+
+        $component = Livewire::test(ListServers::class)
+            ->assertActionExists('provisionHetznerServer');
+
+        $pollingInterval = new ReflectionMethod(ListServers::class, 'getTablePollingInterval');
+        $pollingInterval->setAccessible(true);
+
+        $this->assertSame('2s', $pollingInterval->invoke($component->instance()));
+
+        $component->mountAction('provisionHetznerServer');
+
+        $this->assertNull($pollingInterval->invoke($component->instance()));
+
+        $component->unmountAction();
+
+        $this->assertSame('2s', $pollingInterval->invoke($component->instance()));
     }
 
     public function test_admin_can_create_a_server_from_the_resource(): void
