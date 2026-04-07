@@ -295,49 +295,17 @@
                 <div>
                     <h2 class="text-base font-semibold text-gray-950 dark:text-white">6. Provisioning details</h2>
                     <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                        Complete the inventory and bootstrap details that Nodepilot needs after Hetzner creates the machine.
+                        Complete the Nodepilot inventory details. Hetzner labels are derived automatically from the Nodepilot slug and environment, and location already determines the underlying datacenter choice.
                     </p>
                 </div>
 
                 <div class="grid gap-5 lg:grid-cols-2">
-                    <div>
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Name</label>
-                        <input wire:model.live="name" type="text" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white" />
-                        @error('name')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
-                    </div>
-
-                    <div>
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Inventory slug</label>
-                        <input wire:model="inventorySlug" type="text" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white" />
-                        @error('inventorySlug')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
-                    </div>
-
-                    <div>
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Environment</label>
-                        <select wire:model="environment" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white">
-                            <option value="home">Home</option>
-                            <option value="lab">Lab</option>
-                            <option value="prod">Prod</option>
-                            <option value="test">Test</option>
-                        </select>
-                    </div>
-
                     <div>
                         <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Location</label>
                         <div class="mt-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200">
                             {{ $this->selectedLocationLabel() }}
                         </div>
                         @error('location')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
-                    </div>
-
-                    <div>
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Datacenter</label>
-                        <select wire:model="datacenter" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white">
-                            <option value="">Select a datacenter</option>
-                            @foreach ($this->datacenterOptions() as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
                     </div>
 
                     <div>
@@ -355,36 +323,8 @@
                         </div>
                     </div>
 
-                    <div>
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">SSH user</label>
-                        <input wire:model="sshUser" type="text" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white" />
-                        @error('sshUser')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
-                    </div>
-
-                    <div>
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Telemetry transport</label>
-                        <select wire:model.live="runtimeTelemetryTransport" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white">
-                            <option value="ssh">SSH only</option>
-                            <option value="push">Push agent to Nodepilot</option>
-                        </select>
-                    </div>
-
-                    @if ($runtimeTelemetryTransport === 'push')
-                        <div class="lg:col-span-2">
-                            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Ingest token</label>
-                            <input wire:model="runtimeTelemetryToken" type="text" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white" />
-                            @error('runtimeTelemetryToken')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
-                        </div>
-                    @endif
-
                     <div class="lg:col-span-2">
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Tags</label>
-                        <input wire:model="tagsInput" type="text" placeholder="Comma-separated tags" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white" />
-                    </div>
-
-                    <div class="lg:col-span-2">
-                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Description</label>
-                        <textarea wire:model="description" rows="4" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white"></textarea>
+                        {{ $this->detailsForm }}
                     </div>
                 </div>
 

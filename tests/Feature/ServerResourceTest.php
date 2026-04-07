@@ -670,7 +670,6 @@ class ServerResourceTest extends TestCase
             ->set('sshUser', 'root')
             ->set('runtimeTelemetryTransport', 'push')
             ->set('runtimeTelemetryToken', 'bootstrap-token')
-            ->set('tagsInput', 'hetzner, prod')
             ->set('description', 'Fresh Hetzner application host')
             ->call('provision');
 
@@ -687,7 +686,7 @@ class ServerResourceTest extends TestCase
         $this->assertSame('push', $server->runtime_telemetry_transport);
         $this->assertSame('bootstrap-token', $server->runtime_telemetry_token);
         $this->assertSame('prod', $server->environment);
-        $this->assertSame(['hetzner', 'prod'], $server->tags);
+        $this->assertNull($server->tags);
         $this->assertNotNull($server->provisioned_at);
         $this->assertSame('ubuntu-24.04', $server->provider_metadata_json['image']['name'] ?? null);
 
@@ -702,6 +701,11 @@ class ServerResourceTest extends TestCase
             return $request->url() === 'https://api.hetzner.cloud/v1/servers'
                 && $request->hasHeader('Authorization', 'Bearer hcloud-secret-token')
                 && $request['networks'] === [456]
+                && $request['labels'] === [
+                    'managed-by' => 'nodepilot',
+                    'nodepilot-slug' => 'np-app-01',
+                    'nodepilot-environment' => 'prod',
+                ]
                 && $request['ssh_keys'] === ['SHA256:hetzner-bootstrap-key'];
         });
     }

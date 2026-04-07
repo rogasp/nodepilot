@@ -13,10 +13,14 @@ use App\Models\SshKey;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
@@ -50,8 +54,6 @@ class ProvisionHetznerServer extends Page implements HasForms
 
     public ?string $location = null;
 
-    public ?string $datacenter = null;
-
     public string $sshUser = 'root';
 
     public string $runtimeTelemetryTransport = 'ssh';
@@ -59,8 +61,6 @@ class ProvisionHetznerServer extends Page implements HasForms
     public string $runtimeTelemetryToken = '';
 
     public string $description = '';
-
-    public string $tagsInput = '';
 
     public string $cpuTypeFilter = '';
 
@@ -92,6 +92,14 @@ class ProvisionHetznerServer extends Page implements HasForms
         $this->normalizeFilters();
     }
 
+    protected function getForms(): array
+    {
+        return [
+            'form',
+            'detailsForm',
+        ];
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -104,6 +112,56 @@ class ProvisionHetznerServer extends Page implements HasForms
                     ->required()
                     ->suffixAction(ServerResource::getInlineSshKeyAction('sshKeyId'), true)
                     ->helperText('Select a stored SSH key record or create a new one inline. You can review the public key afterwards in SSH Keys. Password authentication is intentionally unsupported.'),
+            ]);
+    }
+
+    public function detailsForm(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(2)
+            ->components([
+                TextInput::make('name')
+                    ->required()
+                    ->maxLength(255)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(function (Get $get, Set $set, ?string $old, ?string $state): void {
+                        if (($get('inventorySlug') ?? '') !== Str::slug($old ?? '')) {
+                            return;
+                        }
+
+                        $set('inventorySlug', Str::slug($state ?? ''));
+                    }),
+                TextInput::make('inventorySlug')
+                    ->label('Slug')
+                    ->required()
+                    ->alphaDash()
+                    ->rule('regex:/^[a-z0-9-]+$/')
+                    ->maxLength(255)
+                    ->helperText('Generated from the name by default, but you can customize it.'),
+                Select::make('environment')
+                    ->required()
+                    ->options([
+                        'home' => 'Home',
+                        'lab' => 'Lab',
+                        'prod' => 'Prod',
+                        'test' => 'Test',
+                    ]),
+                TextInput::make('sshUser')
+                    ->label('SSH user')
+                    ->required()
+                    ->maxLength(255),
+                Select::make('runtimeTelemetryTransport')
+                    ->label('Telemetry transport')
+                    ->required()
+                    ->live()
+                    ->options([
+                        'ssh' => 'SSH only',
+                        'push' => 'Push agent to Nodepilot',
+                    ])
+                    ->helperText('SSH remains the bootstrap and action path. Push mode only changes how lightweight runtime telemetry reaches Nodepilot.'),
+                Textarea::make('description')
+                    ->rows(4)
+                    ->columnSpanFull(),
             ]);
     }
 
@@ -603,20 +661,6 @@ class ProvisionHetznerServer extends Page implements HasForms
             ->all();
     }
 
-    /**
-     * @return array<string, string>
-     */
-    public function datacenterOptions(): array
-    {
-        return [
-            'fsn1-dc14' => 'FSN1-DC14',
-            'nbg1-dc3' => 'NBG1-DC3',
-            'hel1-dc2' => 'HEL1-DC2',
-            'ash-dc1' => 'ASH-DC1',
-            'hil-dc1' => 'HIL-DC1',
-        ];
-    }
-
     public function provision(): void
     {
         $validated = $this->validate([
@@ -627,20 +671,12 @@ class ProvisionHetznerServer extends Page implements HasForms
             'privateNetworkId' => ['nullable', 'string', 'max:255'],
             'serverType' => ['required', 'string', 'max:255'],
             'image' => ['required', 'string', 'max:255'],
-            'location' => ['nullable', 'string', 'max:255'],
-            'datacenter' => ['nullable', 'string', 'max:255'],
+            'location' => ['required', 'string', 'max:255'],
             'sshUser' => ['required', 'string', 'max:255'],
             'runtimeTelemetryTransport' => ['required', Rule::in(['ssh', 'push'])],
             'runtimeTelemetryToken' => ['nullable', 'string', 'max:2048'],
             'description' => ['nullable', 'string'],
-            'tagsInput' => ['nullable', 'string'],
         ]);
-
-        if (($validated['location'] ?? null) === null && ($validated['datacenter'] ?? null) === null) {
-            $this->addError('location', 'Choose either a location or a datacenter.');
-
-            return;
-        }
 
         if ($validated['runtimeTelemetryTransport'] === 'push' && blank($validated['runtimeTelemetryToken'] ?? null)) {
             $this->addError('runtimeTelemetryToken', 'An ingest token is required when push telemetry is enabled.');
@@ -687,11 +723,11 @@ class ProvisionHetznerServer extends Page implements HasForms
                 'name' => $validated['name'],
                 'server_type' => $validated['serverType'],
                 'image' => $validated['image'],
-                'location' => $validated['location'] ?: null,
-                'datacenter' => $validated['datacenter'] ?: null,
+                'location' => $validated['location'],
                 'ssh_user' => $validated['sshUser'],
                 'ssh_keys' => [$sshKey->fingerprint],
                 'networks' => $validated['privateNetworkId'] !== null ? [(int) $validated['privateNetworkId']] : null,
+                'labels' => $this->providerLabels(),
             ]);
 
             if (! is_string($provisionedServer->preferredHost) || trim($provisionedServer->preferredHost) === '') {
@@ -719,7 +755,7 @@ class ProvisionHetznerServer extends Page implements HasForms
                     'has_docker' => false,
                     'is_active' => true,
                     'provisioned_at' => now(),
-                    'tags' => $this->parsedTags(),
+                    'tags' => null,
                 ]);
 
                 $auditLog = app(AuditLogService::class)->start(
@@ -733,8 +769,7 @@ class ProvisionHetznerServer extends Page implements HasForms
                         'provider_server_id' => $provisionedServer->providerServerId,
                         'server_type' => $validated['serverType'],
                         'image' => $validated['image'],
-                        'location' => $validated['location'] ?: null,
-                        'datacenter' => $validated['datacenter'] ?: null,
+                        'location' => $validated['location'],
                         'private_network_id' => $validated['privateNetworkId'] ?: null,
                         'ssh_key_id' => $sshKey->getKey(),
                     ],
@@ -777,17 +812,28 @@ class ProvisionHetznerServer extends Page implements HasForms
     }
 
     /**
-     * @return list<string>|null
+     * @return array<string, string>
      */
-    protected function parsedTags(): ?array
+    protected function providerLabels(): array
     {
-        $tags = collect(explode(',', $this->tagsInput))
-            ->map(fn (string $tag): string => trim($tag))
-            ->filter(fn (string $tag): bool => $tag !== '')
-            ->values()
-            ->all();
+        return array_filter([
+            'managed-by' => 'nodepilot',
+            'nodepilot-slug' => $this->sanitizeProviderLabelValue($this->inventorySlug),
+            'nodepilot-environment' => $this->sanitizeProviderLabelValue($this->environment),
+        ], fn (?string $value): bool => is_string($value) && $value !== '');
+    }
 
-        return $tags === [] ? null : $tags;
+    protected function sanitizeProviderLabelValue(string $value): ?string
+    {
+        $normalized = strtolower(trim($value));
+        $normalized = preg_replace('/[^a-z0-9.-]+/', '-', $normalized) ?? '';
+        $normalized = trim($normalized, '-.');
+
+        if ($normalized === '') {
+            return null;
+        }
+
+        return substr($normalized, 0, 63);
     }
 
     protected function normalizeFilters(): void
