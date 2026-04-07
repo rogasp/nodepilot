@@ -101,16 +101,22 @@ class ProvisionHetznerServer extends Page
     public function setCpuTypeFilter(string $value): void
     {
         $this->cpuTypeFilter = $this->cpuTypeFilter === $value ? '' : $value;
+
+        $this->normalizeFilters();
     }
 
     public function setCategoryFilter(string $value): void
     {
         $this->categoryFilter = $this->categoryFilter === $value ? '' : $value;
+
+        $this->normalizeFilters();
     }
 
     public function setArchitectureFilter(string $value): void
     {
         $this->architectureFilter = $this->architectureFilter === $value ? '' : $value;
+
+        $this->normalizeFilters();
     }
 
     /**
@@ -142,10 +148,75 @@ class ProvisionHetznerServer extends Page
     public function architectureFilterOptions(): array
     {
         return [
-            'x86' => 'x86',
-            'arm' => 'ARM',
-            'arm64' => 'ARM64',
+            'x86' => 'x86 (Intel/AMD)',
+            'arm64' => 'Arm64 (Ampere)',
         ];
+    }
+
+    /**
+     * @return array<string, array{name:string,categories:array<int, string>}>
+     */
+    public function serverTypeGroups(): array
+    {
+        return [
+            'shared' => [
+                'name' => 'Shared resources',
+                'categories' => ['cpu_optimized', 'regular_purpose'],
+            ],
+            'dedicated' => [
+                'name' => 'Dedicated resources',
+                'categories' => ['general_purpose'],
+            ],
+        ];
+    }
+
+    public function isCpuTypeAvailable(string $cpuType): bool
+    {
+        return $this->matchingServerTypes(cpuType: $cpuType, category: $this->categoryFilter !== '' ? $this->categoryFilter : null, architecture: $this->architectureFilter !== '' ? $this->architectureFilter : null) !== [];
+    }
+
+    public function isCategoryAvailable(string $cpuType, string $category): bool
+    {
+        return $this->matchingServerTypes(cpuType: $cpuType, category: $category, architecture: $this->architectureFilter !== '' ? $this->architectureFilter : null) !== [];
+    }
+
+    public function isArchitectureAvailable(string $cpuType, string $category, string $architecture): bool
+    {
+        return $this->matchingServerTypes(cpuType: $cpuType, category: $category, architecture: $architecture) !== [];
+    }
+
+    public function isCategorySelected(string $cpuType, string $category): bool
+    {
+        return $this->cpuTypeFilter === $cpuType && $this->categoryFilter === $category;
+    }
+
+    public function selectCategory(string $cpuType, string $category): void
+    {
+        if (! $this->isCategoryAvailable($cpuType, $category)) {
+            return;
+        }
+
+        $this->cpuTypeFilter = $cpuType;
+        $this->categoryFilter = $this->isCategorySelected($cpuType, $category) ? '' : $category;
+
+        if ($this->categoryFilter === '') {
+            $this->cpuTypeFilter = '';
+        }
+
+        $this->normalizeFilters();
+    }
+
+    public function selectArchitecture(string $cpuType, string $category, string $architecture): void
+    {
+        if (! $this->isArchitectureAvailable($cpuType, $category, $architecture)) {
+            return;
+        }
+
+        $this->cpuTypeFilter = $cpuType;
+        $this->categoryFilter = $category;
+        $this->architectureFilter = $this->architectureFilter === $architecture ? '' : $architecture;
+
+        $this->normalizeFilters();
     }
 
     /**
@@ -155,23 +226,12 @@ class ProvisionHetznerServer extends Page
     {
         $catalog = app(HetznerCloudCatalogService::class);
 
-        return collect($catalog->serverTypes())
+        return collect($this->matchingServerTypes(
+            cpuType: $this->cpuTypeFilter !== '' ? $this->cpuTypeFilter : null,
+            category: $this->categoryFilter !== '' ? $this->categoryFilter : null,
+            architecture: $this->architectureFilter !== '' ? $this->architectureFilter : null,
+        ))
             ->map(fn (array $serverType): array => $catalog->serverTypeRow($serverType, $this->location))
-            ->filter(function (array $row): bool {
-                if ($this->cpuTypeFilter !== '' && $row['cpu_type'] !== $this->cpuTypeFilter) {
-                    return false;
-                }
-
-                if ($this->categoryFilter !== '' && $row['category'] !== $this->categoryFilter) {
-                    return false;
-                }
-
-                if ($this->architectureFilter !== '' && $row['architecture'] !== $this->architectureFilter) {
-                    return false;
-                }
-
-                return true;
-            })
             ->sortBy([
                 ['price_monthly_gross', 'asc'],
                 ['name', 'asc'],
@@ -375,5 +435,73 @@ class ProvisionHetznerServer extends Page
             ->all();
 
         return $tags === [] ? null : $tags;
+    }
+
+    protected function normalizeFilters(): void
+    {
+        if ($this->cpuTypeFilter !== '' && ! $this->isCpuTypeAvailable($this->cpuTypeFilter)) {
+            $this->cpuTypeFilter = '';
+        }
+
+        if ($this->categoryFilter !== '' && ($this->cpuTypeFilter === '' || ! $this->isCategoryAvailable($this->cpuTypeFilter, $this->categoryFilter))) {
+            $this->categoryFilter = '';
+        }
+
+        if ($this->architectureFilter !== '') {
+            $cpuType = $this->cpuTypeFilter !== '' ? $this->cpuTypeFilter : null;
+            $category = $this->categoryFilter !== '' ? $this->categoryFilter : null;
+
+            if ($cpuType === null || $category === null || $this->matchingServerTypes(cpuType: $cpuType, category: $category, architecture: $this->architectureFilter) === []) {
+                $this->architectureFilter = '';
+            }
+        }
+
+        if ($this->serverType !== null) {
+            $selectedExists = collect($this->getServerTypeRows())->contains(fn (array $row): bool => $row['code'] === $this->serverType);
+
+            if (! $selectedExists) {
+                $this->serverType = null;
+            }
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function matchingServerTypes(?string $cpuType = null, ?string $category = null, ?string $architecture = null): array
+    {
+        $catalog = app(HetznerCloudCatalogService::class);
+
+        return collect($catalog->serverTypes())
+            ->map(function (array $serverType): array {
+                $serverType['architecture'] = $this->normalizeArchitectureValue((string) ($serverType['architecture'] ?? ''));
+
+                return $serverType;
+            })
+            ->filter(function (array $serverType) use ($cpuType, $category, $architecture): bool {
+                if ($cpuType !== null && ($serverType['cpu_type'] ?? null) !== $cpuType) {
+                    return false;
+                }
+
+                if ($category !== null && ($serverType['category'] ?? null) !== $category) {
+                    return false;
+                }
+
+                if ($architecture !== null && ($serverType['architecture'] ?? null) !== $architecture) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->values()
+            ->all();
+    }
+
+    protected function normalizeArchitectureValue(string $architecture): string
+    {
+        return match (strtolower(trim($architecture))) {
+            'arm', 'arm64', 'aarch64' => 'arm64',
+            default => 'x86',
+        };
     }
 }

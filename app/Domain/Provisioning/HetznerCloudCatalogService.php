@@ -39,6 +39,7 @@ class HetznerCloudCatalogService
     public function serverTypeRow(array $serverType, ?string $location = null): array
     {
         $price = $this->priceForLocation($serverType, $location) ?? $this->lowestPrice($serverType);
+        $architecture = $this->normalizeArchitectureValue((string) ($serverType['architecture'] ?? ''));
 
         return [
             'name' => strtoupper((string) ($serverType['name'] ?? 'unknown')),
@@ -48,8 +49,8 @@ class HetznerCloudCatalogService
             'cpu_type_label' => $this->cpuTypeLabel((string) ($serverType['cpu_type'] ?? '')),
             'category' => (string) ($serverType['category'] ?? ''),
             'category_label' => $this->categoryLabel((string) ($serverType['category'] ?? '')),
-            'architecture' => (string) ($serverType['architecture'] ?? ''),
-            'architecture_label' => $this->architectureLabel((string) ($serverType['architecture'] ?? '')),
+            'architecture' => $architecture,
+            'architecture_label' => $this->architectureLabel($architecture),
             'cores' => (int) ($serverType['cores'] ?? 0),
             'memory_gb' => (float) ($serverType['memory'] ?? 0),
             'disk_gb' => (int) ($serverType['disk'] ?? 0),
@@ -248,11 +249,18 @@ class HetznerCloudCatalogService
 
     public function architectureLabel(string $architecture): string
     {
-        return match ($architecture) {
-            'x86' => 'x86',
-            'arm' => 'ARM',
-            'arm64' => 'ARM64',
+        return match ($this->normalizeArchitectureValue($architecture)) {
+            'x86' => 'x86 (Intel/AMD)',
+            'arm64' => 'Arm64 (Ampere)',
             default => strtoupper($architecture),
+        };
+    }
+
+    public function normalizeArchitectureValue(string $architecture): string
+    {
+        return match (strtolower(trim($architecture))) {
+            'arm', 'arm64', 'aarch64' => 'arm64',
+            default => 'x86',
         };
     }
 

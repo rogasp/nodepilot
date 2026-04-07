@@ -5,55 +5,56 @@
                 <div>
                     <h2 class="text-base font-semibold text-gray-950 dark:text-white">1. Server type</h2>
                     <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                        Filter the Hetzner catalog by resource type, category, and architecture. Prices update when a location is selected below.
+                        Choose resource type, then category, then architecture. Options that do not exist in the current combination are disabled automatically.
                     </p>
                 </div>
 
-                <div class="grid gap-4 lg:grid-cols-3">
-                    <section class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
-                        <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Resource type</h3>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            @foreach ($this->cpuTypeFilterOptions() as $value => $label)
-                                <button
-                                    type="button"
-                                    wire:click="setCpuTypeFilter('{{ $value }}')"
-                                    class="rounded-full px-3 py-2 text-xs font-medium transition {{ $cpuTypeFilter === $value ? 'bg-sky-600 text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-gray-900 dark:text-gray-200 dark:ring-white/10 dark:hover:bg-white/10' }}"
-                                >
-                                    {{ $label }}
-                                </button>
-                            @endforeach
-                        </div>
-                    </section>
+                <div class="grid gap-4 lg:grid-cols-2">
+                    @foreach ($this->serverTypeGroups() as $cpuType => $group)
+                        <section class="rounded-xl border {{ $cpuTypeFilter === $cpuType ? 'border-sky-500 ring-2 ring-sky-500/15' : 'border-gray-200 dark:border-white/10' }} bg-gray-50 dark:bg-white/5">
+                            <div class="border-b border-gray-200 px-4 py-3 text-center text-sm font-semibold text-gray-950 dark:border-white/10 dark:text-white">
+                                {{ $group['name'] }}
+                            </div>
 
-                    <section class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
-                        <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Category</h3>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            @foreach ($this->categoryFilterOptions() as $value => $label)
-                                <button
-                                    type="button"
-                                    wire:click="setCategoryFilter('{{ $value }}')"
-                                    class="rounded-full px-3 py-2 text-xs font-medium transition {{ $categoryFilter === $value ? 'bg-sky-600 text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-gray-900 dark:text-gray-200 dark:ring-white/10 dark:hover:bg-white/10' }}"
-                                >
-                                    {{ $label }}
-                                </button>
-                            @endforeach
-                        </div>
-                    </section>
-
-                    <section class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
-                        <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Architecture</h3>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            @foreach ($this->architectureFilterOptions() as $value => $label)
-                                <button
-                                    type="button"
-                                    wire:click="setArchitectureFilter('{{ $value }}')"
-                                    class="rounded-full px-3 py-2 text-xs font-medium transition {{ $architectureFilter === $value ? 'bg-sky-600 text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-gray-900 dark:text-gray-200 dark:ring-white/10 dark:hover:bg-white/10' }}"
-                                >
-                                    {{ $label }}
-                                </button>
-                            @endforeach
-                        </div>
-                    </section>
+                            <div class="grid gap-4 p-4 {{ count($group['categories']) > 1 ? 'lg:grid-cols-2' : '' }}">
+                                @foreach ($group['categories'] as $category)
+                                    @php
+                                        $categoryAvailable = $this->isCategoryAvailable($cpuType, $category);
+                                        $categorySelected = $this->isCategorySelected($cpuType, $category);
+                                    @endphp
+                                    <section class="rounded-xl border {{ $categorySelected ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-500/15 dark:bg-sky-500/10' : 'border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900' }} {{ ! $categoryAvailable ? 'opacity-50' : '' }}">
+                                        <div class="px-4 py-4">
+                                            <button
+                                                type="button"
+                                                wire:click="selectCategory('{{ $cpuType }}', '{{ $category }}')"
+                                                @disabled(! $categoryAvailable)
+                                                class="block w-full text-left {{ ! $categoryAvailable ? 'cursor-not-allowed' : '' }}"
+                                            >
+                                                <div class="text-lg font-semibold text-gray-950 dark:text-white">{{ $this->categoryFilterOptions()[$category] }}</div>
+                                            </button>
+                                            <div class="mt-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Architecture</div>
+                                            <div class="mt-2 flex flex-wrap gap-3">
+                                                @foreach ($this->architectureFilterOptions() as $architecture => $architectureLabel)
+                                                    @php
+                                                        $architectureAvailable = $this->isArchitectureAvailable($cpuType, $category, $architecture);
+                                                        $architectureSelected = $categorySelected && $architectureFilter === $architecture;
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        wire:click.stop="selectArchitecture('{{ $cpuType }}', '{{ $category }}', '{{ $architecture }}')"
+                                                        @disabled(! $architectureAvailable)
+                                                        class="inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium transition {{ $architectureSelected ? 'border-sky-600 bg-sky-600 text-white' : 'border-gray-300 bg-white text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200' }} {{ ! $architectureAvailable ? 'cursor-not-allowed opacity-40' : '' }}"
+                                                    >
+                                                        {{ $architectureLabel }}
+                                                    </button>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    </section>
+                                @endforeach
+                            </div>
+                        </section>
+                    @endforeach
                 </div>
 
                 <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200">
@@ -80,7 +81,7 @@
                                         <button
                                             type="button"
                                             wire:click="selectServerType('{{ $row['code'] }}')"
-                                            class="grid w-full grid-cols-[minmax(180px,2fr)_90px_90px_90px_110px_110px_110px] gap-0 text-left transition {{ $serverType === $row['code'] ? 'bg-sky-50 dark:bg-sky-500/10' : 'hover:bg-gray-50 dark:hover:bg-white/5' }}"
+                                            class="grid w-full grid-cols-[minmax(180px,2fr)_90px_90px_90px_110px_110px_110px] gap-0 text-left transition {{ $serverType === $row['code'] ? 'bg-sky-100 ring-2 ring-inset ring-sky-500 dark:bg-sky-500/15' : 'hover:bg-gray-50 dark:hover:bg-white/5' }}"
                                         >
                                             <span class="px-4 py-3">
                                                 <span class="block font-semibold text-gray-950 dark:text-white">{{ $row['name'] }}</span>

@@ -181,7 +181,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
         $catalog = app(HetznerCloudCatalogService::class);
 
         $this->assertSame([
-            'Shared resources / Regular performance / x86' => [
+            'Shared resources / Regular performance / x86 (Intel/AMD)' => [
                 'cpx11' => 'CPX11 | 2 vCPU | 2 GB RAM | 40 GB SSD | EUR 6.86/mo (FSN1)',
             ],
         ], $catalog->serverTypeOptions());
@@ -190,7 +190,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
 
         $this->assertSame('Shared resources', $row['cpu_type_label']);
         $this->assertSame('Regular performance', $row['category_label']);
-        $this->assertSame('x86', $row['architecture_label']);
+        $this->assertSame('x86 (Intel/AMD)', $row['architecture_label']);
         $this->assertSame(2, $row['cores']);
         $this->assertSame(2.0, $row['memory_gb']);
         $this->assertSame(40, $row['disk_gb']);
