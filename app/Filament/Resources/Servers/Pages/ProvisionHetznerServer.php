@@ -717,7 +717,13 @@ class ProvisionHetznerServer extends Page implements HasForms
         }
 
         try {
-            app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+            $providerSshKey = app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+            $providerSshKeyName = trim((string) ($providerSshKey['name'] ?? ''));
+
+            if ($providerSshKeyName === '') {
+                throw new ProvisioningException('Hetzner SSH key sync did not return a usable SSH key name for server provisioning.');
+            }
 
             $provisionedServer = app(ProvisioningManager::class)->provisionServer('hetzner_cloud', [
                 'name' => $validated['name'],
@@ -725,7 +731,7 @@ class ProvisionHetznerServer extends Page implements HasForms
                 'image' => $validated['image'],
                 'location' => $validated['location'],
                 'ssh_user' => $validated['sshUser'],
-                'ssh_keys' => [$sshKey->fingerprint],
+                'ssh_keys' => [$providerSshKeyName],
                 'networks' => $validated['privateNetworkId'] !== null ? [(int) $validated['privateNetworkId']] : null,
                 'labels' => $this->providerLabels(),
             ]);

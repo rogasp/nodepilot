@@ -634,7 +634,8 @@ class ServerResourceTest extends TestCase
         $project = \Mockery::mock(HetznerCloudProjectService::class);
         $project->shouldReceive('ensureSshKeyExists')
             ->once()
-            ->withArgs(fn (SshKey $selectedKey): bool => $selectedKey->is($sshKey));
+            ->withArgs(fn (SshKey $selectedKey): bool => $selectedKey->is($sshKey))
+            ->andReturn(['name' => 'nodepilot-bootstrap-key']);
         $this->app->instance(HetznerCloudProjectService::class, $project);
 
         Http::fake([
@@ -706,7 +707,7 @@ class ServerResourceTest extends TestCase
                     'nodepilot-slug' => 'np-app-01',
                     'nodepilot-environment' => 'prod',
                 ]
-                && $request['ssh_keys'] === ['SHA256:hetzner-bootstrap-key'];
+                && $request['ssh_keys'] === ['nodepilot-bootstrap-key'];
         });
     }
 
@@ -775,7 +776,8 @@ class ServerResourceTest extends TestCase
         $project = \Mockery::mock(HetznerCloudProjectService::class);
         $project->shouldReceive('ensureSshKeyExists')
             ->once()
-            ->withArgs(fn (SshKey $selectedKey): bool => $selectedKey->is($sshKey));
+            ->withArgs(fn (SshKey $selectedKey): bool => $selectedKey->is($sshKey))
+            ->andReturn(['name' => 'nodepilot-bootstrap-key']);
         $this->app->instance(HetznerCloudProjectService::class, $project);
 
         Http::fake([

@@ -136,7 +136,9 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             ], 200),
         ]);
 
-        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+        $remoteKey = app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        $this->assertSame('some-existing-key', $remoteKey['name']);
 
         Http::assertSentCount(1);
         Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.hetzner.cloud/v1/ssh_keys') && $request->method() === 'GET');
@@ -184,7 +186,9 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             ], 200),
         ]);
 
-        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+        $remoteKey = app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        $this->assertSame('some-existing-key', $remoteKey['name']);
 
         Http::assertSentCount(1);
         Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.hetzner.cloud/v1/ssh_keys') && $request->method() === 'GET');
@@ -237,7 +241,9 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             },
         ]);
 
-        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+        $remoteKey = app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        $this->assertSame('nodepilot-bootstrap-key', $remoteKey['name']);
 
         Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/ssh_keys' && $request->method() === 'POST' && $request['name'] === 'nodepilot-bootstrap-key' && $request['public_key'] === 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example');
     }
@@ -300,7 +306,9 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             },
         ]);
 
-        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+        $remoteKey = app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        $this->assertSame('nodepilot-bootstrap-key', $remoteKey['name']);
 
         Http::assertSentCount(3);
     }

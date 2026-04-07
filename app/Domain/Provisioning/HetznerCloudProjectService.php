@@ -11,7 +11,10 @@ class HetznerCloudProjectService
 {
     public function __construct(private ProviderCredentialResolver $credentialResolver) {}
 
-    public function ensureSshKeyExists(SshKey $sshKey): void
+    /**
+     * @return array<string, mixed>
+     */
+    public function ensureSshKeyExists(SshKey $sshKey): array
     {
         $publicKey = trim((string) $sshKey->public_key);
 
@@ -23,7 +26,7 @@ class HetznerCloudProjectService
             ->first(fn (array $remoteKey): bool => $this->matchesRemoteSshKey($remoteKey, $sshKey));
 
         if (is_array($existingKey)) {
-            return;
+            return $existingKey;
         }
 
         $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
@@ -36,16 +39,24 @@ class HetznerCloudProjectService
             ]);
 
         if ($response->failed()) {
-            if ($this->isUniquenessConflict($response) && $this->remoteKeyExists($sshKey)) {
-                return;
+            if ($this->isUniquenessConflict($response)) {
+                $existingKey = $this->findRemoteKey($sshKey);
+
+                if (is_array($existingKey)) {
+                    return $existingKey;
+                }
             }
 
             throw new ProvisioningException($this->failureMessage($response, 'SSH key sync'));
         }
 
-        if (! is_array($response->json('ssh_key'))) {
+        $createdKey = $response->json('ssh_key');
+
+        if (! is_array($createdKey)) {
             throw new ProvisioningException('Hetzner SSH key sync did not return a valid SSH key payload.');
         }
+
+        return $createdKey;
     }
 
     /**
@@ -108,10 +119,15 @@ class HetznerCloudProjectService
         return sprintf('%s %s', $parts[0], $parts[1]);
     }
 
-    protected function remoteKeyExists(SshKey $sshKey): bool
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function findRemoteKey(SshKey $sshKey): ?array
     {
-        return collect($this->sshKeys())
-            ->contains(fn (array $remoteKey): bool => $this->matchesRemoteSshKey($remoteKey, $sshKey));
+        $remoteKey = collect($this->sshKeys())
+            ->first(fn (array $remoteKey): bool => $this->matchesRemoteSshKey($remoteKey, $sshKey));
+
+        return is_array($remoteKey) ? $remoteKey : null;
     }
 
     protected function isUniquenessConflict($response): bool
