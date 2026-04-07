@@ -1,0 +1,63 @@
+# Provider Credentials
+
+## Purpose
+
+Nodepilot needs a generic way to store provider authentication details without tying the application model to a single vendor.
+Hetzner Cloud is the first implementation target, but the credential model must support additional providers later.
+
+This document describes the provider credential foundation that sits between admin-managed secrets and future provisioning drivers.
+
+## Design Rules
+
+- provider credentials are stored separately from `servers`
+- secrets are stored encrypted at rest
+- provider-specific secrets are resolved through a dedicated service boundary
+- the operator can identify a credential by provider and account label without needing to see the stored secret again
+- different providers may use different credential types
+
+## Current Model
+
+The `provider_credentials` table stores:
+
+| Field | Type | Purpose |
+| --- | --- | --- |
+| `name` | string | Human-readable credential name |
+| `slug` | string, unique | Stable internal identifier |
+| `provider_key` | string | Provider identifier such as `hetzner_cloud` |
+| `credential_type` | string | Authentication shape such as `api_token` |
+| `account_label` | string | Operator-facing account or token owner label |
+| `credentials_json` | encrypted array | Provider secret payload stored encrypted |
+| `is_active` | boolean | Whether the credential is selectable for active use |
+| `notes` | text, nullable | Optional operator notes |
+
+## Security Model
+
+The UI allows an admin to enter a provider secret, but it should not act like a secret vault browser.
+After creation, the stored secret is represented by a masked summary instead of showing the raw value again.
+
+The application resolves decrypted provider secrets through `ProviderCredentialResolver`, not by scattering direct queries throughout provider code.
+
+## Current First Provider
+
+The first supported provider credential shape is:
+
+- provider: `hetzner_cloud`
+- credential type: `api_token`
+
+That scope is intentionally small.
+The table and resolver are generic enough for later providers, but the first implementation only needs the Hetzner token path.
+
+## Why This Is Separate From Server Inventory
+
+Provider credentials are account-level or provider-level concerns.
+They are not properties of a single server record.
+
+Keeping them separate allows Nodepilot to:
+
+- reuse a provider credential across multiple provisioning requests
+- support future providers with different credential shapes
+- keep `servers` focused on managed inventory and runtime lifecycle
+
+## Next Step
+
+The next provisioning issue should extend server inventory with provider metadata and lifecycle state, then the Hetzner driver can consume the credential resolver through the provider service layer.
