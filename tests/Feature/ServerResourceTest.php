@@ -370,6 +370,55 @@ class ServerResourceTest extends TestCase
             ->assertSee('/: 25.0% used');
     }
 
+    public function test_view_page_formats_display_times_using_the_configured_app_timezone(): void
+    {
+        config()->set('app.timezone', 'Europe/Stockholm');
+
+        $viewer = User::factory()->viewer()->create();
+        $server = $this->createServerWithManagedSshKey('timezone-display-host');
+
+        ServerStatus::create([
+            'server_id' => $server->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'os_version' => '12',
+            'kernel_version' => '6.1.0-21-amd64',
+            'uptime_seconds' => 7200,
+            'cpu_load_1' => 0.15,
+            'cpu_load_5' => 0.22,
+            'cpu_load_15' => 0.31,
+            'memory_total_mb' => 16000,
+            'memory_used_mb' => 2400,
+            'disk_total_kb' => 50000000,
+            'disk_used_kb' => 12500000,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'docker_version' => '28.0.4',
+            'docker_compose_version' => '2.35.1',
+            'collected_at' => Carbon::parse('2026-04-06 12:00:00', 'UTC'),
+        ]);
+
+        $server->forceFill([
+            'last_status' => 'online',
+            'last_seen_at' => Carbon::parse('2026-04-06 12:00:00', 'UTC'),
+        ])->save();
+
+        ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => null,
+            'action_type' => 'server.refresh_status',
+            'target_type' => 'server',
+            'target_name' => $server->name,
+            'status' => ServerAction::STATUS_SUCCEEDED,
+            'started_at' => Carbon::parse('2026-04-06 12:00:00', 'UTC'),
+            'finished_at' => Carbon::parse('2026-04-06 12:00:02', 'UTC'),
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('2026-04-06 14:00:00');
+    }
+
     public function test_view_page_live_refresh_updates_runtime_snapshot_without_full_page_reload(): void
     {
         Carbon::setTestNow('2026-04-06 12:00:00');
@@ -856,6 +905,7 @@ class ServerResourceTest extends TestCase
             ->assertSee($server->name)
             ->assertSee('Ops Admin')
             ->assertSee('System')
+                ->assertSee('ms')
             ->assertDontSee('SSH handshake timed out.')
             ->assertDontSee('other-service')
             ->assertDontSee('Should not appear.');

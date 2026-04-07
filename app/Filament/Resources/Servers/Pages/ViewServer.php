@@ -19,6 +19,7 @@ use App\Models\ServerAction;
 use App\Models\ServerStatus;
 use App\Models\User;
 use Carbon\CarbonInterval;
+use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
@@ -116,7 +117,7 @@ class ViewServer extends ViewRecord
 
         $this->refreshRecordContext();
 
-        $collectedAt = $this->record->latestStatusSnapshot?->collected_at?->toDateTimeString() ?? 'an unknown time';
+        $collectedAt = $this->formatDisplayDateTime($this->record->latestStatusSnapshot?->collected_at, 'an unknown time');
 
         Notification::make()
             ->title('Connection succeeded')
@@ -272,8 +273,8 @@ class ViewServer extends ViewRecord
             'target' => $action->target_name,
             'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
             'actor' => $action->user?->name ?? 'System',
-            'started_at' => $action->started_at?->toDateTimeString() ?? 'Not recorded',
-            'finished_at' => $action->finished_at?->toDateTimeString() ?? 'Still running',
+            'started_at' => $this->formatDisplayDateTime($action->started_at, 'Not recorded'),
+            'finished_at' => $this->formatDisplayDateTime($action->finished_at, 'Still running'),
             'duration' => $this->formatActionDuration($action),
             'error_detail' => $this->formatActionDetail($action->error_text),
             'output_detail' => $this->formatActionDetail($action->output_text),
@@ -391,7 +392,7 @@ class ViewServer extends ViewRecord
         return [
             'freshness_label' => $status['label'],
             'freshness_color' => $status['color'],
-            'last_contact' => $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet',
+            'last_contact' => $this->formatDisplayDateTime($snapshot?->collected_at, 'Not collected yet'),
             'os_name' => $snapshot?->os_name ?? 'Not collected yet',
             'kernel_version' => $snapshot?->kernel_version ?? 'Not collected yet',
             'uptime' => $this->formattedUptime($snapshot),
@@ -411,8 +412,8 @@ class ViewServer extends ViewRecord
             ['label' => 'Runtime telemetry transport', 'value' => $record->runtime_telemetry_transport === 'push' ? 'Push agent to Nodepilot' : 'SSH only'],
             ['label' => 'Runtime telemetry ingest URL', 'value' => $record->runtime_telemetry_transport === 'push' ? $this->nodepilotBaseUrl().route('api.runtime-telemetry.ingest', ['server' => $record->slug], false) : 'Not used'],
             ['label' => 'Observed status', 'value' => filled($record->last_status) ? str($record->last_status)->replace('_', ' ')->title()->value() : 'Unknown'],
-            ['label' => 'Observed last seen', 'value' => $record->last_seen_at?->toDateTimeString() ?? 'Not observed yet'],
-            ['label' => 'Latest snapshot contact', 'value' => $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet'],
+            ['label' => 'Observed last seen', 'value' => $this->formatDisplayDateTime($record->last_seen_at, 'Not observed yet')],
+            ['label' => 'Latest snapshot contact', 'value' => $this->formatDisplayDateTime($snapshot?->collected_at, 'Not collected yet')],
             ['label' => 'Docker version', 'value' => $snapshot?->docker_version ?? 'Not collected yet'],
             ['label' => 'Docker Compose version', 'value' => $snapshot?->docker_compose_version ?? 'Not collected yet'],
         ];
@@ -492,7 +493,7 @@ class ViewServer extends ViewRecord
                     'compose_file' => $project->compose_file ?? 'Not recorded',
                     'managed_label' => $project->is_managed ? 'Managed' : 'Inventory only',
                     'managed_color' => $project->is_managed ? 'success' : 'gray',
-                    'last_deployed_at' => $project->last_deployed_at?->toDateTimeString() ?? 'Not recorded',
+                    'last_deployed_at' => $this->formatDisplayDateTime($project->last_deployed_at, 'Not recorded'),
                     'linked_containers' => $linkedContainers,
                     'linked_count' => count($linkedContainers),
                 ];
@@ -517,8 +518,8 @@ class ViewServer extends ViewRecord
                 'target' => $action->target_name,
                 'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
                 'actor' => $action->user?->name ?? 'System',
-                'started_at' => $action->started_at?->toDateTimeString() ?? 'Not recorded',
-                'finished_at' => $action->finished_at?->toDateTimeString() ?? 'Still running',
+                'started_at' => $this->formatDisplayDateTime($action->started_at, 'Not recorded'),
+                'finished_at' => $this->formatDisplayDateTime($action->finished_at, 'Still running'),
                 'duration' => $this->formatActionDuration($action),
                 'has_details' => filled($action->error_text) || filled($action->output_text),
             ])
@@ -648,17 +649,27 @@ class ViewServer extends ViewRecord
         };
     }
 
+    protected function formatDisplayDateTime(?CarbonInterface $dateTime, string $fallback): string
+    {
+        if ($dateTime === null) {
+            return $fallback;
+        }
+
+        return $dateTime
+            ->copy()
+            ->timezone((string) config('app.timezone', 'UTC'))
+            ->format('Y-m-d H:i:s');
+    }
+
     protected function formatActionDuration(ServerAction $action): string
     {
         if ($action->started_at === null || $action->finished_at === null) {
             return 'In progress';
         }
 
-        $seconds = max(1, $action->finished_at->diffInSeconds($action->started_at));
+        $milliseconds = max(1, $action->finished_at->diffInMilliseconds($action->started_at));
 
-        return CarbonInterval::seconds($seconds)
-            ->cascade()
-            ->forHumans(short: true);
+        return sprintf('%d ms', $milliseconds);
     }
 
     protected function formatActionDetail(?string $content): ?array
