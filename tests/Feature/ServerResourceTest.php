@@ -151,6 +151,10 @@ class ServerResourceTest extends TestCase
             ->fillForm([
                 'name' => 'Docker Gateway',
                 'description' => 'Main Docker entry host',
+                'provisioning_source' => 'hetzner_cloud',
+                'provider_server_id' => 'srv-001',
+                'provisioning_state' => 'bootstrap_pending',
+                'provider_metadata_json' => json_encode(['region' => 'fsn1', 'image' => 'ubuntu-24.04']),
                 'host' => 'docker-gateway.example.internal',
                 'port' => 2222,
                 'connection_type' => 'ssh',
@@ -159,6 +163,8 @@ class ServerResourceTest extends TestCase
                 'runtime_telemetry_token' => 'agent-token',
                 'ssh_key_id' => $sshKey->id,
                 'environment' => 'prod',
+                'provisioned_at' => '2026-04-06T10:00',
+                'managed_at' => '2026-04-06T10:15',
                 'is_active' => true,
                 'tags' => ['docker', 'gateway'],
             ])
@@ -174,6 +180,9 @@ class ServerResourceTest extends TestCase
             'slug' => 'docker-gateway',
             'host' => 'docker-gateway.example.internal',
             'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => 'srv-001',
+            'provisioning_state' => 'bootstrap_pending',
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
             'ssh_key_id' => $sshKey->id,
@@ -184,6 +193,9 @@ class ServerResourceTest extends TestCase
         $server = Server::query()->where('slug', 'docker-gateway')->firstOrFail();
 
         $this->assertSame('agent-token', $server->runtime_telemetry_token);
+        $this->assertSame(['region' => 'fsn1', 'image' => 'ubuntu-24.04'], $server->provider_metadata_json);
+        $this->assertSame('2026-04-06 10:00:00', $server->provisioned_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-04-06 10:15:00', $server->managed_at?->format('Y-m-d H:i:s'));
     }
 
     public function test_admin_can_generate_an_ssh_key_inline_from_the_server_form(): void
@@ -275,6 +287,10 @@ class ServerResourceTest extends TestCase
                 'name' => 'Updated Host',
                 'slug' => 'updated-host',
                 'description' => 'Updated description',
+                'provisioning_source' => 'hetzner_cloud',
+                'provider_server_id' => 'srv-updated-01',
+                'provisioning_state' => 'managed',
+                'provider_metadata_json' => json_encode(['region' => 'nbg1', 'server_type' => 'cx32']),
                 'host' => 'updated.example.internal',
                 'port' => 2200,
                 'connection_type' => 'ssh',
@@ -283,6 +299,8 @@ class ServerResourceTest extends TestCase
                 'runtime_telemetry_token' => 'updated-agent-token',
                 'ssh_key_id' => $updatedSshKey->id,
                 'environment' => 'lab',
+                'provisioned_at' => '2026-04-06T11:00',
+                'managed_at' => '2026-04-06T11:20',
                 'is_active' => false,
                 'tags' => ['ops', 'lab'],
             ])
@@ -296,9 +314,15 @@ class ServerResourceTest extends TestCase
         $this->assertSame('updated.example.internal', $server->host);
         $this->assertSame(2200, $server->port);
         $this->assertSame('ops', $server->ssh_user);
+        $this->assertSame('hetzner_cloud', $server->provisioning_source);
+        $this->assertSame('srv-updated-01', $server->provider_server_id);
+        $this->assertSame('managed', $server->provisioning_state);
+        $this->assertSame(['region' => 'nbg1', 'server_type' => 'cx32'], $server->provider_metadata_json);
         $this->assertSame('lab', $server->environment);
         $this->assertTrue($server->has_docker);
         $this->assertFalse($server->is_active);
+        $this->assertSame('2026-04-06 11:00:00', $server->provisioned_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-04-06 11:20:00', $server->managed_at?->format('Y-m-d H:i:s'));
         $this->assertSame(['ops', 'lab'], $server->tags);
         $this->assertSame($updatedSshKey->id, $server->ssh_key_id);
         $this->assertSame('push', $server->runtime_telemetry_transport);

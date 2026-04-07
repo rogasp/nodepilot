@@ -15,6 +15,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -132,6 +133,51 @@ class ServerResource extends Resource
         return $record?->runtime_telemetry_transport === 'push'
             ? 'Push agent to Nodepilot'
             : 'SSH only';
+    }
+
+    public static function provisioningSourceOptions(): array
+    {
+        return [
+            'manual' => 'Manual inventory',
+            'hetzner_cloud' => 'Hetzner Cloud',
+        ];
+    }
+
+    public static function provisioningStateOptions(): array
+    {
+        return [
+            'requested' => 'Requested',
+            'submitting' => 'Submitting',
+            'provisioning' => 'Provisioning',
+            'provisioned' => 'Provisioned',
+            'awaiting_ssh' => 'Awaiting SSH',
+            'bootstrap_pending' => 'Bootstrap pending',
+            'managed' => 'Managed',
+            'failed' => 'Failed',
+        ];
+    }
+
+    protected static function formattedProvisioningSource(?Server $record): string
+    {
+        return static::provisioningSourceOptions()[$record?->provisioning_source ?? 'manual'] ?? 'Unknown';
+    }
+
+    protected static function formattedProvisioningState(?Server $record): string
+    {
+        if ($record === null || blank($record->provisioning_state)) {
+            return 'Not set';
+        }
+
+        return static::provisioningStateOptions()[$record->provisioning_state] ?? str($record->provisioning_state)->replace('_', ' ')->title()->value();
+    }
+
+    protected static function formattedProviderMetadata(?Server $record): string
+    {
+        if ($record === null || ! is_array($record->provider_metadata_json) || $record->provider_metadata_json === []) {
+            return 'No provider metadata stored.';
+        }
+
+        return json_encode($record->provider_metadata_json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: 'No provider metadata stored.';
     }
 
     protected static function runtimeTelemetryIngestUrl(?Server $record): string
@@ -297,6 +343,45 @@ class ServerResource extends Resource
                             ->rows(4)
                             ->columnSpanFull(),
                     ]),
+                Section::make('Provisioning')
+                    ->columns(2)
+                    ->schema([
+                        Select::make('provisioning_source')
+                            ->label('Provisioning source')
+                            ->required()
+                            ->default('manual')
+                            ->live()
+                            ->options(static::provisioningSourceOptions())
+                            ->helperText('Manual inventory remains the default. Provider-backed servers use the same inventory record with additional metadata.'),
+                        Select::make('provisioning_state')
+                            ->label('Provisioning state')
+                            ->options(static::provisioningStateOptions())
+                            ->visible(fn (Get $get): bool => $get('provisioning_source') !== 'manual')
+                            ->helperText('Tracks where a provider-created machine sits before it becomes a fully managed Nodepilot server.'),
+                        TextInput::make('provider_server_id')
+                            ->label('Provider server ID')
+                            ->maxLength(255)
+                            ->visible(fn (Get $get): bool => $get('provisioning_source') !== 'manual'),
+                        Textarea::make('provider_metadata_json')
+                            ->label('Provider metadata (JSON)')
+                            ->rows(6)
+                            ->formatStateUsing(fn ($state): string => is_array($state) ? json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '' : (string) ($state ?? ''))
+                            ->dehydrateStateUsing(function (?string $state): ?array {
+                                $trimmed = trim((string) $state);
+
+                                if ($trimmed === '') {
+                                    return null;
+                                }
+
+                                $decoded = json_decode($trimmed, true);
+
+                                return is_array($decoded) ? $decoded : null;
+                            })
+                            ->rules(['nullable', 'json'])
+                            ->visible(fn (Get $get): bool => $get('provisioning_source') !== 'manual')
+                            ->columnSpanFull()
+                            ->helperText('Optional provider response metadata kept with the inventory record for operator context.'),
+                    ]),
                 Section::make('Connectivity')
                     ->columns(2)
                     ->schema([
@@ -356,7 +441,7 @@ class ServerResource extends Resource
                             ->helperText('The monitored server POSTs telemetry to /api/servers/{server-slug}/runtime-telemetry with this bearer token. SSH remains required for bootstrap and actions.'),
                     ]),
                 Section::make('Management')
-                    ->columns(1)
+                    ->columns(3)
                     ->schema([
                         Select::make('is_active')
                             ->required()
@@ -366,6 +451,12 @@ class ServerResource extends Resource
                                 false => 'Inactive',
                             ])
                             ->default(true),
+                        DateTimePicker::make('provisioned_at')
+                            ->label('Provisioned at')
+                            ->seconds(false),
+                        DateTimePicker::make('managed_at')
+                            ->label('Managed at')
+                            ->seconds(false),
                     ]),
             ]);
     }
@@ -390,6 +481,31 @@ class ServerResource extends Resource
                             ->badge()
                             ->separator(', ')
                             ->placeholder('No tags assigned.'),
+                    ]),
+                Section::make('Provisioning')
+                    ->columns(2)
+                    ->schema([
+                        TextEntry::make('provisioning_source')
+                            ->label('Provisioning source')
+                            ->state(fn (?Server $record): string => static::formattedProvisioningSource($record))
+                            ->badge(),
+                        TextEntry::make('provisioning_state')
+                            ->label('Provisioning state')
+                            ->state(fn (?Server $record): string => static::formattedProvisioningState($record))
+                            ->badge(),
+                        TextEntry::make('provider_server_id')
+                            ->label('Provider server ID')
+                            ->placeholder('No provider server ID stored.'),
+                        TextEntry::make('provisioned_at')
+                            ->label('Provisioned at')
+                            ->placeholder('Not recorded.'),
+                        TextEntry::make('managed_at')
+                            ->label('Managed at')
+                            ->placeholder('Not recorded.'),
+                        TextEntry::make('provider_metadata_json')
+                            ->label('Provider metadata')
+                            ->state(fn (?Server $record): string => static::formattedProviderMetadata($record))
+                            ->columnSpanFull(),
                     ]),
                 Section::make('Runtime metadata')
                     ->columns(2)

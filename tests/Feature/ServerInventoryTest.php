@@ -20,6 +20,10 @@ class ServerInventoryTest extends TestCase
             'name',
             'slug',
             'description',
+            'provisioning_source',
+            'provider_server_id',
+            'provisioning_state',
+            'provider_metadata_json',
             'host',
             'port',
             'connection_type',
@@ -29,6 +33,8 @@ class ServerInventoryTest extends TestCase
             'environment',
             'has_docker',
             'is_active',
+            'provisioned_at',
+            'managed_at',
             'last_seen_at',
             'last_status',
             'tags',
@@ -53,6 +59,10 @@ class ServerInventoryTest extends TestCase
             'name' => 'Mail Gateway',
             'slug' => 'mail-gateway',
             'description' => 'Primary inbound mail relay',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '1234567',
+            'provisioning_state' => 'awaiting_ssh',
+            'provider_metadata_json' => ['region' => 'fsn1', 'server_type' => 'cx22'],
             'host' => 'mail.internal.example',
             'port' => '2222',
             'connection_type' => 'ssh',
@@ -62,6 +72,8 @@ class ServerInventoryTest extends TestCase
             'environment' => 'prod',
             'has_docker' => 1,
             'is_active' => 1,
+            'provisioned_at' => '2026-04-06 10:00:00',
+            'managed_at' => '2026-04-06 10:20:00',
             'last_seen_at' => '2026-04-06 10:30:00',
             'last_status' => 'online',
             'tags' => ['mail', 'docker'],
@@ -72,6 +84,12 @@ class ServerInventoryTest extends TestCase
         $this->assertSame(2222, $server->port);
         $this->assertTrue($server->has_docker);
         $this->assertTrue($server->is_active);
+        $this->assertSame('hetzner_cloud', $server->provisioning_source);
+        $this->assertSame('1234567', $server->provider_server_id);
+        $this->assertSame('awaiting_ssh', $server->provisioning_state);
+        $this->assertSame(['region' => 'fsn1', 'server_type' => 'cx22'], $server->provider_metadata_json);
+        $this->assertSame('2026-04-06 10:00:00', $server->provisioned_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-04-06 10:20:00', $server->managed_at?->format('Y-m-d H:i:s'));
         $this->assertSame(['mail', 'docker'], $server->tags);
         $this->assertSame('2026-04-06 10:30:00', $server->last_seen_at?->format('Y-m-d H:i:s'));
         $this->assertTrue($server->sshKey->is($sshKey));
