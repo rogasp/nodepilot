@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Servers\Pages;
 use App\Domain\Actions\AuditLogService;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\HetznerCloudCatalogService;
+use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Models\Server;
@@ -61,6 +62,12 @@ class ProvisionHetznerServer extends Page
 
     public string $architectureFilter = '';
 
+    public string $imageSelectionType = 'system';
+
+    public string $imageFamily = '';
+
+    public ?string $privateNetworkId = null;
+
     public static function canAccess(array $parameters = []): bool
     {
         return parent::canAccess($parameters) && static::getResource()::canCreate();
@@ -73,11 +80,18 @@ class ProvisionHetznerServer extends Page
         if ($this->runtimeTelemetryToken === '') {
             $this->runtimeTelemetryToken = Str::random(64);
         }
+
+        $this->normalizeFilters();
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('refreshAvailability')
+                ->label('Refresh availability')
+                ->icon(Heroicon::OutlinedArrowPath)
+                ->color('gray')
+                ->action('refreshAvailability'),
             Action::make('backToServers')
                 ->label('Back to Servers')
                 ->icon(Heroicon::OutlinedArrowLeft)
@@ -95,7 +109,36 @@ class ProvisionHetznerServer extends Page
 
     public function selectServerType(string $serverType): void
     {
+        if (! $this->isServerTypeAvailableInSelectedLocation($serverType)) {
+            return;
+        }
+
         $this->serverType = $serverType;
+    }
+
+    public function selectLocation(string $location): void
+    {
+        if (! array_key_exists($location, $this->locationCards())) {
+            return;
+        }
+
+        $this->location = $location;
+        $this->normalizeFilters();
+    }
+
+    public function refreshAvailability(): void
+    {
+        app(HetznerCloudCatalogService::class)->refreshServerTypes();
+        app(HetznerCloudCatalogService::class)->refreshImages();
+        app(HetznerCloudCatalogService::class)->refreshNetworks();
+
+        $this->normalizeFilters();
+
+        Notification::make()
+            ->title('Availability refreshed')
+            ->body('Nodepilot fetched the latest Hetzner availability snapshot for this page.')
+            ->success()
+            ->send();
     }
 
     public function setCpuTypeFilter(string $value): void
@@ -154,6 +197,17 @@ class ProvisionHetznerServer extends Page
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function imageSelectionTypeOptions(): array
+    {
+        return [
+            'system' => 'OS images',
+            'app' => 'Apps',
+        ];
+    }
+
+    /**
      * @return array<string, array{name:string,categories:array<int, string>}>
      */
     public function serverTypeGroups(): array
@@ -170,6 +224,100 @@ class ProvisionHetznerServer extends Page
         ];
     }
 
+    /**
+     * @return array<string, array{name:string,region:string}>
+     */
+    public function locationCards(): array
+    {
+        return [
+            'nbg1' => ['name' => 'Nuremberg', 'region' => 'eu-central'],
+            'fsn1' => ['name' => 'Falkenstein', 'region' => 'eu-central'],
+            'hel1' => ['name' => 'Helsinki', 'region' => 'eu-central'],
+            'sin' => ['name' => 'Singapore', 'region' => 'ap-southeast'],
+            'hil' => ['name' => 'Hillsboro, OR', 'region' => 'us-west'],
+            'ash' => ['name' => 'Ashburn, VA', 'region' => 'us-east'],
+        ];
+    }
+
+    public function isLocationAvailable(string $location): bool
+    {
+        return $this->matchingServerTypes(
+            cpuType: $this->cpuTypeFilter !== '' ? $this->cpuTypeFilter : null,
+            category: $this->categoryFilter !== '' ? $this->categoryFilter : null,
+            architecture: $this->architectureFilter !== '' ? $this->architectureFilter : null,
+            location: $location,
+        ) !== [];
+    }
+
+    public function selectedLocationLabel(): string
+    {
+        if ($this->location === null || ! array_key_exists($this->location, $this->locationCards())) {
+            return 'No location selected';
+        }
+
+        $location = $this->locationCards()[$this->location];
+
+        return sprintf('%s (%s)', $location['name'], $location['region']);
+    }
+
+    /**
+     * @return array<string, array{id:string,name:string,ip_range:string,network_zone:string,subnet_count:int,available:bool,selected:bool}>
+     */
+    public function privateNetworkCards(): array
+    {
+        return collect(app(HetznerCloudCatalogService::class)->networks())
+            ->map(function (array $network): array {
+                $zone = $this->networkZoneValue($network);
+                $id = (string) ($network['id'] ?? '');
+
+                return [
+                    'id' => $id,
+                    'name' => (string) ($network['name'] ?? ('Network '.$id)),
+                    'ip_range' => (string) ($network['ip_range'] ?? 'Unknown range'),
+                    'network_zone' => $zone,
+                    'subnet_count' => count(array_filter($network['subnets'] ?? [], 'is_array')),
+                    'available' => $this->selectedLocationNetworkZone() === null || $zone === '' || $zone === $this->selectedLocationNetworkZone(),
+                    'selected' => $this->privateNetworkId !== null && $this->privateNetworkId === $id,
+                ];
+            })
+            ->filter(fn (array $network): bool => $network['id'] !== '')
+            ->sortBy(fn (array $network): array => [$network['available'] ? 0 : 1, $network['name']])
+            ->mapWithKeys(fn (array $network): array => [$network['id'] => $network])
+            ->all();
+    }
+
+    public function selectPrivateNetwork(string $networkId = ''): void
+    {
+        if ($networkId === '') {
+            $this->privateNetworkId = null;
+
+            return;
+        }
+
+        $network = $this->privateNetworkCards()[$networkId] ?? null;
+
+        if (! is_array($network) || ! ($network['available'] ?? false)) {
+            return;
+        }
+
+        $this->privateNetworkId = $networkId;
+    }
+
+    public function selectedPrivateNetworkLabel(): string
+    {
+        if ($this->privateNetworkId === null) {
+            return 'No private network attached';
+        }
+
+        $network = $this->privateNetworkCards()[$this->privateNetworkId] ?? null;
+
+        if (! is_array($network)) {
+            return 'No private network attached';
+        }
+
+        return sprintf('%s (%s)', $network['name'], $network['ip_range']);
+    }
+
     public function isCpuTypeAvailable(string $cpuType): bool
     {
         return $this->matchingServerTypes(cpuType: $cpuType, category: $this->categoryFilter !== '' ? $this->categoryFilter : null, architecture: $this->architectureFilter !== '' ? $this->architectureFilter : null) !== [];
@@ -177,7 +325,7 @@ class ProvisionHetznerServer extends Page
 
     public function isCategoryAvailable(string $cpuType, string $category): bool
     {
-        return $this->matchingServerTypes(cpuType: $cpuType, category: $category, architecture: $this->architectureFilter !== '' ? $this->architectureFilter : null) !== [];
+        return $this->matchingServerTypes(cpuType: $cpuType, category: $category) !== [];
     }
 
     public function isArchitectureAvailable(string $cpuType, string $category, string $architecture): bool
@@ -197,11 +345,8 @@ class ProvisionHetznerServer extends Page
         }
 
         $this->cpuTypeFilter = $cpuType;
-        $this->categoryFilter = $this->isCategorySelected($cpuType, $category) ? '' : $category;
-
-        if ($this->categoryFilter === '') {
-            $this->cpuTypeFilter = '';
-        }
+        $this->categoryFilter = $category;
+        $this->architectureFilter = '';
 
         $this->normalizeFilters();
     }
@@ -214,9 +359,158 @@ class ProvisionHetznerServer extends Page
 
         $this->cpuTypeFilter = $cpuType;
         $this->categoryFilter = $category;
-        $this->architectureFilter = $this->architectureFilter === $architecture ? '' : $architecture;
+        $this->architectureFilter = $architecture;
 
         $this->normalizeFilters();
+    }
+
+    public function selectImageSelectionType(string $type): void
+    {
+        if (! array_key_exists($type, $this->imageSelectionTypeOptions())) {
+            return;
+        }
+
+        $this->imageSelectionType = $type;
+        $this->normalizeImageSelection();
+    }
+
+    public function selectSystemImageFamily(string $family): void
+    {
+        if (! array_key_exists($family, $this->systemImageFamilies())) {
+            return;
+        }
+
+        $this->imageSelectionType = 'system';
+        $this->imageFamily = $family;
+        $this->normalizeImageSelection();
+    }
+
+    public function selectSystemImage(string $family, string $image): void
+    {
+        $familyCard = $this->systemImageFamilies()[$family] ?? null;
+
+        if (! is_array($familyCard) || ! collect($familyCard['versions'] ?? [])->contains(fn (array $version): bool => ($version['code'] ?? null) === $image)) {
+            return;
+        }
+
+        $this->imageSelectionType = 'system';
+        $this->imageFamily = $family;
+        $this->image = $image;
+    }
+
+    public function selectAppImage(string $image): void
+    {
+        $app = collect($this->appImageCards())->firstWhere('code', $image);
+
+        if (! is_array($app) || ! ($app['available'] ?? false)) {
+            return;
+        }
+
+        $this->imageSelectionType = 'app';
+        $this->imageFamily = '';
+        $this->image = $image;
+    }
+
+    /**
+     * @return array<string, array{name:string,summary:string,versions:list<array{code:string,label:string,selected:bool}>}>
+     */
+    public function systemImageFamilies(): array
+    {
+        $images = collect(app(HetznerCloudCatalogService::class)->systemImages())
+            ->map(function (array $image): array {
+                $image['architecture'] = $this->normalizeArchitectureValue((string) ($image['architecture'] ?? ''));
+
+                return $image;
+            })
+            ->filter(fn (array $image): bool => ($image['architecture'] ?? null) === $this->selectedArchitectureValue())
+            ->filter(fn (array $image): bool => ! (bool) ($image['deprecated'] ?? false));
+
+        $familyDefinitions = $this->systemImageFamilyDefinitions();
+
+        return collect($familyDefinitions)
+            ->map(function (array $definition, string $family) use ($images): ?array {
+                $familyImages = $images
+                    ->filter(fn (array $image): bool => ($image['os_flavor'] ?? null) === $family)
+                    ->sortByDesc(fn (array $image): array => [$this->sortableVersionValue((string) ($image['os_version'] ?? '0')), (string) ($image['os_version'] ?? '')])
+                    ->values();
+
+                if ($familyImages->isEmpty()) {
+                    return null;
+                }
+
+                return [
+                    'name' => $definition['name'],
+                    'summary' => $definition['summary'],
+                    'versions' => $familyImages
+                        ->map(fn (array $image): array => [
+                            'code' => (string) ($image['name'] ?? ''),
+                            'label' => (string) ($image['os_version'] ?? 'latest'),
+                            'selected' => $this->imageSelectionType === 'system' && $this->image === ($image['name'] ?? null),
+                        ])
+                        ->all(),
+                ];
+            })
+            ->filter(fn (?array $family): bool => is_array($family))
+            ->all();
+    }
+
+    /**
+     * @return list<array{code:string,name:string,summary:string,version_label:string,available:bool,selected:bool}>
+     */
+    public function appImageCards(): array
+    {
+        $images = collect(app(HetznerCloudCatalogService::class)->appImages())
+            ->map(function (array $image): array {
+                $image['architecture'] = $this->normalizeArchitectureValue((string) ($image['architecture'] ?? ''));
+
+                return $image;
+            });
+
+        $definitions = $this->appImageDefinitions();
+
+        return collect($definitions)
+            ->map(function (array $definition, string $slug) use ($images): ?array {
+                $variants = $images->where('name', $slug)->values();
+
+                if ($variants->isEmpty()) {
+                    return null;
+                }
+
+                $available = $variants->contains(fn (array $image): bool => ($image['architecture'] ?? null) === $this->selectedArchitectureValue());
+
+                return [
+                    'code' => $slug,
+                    'name' => $definition['name'],
+                    'summary' => $definition['summary'],
+                    'version_label' => $definition['version_label'],
+                    'available' => $available,
+                    'selected' => $this->imageSelectionType === 'app' && $this->image === $slug,
+                ];
+            })
+            ->filter(fn (?array $app): bool => is_array($app))
+            ->values()
+            ->all();
+    }
+
+    public function selectedImageLabel(): string
+    {
+        if ($this->imageSelectionType === 'app') {
+            $app = collect($this->appImageCards())->firstWhere('code', $this->image);
+
+            if (is_array($app)) {
+                return sprintf('App image: %s (%s)', $app['name'], $app['version_label']);
+            }
+        }
+
+        foreach ($this->systemImageFamilies() as $family) {
+            $version = collect($family['versions'])->firstWhere('code', $this->image);
+
+            if (is_array($version)) {
+                return sprintf('OS image: %s %s', $family['name'], $version['label']);
+            }
+        }
+
+        return 'No image selected';
     }
 
     /**
@@ -231,8 +525,26 @@ class ProvisionHetznerServer extends Page
             category: $this->categoryFilter !== '' ? $this->categoryFilter : null,
             architecture: $this->architectureFilter !== '' ? $this->architectureFilter : null,
         ))
-            ->map(fn (array $serverType): array => $catalog->serverTypeRow($serverType, $this->location))
+            ->map(function (array $serverType) use ($catalog): array {
+                $availableInLocation = $this->location === null || $this->serverTypeHasLocation($serverType, $this->location);
+                $row = $catalog->serverTypeRow($serverType, $availableInLocation ? $this->location : null);
+
+                $row['available_in_location'] = $availableInLocation;
+                $row['unavailable_in_location_label'] = $availableInLocation || $this->location === null
+                    ? null
+                    : sprintf('Unavailable in %s', strtoupper($this->location));
+
+                if (! $availableInLocation) {
+                    $row['traffic_tb'] = null;
+                    $row['price_hourly_gross'] = null;
+                    $row['price_monthly_gross'] = null;
+                    $row['price_location'] = strtoupper($this->location);
+                }
+
+                return $row;
+            })
             ->sortBy([
+                ['available_in_location', 'desc'],
                 ['price_monthly_gross', 'asc'],
                 ['name', 'asc'],
             ])
@@ -261,28 +573,11 @@ class ProvisionHetznerServer extends Page
     /**
      * @return array<string, string>
      */
-    public function imageOptions(): array
-    {
-        return [
-            'ubuntu-24.04' => 'Ubuntu 24.04',
-            'ubuntu-22.04' => 'Ubuntu 22.04',
-            'debian-12' => 'Debian 12',
-            'debian-13' => 'Debian 13',
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
     public function locationOptions(): array
     {
-        return [
-            'fsn1' => 'Falkenstein (eu-central)',
-            'nbg1' => 'Nuremberg (eu-central)',
-            'hel1' => 'Helsinki (eu-central)',
-            'ash' => 'Ashburn, VA (us-east)',
-            'hil' => 'Hillsboro, OR (us-west)',
-        ];
+        return collect($this->locationCards())
+            ->mapWithKeys(fn (array $location, string $code): array => [$code => sprintf('%s (%s)', $location['name'], $location['region'])])
+            ->all();
     }
 
     /**
@@ -306,6 +601,7 @@ class ProvisionHetznerServer extends Page
             'inventorySlug' => ['required', 'string', 'regex:/^[a-z0-9-]+$/', 'max:255', Rule::unique(Server::class, 'slug')],
             'environment' => ['required', Rule::in(['home', 'lab', 'prod', 'test'])],
             'sshKeyId' => ['required', 'exists:ssh_keys,id'],
+            'privateNetworkId' => ['nullable', 'string', 'max:255'],
             'serverType' => ['required', 'string', 'max:255'],
             'image' => ['required', 'string', 'max:255'],
             'location' => ['nullable', 'string', 'max:255'],
@@ -329,9 +625,41 @@ class ProvisionHetznerServer extends Page
             return;
         }
 
+        if (! $this->selectedServerTypeIsStillAvailable()) {
+            $this->addError('serverType', 'The selected server type is no longer available for the current location. Refresh availability and choose again.');
+
+            Notification::make()
+                ->title('Availability changed')
+                ->body('Hetzner availability changed since the page loaded. Refresh the list and choose an available server type again.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if (! $this->selectedImageIsStillAvailable()) {
+            $this->addError('image', 'The selected image is no longer available for the chosen architecture. Refresh availability and choose again.');
+
+            Notification::make()
+                ->title('Image availability changed')
+                ->body('Hetzner image availability changed since the page loaded. Refresh the list and choose a supported image again.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $sshKey = SshKey::query()->findOrFail($validated['sshKeyId']);
 
+        if (! $this->selectedPrivateNetworkIsAvailable()) {
+            $this->addError('privateNetworkId', 'The selected private network is no longer available for the current location. Choose another network or continue without one.');
+
+            return;
+        }
+
         try {
+            app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
             $provisionedServer = app(ProvisioningManager::class)->provisionServer('hetzner_cloud', [
                 'name' => $validated['name'],
                 'server_type' => $validated['serverType'],
@@ -340,6 +668,7 @@ class ProvisionHetznerServer extends Page
                 'datacenter' => $validated['datacenter'] ?: null,
                 'ssh_user' => $validated['sshUser'],
                 'ssh_keys' => [$sshKey->fingerprint],
+                'networks' => $validated['privateNetworkId'] !== null ? [(int) $validated['privateNetworkId']] : null,
             ]);
 
             if (! is_string($provisionedServer->preferredHost) || trim($provisionedServer->preferredHost) === '') {
@@ -383,6 +712,7 @@ class ProvisionHetznerServer extends Page
                         'image' => $validated['image'],
                         'location' => $validated['location'] ?: null,
                         'datacenter' => $validated['datacenter'] ?: null,
+                        'private_network_id' => $validated['privateNetworkId'] ?: null,
                         'ssh_key_id' => $sshKey->getKey(),
                     ],
                 );
@@ -447,38 +777,70 @@ class ProvisionHetznerServer extends Page
             $this->categoryFilter = '';
         }
 
-        if ($this->architectureFilter !== '') {
-            $cpuType = $this->cpuTypeFilter !== '' ? $this->cpuTypeFilter : null;
-            $category = $this->categoryFilter !== '' ? $this->categoryFilter : null;
+        if ($this->categoryFilter === '' || $this->cpuTypeFilter === '') {
+            $this->architectureFilter = '';
+        } else {
+            $defaultArchitecture = $this->defaultArchitectureFor($this->cpuTypeFilter, $this->categoryFilter);
 
-            if ($cpuType === null || $category === null || $this->matchingServerTypes(cpuType: $cpuType, category: $category, architecture: $this->architectureFilter) === []) {
+            if ($defaultArchitecture === null) {
                 $this->architectureFilter = '';
+            } elseif ($this->architectureFilter === '' || ! $this->isArchitectureAvailable($this->cpuTypeFilter, $this->categoryFilter, $this->architectureFilter)) {
+                $this->architectureFilter = $defaultArchitecture;
             }
         }
 
+        $defaultLocation = $this->defaultLocationForCurrentFilters();
+
+        if ($defaultLocation === null) {
+            $this->location = null;
+        } elseif ($this->location === null || ! $this->isLocationAvailable($this->location)) {
+            $this->location = $defaultLocation;
+        }
+
         if ($this->serverType !== null) {
-            $selectedExists = collect($this->getServerTypeRows())->contains(fn (array $row): bool => $row['code'] === $this->serverType);
+            $selectedExists = collect($this->getServerTypeRows())
+                ->contains(fn (array $row): bool => $row['code'] === $this->serverType && ($row['available_in_location'] ?? false));
 
             if (! $selectedExists) {
                 $this->serverType = null;
             }
         }
+
+        if (! $this->selectedPrivateNetworkIsAvailable()) {
+            $this->privateNetworkId = null;
+        }
+
+        $this->normalizeImageSelection();
     }
 
     /**
      * @return list<array<string, mixed>>
      */
-    protected function matchingServerTypes(?string $cpuType = null, ?string $category = null, ?string $architecture = null): array
+    protected function matchingServerTypes(?string $cpuType = null, ?string $category = null, ?string $architecture = null, ?string $location = null): array
     {
-        $catalog = app(HetznerCloudCatalogService::class);
+        return $this->filterServerTypes(
+            app(HetznerCloudCatalogService::class)->serverTypes(),
+            $cpuType,
+            $category,
+            $architecture,
+            $location,
+        );
+    }
 
-        return collect($catalog->serverTypes())
+    /**
+     * @param  list<array<string, mixed>>  $serverTypes
+     * @return list<array<string, mixed>>
+     */
+    protected function filterServerTypes(array $serverTypes, ?string $cpuType = null, ?string $category = null, ?string $architecture = null, ?string $location = null): array
+    {
+        return collect($serverTypes)
             ->map(function (array $serverType): array {
                 $serverType['architecture'] = $this->normalizeArchitectureValue((string) ($serverType['architecture'] ?? ''));
+                $serverType['category'] = $this->normalizeCategoryValue((string) ($serverType['category'] ?? ''));
 
                 return $serverType;
             })
-            ->filter(function (array $serverType) use ($cpuType, $category, $architecture): bool {
+            ->filter(function (array $serverType) use ($cpuType, $category, $architecture, $location): bool {
                 if ($cpuType !== null && ($serverType['cpu_type'] ?? null) !== $cpuType) {
                     return false;
                 }
@@ -488,6 +850,10 @@ class ProvisionHetznerServer extends Page
                 }
 
                 if ($architecture !== null && ($serverType['architecture'] ?? null) !== $architecture) {
+                    return false;
+                }
+
+                if ($location !== null && ! $this->serverTypeHasLocation($serverType, $location)) {
                     return false;
                 }
 
@@ -503,5 +869,245 @@ class ProvisionHetznerServer extends Page
             'arm', 'arm64', 'aarch64' => 'arm64',
             default => 'x86',
         };
+    }
+
+    protected function normalizeCategoryValue(string $category): string
+    {
+        return match (strtolower(trim($category))) {
+            'cost_optimized' => 'cpu_optimized',
+            default => strtolower(trim($category)),
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $serverType
+     */
+    protected function serverTypeHasLocation(array $serverType, string $location): bool
+    {
+        return collect($serverType['prices'] ?? [])
+            ->contains(fn (mixed $price): bool => is_array($price) && ($price['location'] ?? null) === $location);
+    }
+
+    protected function defaultLocationForCurrentFilters(): ?string
+    {
+        foreach (array_keys($this->locationCards()) as $location) {
+            if ($this->isLocationAvailable($location)) {
+                return $location;
+            }
+        }
+
+        return null;
+    }
+
+    protected function isServerTypeAvailableInSelectedLocation(string $serverType): bool
+    {
+        $row = collect($this->getServerTypeRows())->firstWhere('code', $serverType);
+
+        return is_array($row) && (bool) ($row['available_in_location'] ?? false);
+    }
+
+    protected function selectedServerTypeIsStillAvailable(): bool
+    {
+        if ($this->serverType === null || $this->location === null) {
+            return false;
+        }
+
+        $freshServerTypes = app(HetznerCloudCatalogService::class)->refreshServerTypes();
+
+        return collect($this->filterServerTypes(
+            $freshServerTypes,
+            $this->cpuTypeFilter !== '' ? $this->cpuTypeFilter : null,
+            $this->categoryFilter !== '' ? $this->categoryFilter : null,
+            $this->architectureFilter !== '' ? $this->architectureFilter : null,
+            $this->location,
+        ))->contains(fn (array $serverType): bool => ($serverType['name'] ?? null) === $this->serverType);
+    }
+
+    protected function selectedImageIsStillAvailable(): bool
+    {
+        $catalog = app(HetznerCloudCatalogService::class);
+        $architecture = $this->selectedArchitectureValue();
+
+        if ($this->imageSelectionType === 'app') {
+            return collect($catalog->appImages(true))
+                ->map(function (array $image): array {
+                    $image['architecture'] = $this->normalizeArchitectureValue((string) ($image['architecture'] ?? ''));
+
+                    return $image;
+                })
+                ->contains(fn (array $image): bool => ($image['name'] ?? null) === $this->image && ($image['architecture'] ?? null) === $architecture);
+        }
+
+        return collect($catalog->systemImages(true))
+            ->map(function (array $image): array {
+                $image['architecture'] = $this->normalizeArchitectureValue((string) ($image['architecture'] ?? ''));
+
+                return $image;
+            })
+            ->contains(fn (array $image): bool => ($image['name'] ?? null) === $this->image && ($image['architecture'] ?? null) === $architecture);
+    }
+
+    protected function defaultArchitectureFor(string $cpuType, string $category): ?string
+    {
+        foreach (array_keys($this->architectureFilterOptions()) as $architecture) {
+            if ($this->isArchitectureAvailable($cpuType, $category, $architecture)) {
+                return $architecture;
+            }
+        }
+
+        return null;
+    }
+
+    protected function normalizeImageSelection(): void
+    {
+        $systemFamilies = $this->systemImageFamilies();
+        $appCards = $this->appImageCards();
+
+        if ($this->imageSelectionType === 'app') {
+            $selectedApp = collect($appCards)->firstWhere('code', $this->image);
+
+            if (is_array($selectedApp) && ($selectedApp['available'] ?? false)) {
+                return;
+            }
+
+            $firstAvailableApp = collect($appCards)->first(fn (array $app): bool => $app['available']);
+
+            if (is_array($firstAvailableApp)) {
+                $this->image = $firstAvailableApp['code'];
+
+                return;
+            }
+
+            $this->imageSelectionType = 'system';
+        }
+
+        $selectedFamily = $this->selectedSystemImageFamily($systemFamilies, $this->image);
+
+        if ($selectedFamily !== null) {
+            $this->imageFamily = $selectedFamily;
+
+            return;
+        }
+
+        if ($this->imageFamily !== '' && isset($systemFamilies[$this->imageFamily])) {
+            $firstVersion = $systemFamilies[$this->imageFamily]['versions'][0] ?? null;
+
+            if (is_array($firstVersion)) {
+                $this->image = $firstVersion['code'];
+
+                return;
+            }
+        }
+
+        $firstFamilyKey = array_key_first($systemFamilies);
+
+        if ($firstFamilyKey !== null) {
+            $this->imageFamily = $firstFamilyKey;
+            $firstVersion = $systemFamilies[$firstFamilyKey]['versions'][0] ?? null;
+
+            if (is_array($firstVersion)) {
+                $this->image = $firstVersion['code'];
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, array{name:string,summary:string,versions:list<array{code:string,label:string,selected:bool}>}>  $families
+     */
+    protected function selectedSystemImageFamily(array $families, string $image): ?string
+    {
+        foreach ($families as $family => $familyCard) {
+            if (collect($familyCard['versions'])->contains(fn (array $version): bool => ($version['code'] ?? null) === $image)) {
+                return $family;
+            }
+        }
+
+        return null;
+    }
+
+    protected function selectedArchitectureValue(): string
+    {
+        return $this->architectureFilter !== '' ? $this->architectureFilter : 'x86';
+    }
+
+    protected function selectedLocationNetworkZone(): ?string
+    {
+        if ($this->location === null || ! isset($this->locationCards()[$this->location])) {
+            return null;
+        }
+
+        return (string) $this->locationCards()[$this->location]['region'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $network
+     */
+    protected function networkZoneValue(array $network): string
+    {
+        $topLevelZone = trim((string) ($network['network_zone'] ?? ''));
+
+        if ($topLevelZone !== '') {
+            return $topLevelZone;
+        }
+
+        $subnetZone = collect($network['subnets'] ?? [])
+            ->first(fn (mixed $subnet): bool => is_array($subnet) && trim((string) ($subnet['network_zone'] ?? '')) !== '');
+
+        return is_array($subnetZone) ? trim((string) ($subnetZone['network_zone'] ?? '')) : '';
+    }
+
+    protected function selectedPrivateNetworkIsAvailable(): bool
+    {
+        if ($this->privateNetworkId === null) {
+            return true;
+        }
+
+        $network = $this->privateNetworkCards()[$this->privateNetworkId] ?? null;
+
+        return is_array($network) && (bool) ($network['available'] ?? false);
+    }
+
+    /**
+     * @return array<string, array{name:string,summary:string}>
+     */
+    protected function systemImageFamilyDefinitions(): array
+    {
+        return [
+            'ubuntu' => ['name' => 'Ubuntu', 'summary' => 'General-purpose Linux distribution with broad package support.'],
+            'fedora' => ['name' => 'Fedora', 'summary' => 'Fast-moving upstream distribution with current releases.'],
+            'debian' => ['name' => 'Debian', 'summary' => 'Stable base image with long-lived package ecosystem.'],
+            'centos' => ['name' => 'CentOS', 'summary' => 'CentOS Stream images for Red Hat-compatible workloads.'],
+            'rocky' => ['name' => 'Rocky Linux', 'summary' => 'Enterprise Linux compatible image with long support windows.'],
+            'alma' => ['name' => 'AlmaLinux', 'summary' => 'Enterprise Linux compatible image maintained as a community fork.'],
+            'opensuse' => ['name' => 'openSUSE', 'summary' => 'openSUSE Leap images for SUSE-style package workflows.'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{name:string,summary:string,version_label:string}>
+     */
+    protected function appImageDefinitions(): array
+    {
+        return [
+            'coolify' => ['name' => 'Coolify', 'summary' => 'Self-hosted deployment platform image maintained by Hetzner.', 'version_label' => 'Latest'],
+            'docker-ce' => ['name' => 'Docker CE', 'summary' => 'Docker Community Edition image for container-first hosts.', 'version_label' => 'Latest'],
+            'gitlab' => ['name' => 'GitLab CE', 'summary' => 'Prebuilt GitLab Community Edition application image.', 'version_label' => 'Latest'],
+            'jitsi' => ['name' => 'Jitsi Meet', 'summary' => 'Prebuilt Jitsi conferencing image.', 'version_label' => 'Latest'],
+            'lamp' => ['name' => 'LAMP Stack', 'summary' => 'Apache, MariaDB, and PHP base application image.', 'version_label' => 'Latest'],
+            'nextcloud' => ['name' => 'Nextcloud', 'summary' => 'Prebuilt Nextcloud application image.', 'version_label' => 'Latest'],
+            'owncast' => ['name' => 'Owncast', 'summary' => 'Prebuilt Owncast live streaming image.', 'version_label' => 'Latest'],
+            'photoprism' => ['name' => 'PhotoPrism', 'summary' => 'Prebuilt PhotoPrism image for photo library workloads.', 'version_label' => 'Latest'],
+            'prometheus-grafana' => ['name' => 'Prometheus Grafana', 'summary' => 'Combined Prometheus and Grafana monitoring image.', 'version_label' => 'Latest'],
+            'rustdesk' => ['name' => 'RustDesk', 'summary' => 'Prebuilt RustDesk remote desktop image.', 'version_label' => 'Latest'],
+            'wireguard' => ['name' => 'WireGuard', 'summary' => 'WireGuard VPN image maintained by Hetzner.', 'version_label' => 'Latest'],
+            'wordpress' => ['name' => 'WordPress', 'summary' => 'Prebuilt WordPress image maintained by Hetzner.', 'version_label' => 'Latest'],
+        ];
+    }
+
+    protected function sortableVersionValue(string $version): string
+    {
+        preg_match_all('/\d+/', $version, $matches);
+
+        return collect($matches[0] ?? [])->map(fn (string $part): string => str_pad($part, 5, '0', STR_PAD_LEFT))->implode('.');
     }
 }

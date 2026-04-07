@@ -27,6 +27,7 @@ class HetznerCloudProvisioningDriver implements ProviderDriver
             'list_instance_types',
             'list_images',
             'inject_ssh_key',
+            'attach_private_network',
             'set_user_data',
         ];
     }
@@ -42,6 +43,8 @@ class HetznerCloudProvisioningDriver implements ProviderDriver
             'ssh_user' => ['nullable', 'string', 'max:255'],
             'ssh_keys' => ['nullable', 'array'],
             'ssh_keys.*' => ['string', 'max:255'],
+            'networks' => ['nullable', 'array'],
+            'networks.*' => ['integer'],
             'user_data' => ['nullable', 'string'],
             'labels' => ['nullable', 'array'],
         ])->after(function ($validator) use ($input): void {
@@ -67,6 +70,7 @@ class HetznerCloudProvisioningDriver implements ProviderDriver
             'location' => $validated['location'] ?? null,
             'datacenter' => $validated['datacenter'] ?? null,
             'ssh_keys' => $validated['ssh_keys'] ?? null,
+            'networks' => $validated['networks'] ?? null,
             'user_data' => $validated['user_data'] ?? null,
             'labels' => $validated['labels'] ?? null,
             'start_after_create' => true,

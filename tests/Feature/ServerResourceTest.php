@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Provisioning\HetznerCloudCatalogService;
+use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
@@ -138,6 +139,24 @@ class ServerResourceTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
 
+        $systemImages = [
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
+            ],
+        ];
+        $appImages = [
+            [
+                'name' => 'docker-ce',
+                'description' => 'docker-ce',
+                'architecture' => 'x86',
+            ],
+        ];
+
         $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
         $catalog->shouldReceive('serverTypes')->andReturn([
             [
@@ -146,6 +165,22 @@ class ServerResourceTest extends TestCase
                 'cpu_type' => 'shared',
                 'category' => 'regular_purpose',
                 'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'nbg1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.02'], 'price_monthly' => ['gross' => '11.86']],
+                ],
+            ],
+        ]);
+        $catalog->shouldReceive('systemImages')->andReturn($systemImages);
+        $catalog->shouldReceive('appImages')->andReturn($appImages);
+        $catalog->shouldReceive('networks')->andReturn([
+            [
+                'id' => 456,
+                'name' => 'core-eu',
+                'ip_range' => '10.0.0.0/16',
+                'network_zone' => 'eu-central',
+                'subnets' => [
+                    ['network_zone' => 'eu-central'],
+                ],
             ],
         ]);
         $catalog->shouldReceive('serverTypeRow')->andReturn([
@@ -161,7 +196,7 @@ class ServerResourceTest extends TestCase
             'memory_gb' => 4.0,
             'disk_gb' => 80,
             'traffic_tb' => 20.0,
-            'price_hourly_gross' => 0.02,
+            'price_hourly_gross' => 0.008,
             'price_monthly_gross' => 11.86,
             'price_location' => 'FSN1',
         ]);
@@ -175,8 +210,265 @@ class ServerResourceTest extends TestCase
             ->assertSee('Server type')
             ->assertSee('Shared resources')
             ->assertSee('Regular performance')
+                ->assertSee('Location')
+                ->assertSee('Nuremberg')
+            ->assertSee('Image')
+            ->assertSee('OS images')
+            ->assertSee('Apps')
+                ->assertSee('Networking')
+                ->assertSee('core-eu')
+                ->assertSee('SSH access')
+            ->assertSee('Ubuntu')
             ->assertSee('CPX21')
+            ->assertSee('EUR 0,008')
             ->assertSee('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
+    }
+
+    public function test_admin_can_switch_to_app_images_on_the_provisioning_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $catalog->shouldReceive('serverTypes')->andReturn([
+            [
+                'name' => 'cpx21',
+                'description' => 'CPX 21',
+                'cpu_type' => 'shared',
+                'category' => 'regular_purpose',
+                'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'nbg1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.02'], 'price_monthly' => ['gross' => '11.86']],
+                ],
+            ],
+        ]);
+        $catalog->shouldReceive('systemImages')->andReturn([
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
+            ],
+        ]);
+        $catalog->shouldReceive('appImages')->andReturn([
+            [
+                'name' => 'docker-ce',
+                'description' => 'docker-ce',
+                'architecture' => 'x86',
+            ],
+        ]);
+        $catalog->shouldReceive('networks')->andReturn([]);
+        $catalog->shouldReceive('serverTypeRow')->andReturn([
+            'name' => 'CPX21',
+            'code' => 'cpx21',
+            'cpu_type' => 'shared',
+            'cpu_type_label' => 'Shared resources',
+            'category' => 'regular_purpose',
+            'category_label' => 'Regular performance',
+            'architecture' => 'x86',
+            'architecture_label' => 'x86',
+            'cores' => 3,
+            'memory_gb' => 4.0,
+            'disk_gb' => 80,
+            'traffic_tb' => 20.0,
+            'price_hourly_gross' => 0.008,
+            'price_monthly_gross' => 11.86,
+            'price_location' => 'FSN1',
+        ]);
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ProvisionHetznerServer::class)
+            ->call('selectImageSelectionType', 'app')
+            ->assertSet('imageSelectionType', 'app')
+            ->assertSet('image', 'docker-ce');
+    }
+
+    public function test_selecting_a_category_auto_selects_the_first_available_architecture(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $systemImages = [
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
+            ],
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'arm',
+                'deprecated' => false,
+            ],
+        ];
+        $appImages = [
+            [
+                'name' => 'docker-ce',
+                'description' => 'docker-ce',
+                'architecture' => 'x86',
+            ],
+            [
+                'name' => 'docker-ce',
+                'description' => 'docker-ce',
+                'architecture' => 'arm',
+            ],
+        ];
+
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $catalog->shouldReceive('serverTypes')->andReturn([
+            [
+                'name' => 'cpx21',
+                'description' => 'CPX 21',
+                'cpu_type' => 'shared',
+                'category' => 'regular_purpose',
+                'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'fsn1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.02'], 'price_monthly' => ['gross' => '11.86']],
+                ],
+            ],
+            [
+                'name' => 'cax11',
+                'description' => 'CAX 11',
+                'cpu_type' => 'shared',
+                'category' => 'cpu_optimized',
+                'architecture' => 'arm64',
+                'prices' => [
+                    ['location' => 'nbg1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.02'], 'price_monthly' => ['gross' => '11.86']],
+                ],
+            ],
+        ]);
+        $catalog->shouldReceive('systemImages')->andReturn($systemImages);
+        $catalog->shouldReceive('appImages')->andReturn($appImages);
+        $catalog->shouldReceive('networks')->andReturn([]);
+        $catalog->shouldReceive('serverTypeRow')->andReturnUsing(function (array $serverType): array {
+            $architecture = $serverType['architecture'];
+
+            return [
+                'name' => strtoupper($serverType['name']),
+                'code' => $serverType['name'],
+                'cpu_type' => $serverType['cpu_type'],
+                'cpu_type_label' => 'Shared resources',
+                'category' => $serverType['category'],
+                'category_label' => $serverType['category'] === 'cpu_optimized' ? 'Cost-optimized' : 'Regular performance',
+                'architecture' => $architecture,
+                'architecture_label' => $architecture === 'arm64' ? 'Arm64 (Ampere)' : 'x86 (Intel/AMD)',
+                'cores' => 2,
+                'memory_gb' => 4.0,
+                'disk_gb' => 40,
+                'traffic_tb' => 20.0,
+                'price_hourly_gross' => 0.02,
+                'price_monthly_gross' => 11.86,
+                'price_location' => 'FSN1',
+            ];
+        });
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ProvisionHetznerServer::class)
+            ->call('selectCategory', 'shared', 'regular_purpose')
+            ->assertSet('categoryFilter', 'regular_purpose')
+            ->assertSet('architectureFilter', 'x86')
+            ->assertSet('location', 'fsn1')
+            ->call('selectCategory', 'shared', 'cpu_optimized')
+            ->assertSet('categoryFilter', 'cpu_optimized')
+            ->assertSet('location', 'nbg1')
+            ->assertSet('architectureFilter', 'arm64');
+    }
+
+    public function test_server_rows_remain_visible_but_unavailable_rows_are_disabled_for_the_selected_location(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $systemImages = [
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
+            ],
+        ];
+        $catalog->shouldReceive('serverTypes')->andReturn([
+            [
+                'name' => 'cx23',
+                'description' => 'CX 23',
+                'cpu_type' => 'shared',
+                'category' => 'cost_optimized',
+                'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'nbg1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.02'], 'price_monthly' => ['gross' => '4.99']],
+                ],
+            ],
+            [
+                'name' => 'cx33',
+                'description' => 'CX 33',
+                'cpu_type' => 'shared',
+                'category' => 'cost_optimized',
+                'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'hel1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.02'], 'price_monthly' => ['gross' => '8.11']],
+                ],
+            ],
+        ]);
+        $catalog->shouldReceive('systemImages')->andReturn($systemImages);
+        $catalog->shouldReceive('appImages')->andReturn([]);
+        $catalog->shouldReceive('networks')->andReturn([]);
+        $catalog->shouldReceive('serverTypeRow')->andReturnUsing(function (array $serverType, ?string $location = null): array {
+            $price = collect($serverType['prices'])->firstWhere('location', $location) ?? collect($serverType['prices'])->first();
+            $architecture = $serverType['architecture'] === 'arm64' ? 'Arm64 (Ampere)' : 'x86 (Intel/AMD)';
+
+            return [
+                'name' => strtoupper($serverType['name']),
+                'code' => $serverType['name'],
+                'cpu_type' => 'shared',
+                'cpu_type_label' => 'Shared resources',
+                'category' => 'cpu_optimized',
+                'category_label' => 'Cost-optimized',
+                'architecture' => $serverType['architecture'],
+                'architecture_label' => $architecture,
+                'cores' => 2,
+                'memory_gb' => 4.0,
+                'disk_gb' => 40,
+                'traffic_tb' => 20.0,
+                'price_hourly_gross' => (float) data_get($price, 'price_hourly.gross'),
+                'price_monthly_gross' => (float) data_get($price, 'price_monthly.gross'),
+                'price_location' => strtoupper((string) data_get($price, 'location')),
+            ];
+        });
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $this->signInToPanel($admin);
+
+        $component = Livewire::test(ProvisionHetznerServer::class)
+            ->call('selectCategory', 'shared', 'cpu_optimized')
+            ->assertSet('location', 'nbg1');
+
+        $rows = $component->instance()->getServerTypeRows();
+
+        $this->assertCount(2, $rows);
+        $this->assertSame('cx23', $rows[0]['code']);
+        $this->assertTrue($rows[0]['available_in_location']);
+        $this->assertSame('cx33', $rows[1]['code']);
+        $this->assertFalse($rows[1]['available_in_location']);
+
+        $component->call('selectServerType', 'cx33')
+            ->assertSet('serverType', null)
+            ->call('selectLocation', 'hel1')
+            ->call('selectServerType', 'cx33')
+            ->assertSet('serverType', 'cx33');
     }
 
     public function test_admin_can_create_a_server_from_the_resource(): void
@@ -283,13 +575,40 @@ class ServerResourceTest extends TestCase
         ]);
 
         $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
-        $catalog->shouldReceive('serverTypes')->andReturn([
+        $availableServerTypes = [
             [
                 'name' => 'cx22',
                 'description' => 'CX 22',
                 'cpu_type' => 'shared',
                 'category' => 'regular_purpose',
                 'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'fsn1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.01'], 'price_monthly' => ['gross' => '7.49']],
+                ],
+            ],
+        ];
+        $catalog->shouldReceive('serverTypes')->andReturn($availableServerTypes);
+        $catalog->shouldReceive('refreshServerTypes')->andReturn($availableServerTypes);
+        $catalog->shouldReceive('systemImages')->andReturn([
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
+            ],
+        ]);
+        $catalog->shouldReceive('appImages')->andReturn([]);
+        $catalog->shouldReceive('networks')->andReturn([
+            [
+                'id' => 456,
+                'name' => 'core-eu',
+                'ip_range' => '10.0.0.0/16',
+                'network_zone' => 'eu-central',
+                'subnets' => [
+                    ['network_zone' => 'eu-central'],
+                ],
             ],
         ]);
         $catalog->shouldReceive('serverTypeRow')->andReturn([
@@ -311,6 +630,12 @@ class ServerResourceTest extends TestCase
         ]);
         $catalog->shouldReceive('serverTypeDetails')->andReturn('CX22 (CX 22)');
         $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $project = \Mockery::mock(HetznerCloudProjectService::class);
+        $project->shouldReceive('ensureSshKeyExists')
+            ->once()
+            ->withArgs(fn (SshKey $selectedKey): bool => $selectedKey->is($sshKey));
+        $this->app->instance(HetznerCloudProjectService::class, $project);
 
         Http::fake([
             'https://api.hetzner.cloud/v1/servers' => Http::response([
@@ -341,6 +666,7 @@ class ServerResourceTest extends TestCase
             ->set('serverType', 'cx22')
             ->set('image', 'ubuntu-24.04')
             ->set('location', 'fsn1')
+            ->set('privateNetworkId', '456')
             ->set('sshUser', 'root')
             ->set('runtimeTelemetryTransport', 'push')
             ->set('runtimeTelemetryToken', 'bootstrap-token')
@@ -375,6 +701,7 @@ class ServerResourceTest extends TestCase
         Http::assertSent(function ($request): bool {
             return $request->url() === 'https://api.hetzner.cloud/v1/servers'
                 && $request->hasHeader('Authorization', 'Bearer hcloud-secret-token')
+                && $request['networks'] === [456]
                 && $request['ssh_keys'] === ['SHA256:hetzner-bootstrap-key'];
         });
     }
@@ -395,15 +722,32 @@ class ServerResourceTest extends TestCase
         ]);
 
         $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
-        $catalog->shouldReceive('serverTypes')->andReturn([
+        $availableServerTypes = [
             [
                 'name' => 'cx22',
                 'description' => 'CX 22',
                 'cpu_type' => 'shared',
                 'category' => 'regular_purpose',
                 'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'fsn1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.01'], 'price_monthly' => ['gross' => '7.49']],
+                ],
+            ],
+        ];
+        $catalog->shouldReceive('serverTypes')->andReturn($availableServerTypes);
+        $catalog->shouldReceive('refreshServerTypes')->andReturn($availableServerTypes);
+        $catalog->shouldReceive('systemImages')->andReturn([
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
             ],
         ]);
+        $catalog->shouldReceive('appImages')->andReturn([]);
+        $catalog->shouldReceive('networks')->andReturn([]);
         $catalog->shouldReceive('serverTypeRow')->andReturn([
             'name' => 'CX22',
             'code' => 'cx22',
@@ -423,6 +767,12 @@ class ServerResourceTest extends TestCase
         ]);
         $catalog->shouldReceive('serverTypeDetails')->andReturn('CX22 (CX 22)');
         $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $project = \Mockery::mock(HetznerCloudProjectService::class);
+        $project->shouldReceive('ensureSshKeyExists')
+            ->once()
+            ->withArgs(fn (SshKey $selectedKey): bool => $selectedKey->is($sshKey));
+        $this->app->instance(HetznerCloudProjectService::class, $project);
 
         Http::fake([
             'https://api.hetzner.cloud/v1/servers' => Http::response([
@@ -449,6 +799,93 @@ class ServerResourceTest extends TestCase
         $this->assertDatabaseMissing('servers', [
             'slug' => 'np-failed-01',
         ]);
+    }
+
+    public function test_provision_is_blocked_when_fresh_availability_no_longer_allows_the_selected_server_type(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Hetzner bootstrap key',
+            'slug' => 'hetzner-bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:hetzner-bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaHetznerBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/hetzner-bootstrap',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $catalog->shouldReceive('serverTypes')->andReturn([
+            [
+                'name' => 'cx22',
+                'description' => 'CX 22',
+                'cpu_type' => 'shared',
+                'category' => 'regular_purpose',
+                'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'fsn1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.01'], 'price_monthly' => ['gross' => '7.49']],
+                ],
+            ],
+        ]);
+        $catalog->shouldReceive('refreshServerTypes')->andReturn([]);
+        $catalog->shouldReceive('systemImages')->andReturn([
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
+            ],
+        ]);
+        $catalog->shouldReceive('appImages')->andReturn([]);
+        $catalog->shouldReceive('networks')->andReturn([]);
+        $catalog->shouldReceive('serverTypeRow')->andReturn([
+            'name' => 'CX22',
+            'code' => 'cx22',
+            'cpu_type' => 'shared',
+            'cpu_type_label' => 'Shared resources',
+            'category' => 'regular_purpose',
+            'category_label' => 'Regular performance',
+            'architecture' => 'x86',
+            'architecture_label' => 'x86',
+            'cores' => 2,
+            'memory_gb' => 4.0,
+            'disk_gb' => 40,
+            'traffic_tb' => 20.0,
+            'price_hourly_gross' => 0.01,
+            'price_monthly_gross' => 7.49,
+            'price_location' => 'FSN1',
+        ]);
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('CX22 (CX 22)');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $project = \Mockery::mock(HetznerCloudProjectService::class);
+        $project->shouldNotReceive('ensureSshKeyExists');
+        $this->app->instance(HetznerCloudProjectService::class, $project);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ProvisionHetznerServer::class)
+            ->set('name', 'np-stale-01')
+            ->set('inventorySlug', 'np-stale-01')
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('serverType', 'cx22')
+            ->set('image', 'ubuntu-24.04')
+            ->set('location', 'fsn1')
+            ->set('sshUser', 'root')
+            ->set('runtimeTelemetryTransport', 'ssh')
+            ->call('provision')
+            ->assertHasErrors(['serverType']);
+
+        $this->assertDatabaseMissing('servers', [
+            'slug' => 'np-stale-01',
+        ]);
+
+        Http::assertNothingSent();
     }
 
     public function test_admin_can_generate_an_ssh_key_inline_from_the_server_form(): void

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Provisioning\HetznerCloudCatalogService;
+use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\Drivers\HetznerCloudProvisioningDriver;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\ProviderRegistry;
@@ -64,6 +65,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             'location' => 'fsn1',
             'ssh_user' => 'root',
             'ssh_keys' => ['nodepilot-main'],
+            'networks' => [456],
             'labels' => ['managed_by' => 'nodepilot'],
         ]);
 
@@ -87,8 +89,155 @@ class HetznerCloudProvisioningServiceTest extends TestCase
                 && $request['server_type'] === 'cx22'
                 && $request['image'] === 'ubuntu-24.04'
                 && $request['location'] === 'fsn1'
+                && $request['networks'] === [456]
                 && $request['ssh_keys'] === ['nodepilot-main'];
         });
+    }
+
+    public function test_project_service_reuses_an_existing_matching_ssh_key(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        $sshKey = \App\Models\SshKey::create([
+            'name' => 'Bootstrap key',
+            'slug' => 'bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/bootstrap-key',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/ssh_keys*' => Http::response([
+                'ssh_keys' => [
+                    [
+                        'id' => 1,
+                        'name' => 'some-existing-key',
+                        'fingerprint' => 'SHA256:bootstrap-key',
+                        'public_key' => 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example',
+                    ],
+                ],
+                'meta' => [
+                    'pagination' => [
+                        'next_page' => null,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.hetzner.cloud/v1/ssh_keys') && $request->method() === 'GET');
+    }
+
+    public function test_project_service_creates_a_missing_ssh_key_from_the_nodepilot_public_key(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        $sshKey = \App\Models\SshKey::create([
+            'name' => 'Bootstrap key',
+            'slug' => 'bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/bootstrap-key',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/ssh_keys*' => function ($request) {
+                if ($request->method() === 'GET') {
+                    return Http::response([
+                        'ssh_keys' => [],
+                        'meta' => [
+                            'pagination' => [
+                                'next_page' => null,
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'ssh_key' => [
+                        'id' => 55,
+                        'name' => 'nodepilot-bootstrap-key',
+                        'fingerprint' => 'SHA256:bootstrap-key',
+                    ],
+                ], 201);
+            },
+        ]);
+
+        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/ssh_keys' && $request->method() === 'POST' && $request['name'] === 'nodepilot-bootstrap-key' && $request['public_key'] === 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example');
+    }
+
+    public function test_catalog_lists_existing_private_networks(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/networks*' => Http::response([
+                'networks' => [
+                    [
+                        'id' => 456,
+                        'name' => 'core-eu',
+                        'ip_range' => '10.0.0.0/16',
+                        'network_zone' => 'eu-central',
+                        'subnets' => [
+                            ['type' => 'cloud', 'network_zone' => 'eu-central'],
+                        ],
+                    ],
+                ],
+                'meta' => [
+                    'pagination' => [
+                        'next_page' => null,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->assertSame([
+            [
+                'id' => 456,
+                'name' => 'core-eu',
+                'ip_range' => '10.0.0.0/16',
+                'network_zone' => 'eu-central',
+                'subnets' => [
+                    ['type' => 'cloud', 'network_zone' => 'eu-central'],
+                ],
+            ],
+        ], app(HetznerCloudCatalogService::class)->networks());
     }
 
     public function test_manager_requires_an_active_hetzner_credential(): void
@@ -157,7 +306,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
                         'memory' => 2,
                         'disk' => 40,
                         'cpu_type' => 'shared',
-                        'category' => 'regular_purpose',
+                        'category' => 'cost_optimized',
                         'architecture' => 'x86',
                         'storage_type' => 'local',
                         'prices' => [
@@ -181,7 +330,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
         $catalog = app(HetznerCloudCatalogService::class);
 
         $this->assertSame([
-            'Shared resources / Regular performance / x86 (Intel/AMD)' => [
+            'Shared resources / Cost-optimized / x86 (Intel/AMD)' => [
                 'cpx11' => 'CPX11 | 2 vCPU | 2 GB RAM | 40 GB SSD | EUR 6.86/mo (FSN1)',
             ],
         ], $catalog->serverTypeOptions());
@@ -189,7 +338,8 @@ class HetznerCloudProvisioningServiceTest extends TestCase
         $row = $catalog->serverTypeRow($catalog->serverTypes()[0]);
 
         $this->assertSame('Shared resources', $row['cpu_type_label']);
-        $this->assertSame('Regular performance', $row['category_label']);
+        $this->assertSame('cpu_optimized', $row['category']);
+        $this->assertSame('Cost-optimized', $row['category_label']);
         $this->assertSame('x86 (Intel/AMD)', $row['architecture_label']);
         $this->assertSame(2, $row['cores']);
         $this->assertSame(2.0, $row['memory_gb']);

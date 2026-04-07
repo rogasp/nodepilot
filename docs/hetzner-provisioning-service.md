@@ -77,7 +77,8 @@ Nodepilot now exposes an admin-only Hetzner provisioning action from the Servers
 The current operator flow:
 
 - collects reviewed Hetzner create input in Filament
-- requires a Nodepilot SSH key and sends that fingerprint to Hetzner during creation
+- requires a Nodepilot SSH key, reuses the matching Hetzner SSH key when possible, and creates it in Hetzner once when missing
+- optionally attaches one existing Hetzner private network that matches the selected location zone
 - registers the created machine directly into `servers`
 - stores provider metadata on the server record
 - sets the initial provisioning state to `awaiting_ssh`

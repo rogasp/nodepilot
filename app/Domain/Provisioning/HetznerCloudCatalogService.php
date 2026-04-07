@@ -11,6 +11,103 @@ class HetznerCloudCatalogService
 {
     public function __construct(private ProviderCredentialResolver $credentialResolver) {}
 
+    public function refreshServerTypes(): array
+    {
+        return $this->serverTypes(true);
+    }
+
+    /**
+     * @return array{system:list<array<string, mixed>>,app:list<array<string, mixed>>}
+     */
+    public function refreshImages(): array
+    {
+        return [
+            'system' => $this->systemImages(true),
+            'app' => $this->appImages(true),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function refreshNetworks(): array
+    {
+        return $this->networks(true);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function systemImages(bool $fresh = false): array
+    {
+        return $this->imagesByType('system', $fresh);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function appImages(bool $fresh = false): array
+    {
+        return $this->imagesByType('app', $fresh);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function networks(bool $fresh = false): array
+    {
+        try {
+            $credential = $this->credentialResolver->active('hetzner_cloud');
+        } catch (ProvisioningException) {
+            return [];
+        }
+
+        $cacheKey = sprintf('nodepilot.hetzner.networks.%d', $credential->getKey());
+
+        if ($fresh) {
+            Cache::forget($cacheKey);
+        }
+
+        return Cache::remember(
+            $cacheKey,
+            now()->addMinutes(2),
+            function (): array {
+                $token = trim((string) ($this->credentialResolver->credentials('hetzner_cloud')['token'] ?? ''));
+
+                if ($token === '') {
+                    return [];
+                }
+
+                $networks = [];
+                $page = 1;
+
+                do {
+                    $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
+                        ->acceptJson()
+                        ->withToken($token)
+                        ->get('/networks', [
+                            'page' => $page,
+                            'per_page' => 50,
+                        ]);
+
+                    if ($response->failed()) {
+                        return [];
+                    }
+
+                    $payload = $response->json();
+                    $networks = [
+                        ...$networks,
+                        ...array_values(array_filter(Arr::get($payload, 'networks', []), 'is_array')),
+                    ];
+
+                    $page = Arr::get($payload, 'meta.pagination.next_page');
+                } while (is_int($page));
+
+                return $networks;
+            },
+        );
+    }
+
     /**
      * @return array<string, array<string, string>>
      */
@@ -40,6 +137,7 @@ class HetznerCloudCatalogService
     {
         $price = $this->priceForLocation($serverType, $location) ?? $this->lowestPrice($serverType);
         $architecture = $this->normalizeArchitectureValue((string) ($serverType['architecture'] ?? ''));
+        $category = $this->normalizeCategoryValue((string) ($serverType['category'] ?? ''));
 
         return [
             'name' => strtoupper((string) ($serverType['name'] ?? 'unknown')),
@@ -47,8 +145,8 @@ class HetznerCloudCatalogService
             'description' => (string) ($serverType['description'] ?? 'Hetzner server type'),
             'cpu_type' => (string) ($serverType['cpu_type'] ?? ''),
             'cpu_type_label' => $this->cpuTypeLabel((string) ($serverType['cpu_type'] ?? '')),
-            'category' => (string) ($serverType['category'] ?? ''),
-            'category_label' => $this->categoryLabel((string) ($serverType['category'] ?? '')),
+            'category' => $category,
+            'category_label' => $this->categoryLabel($category),
             'architecture' => $architecture,
             'architecture_label' => $this->architectureLabel($architecture),
             'cores' => (int) ($serverType['cores'] ?? 0),
@@ -90,7 +188,7 @@ class HetznerCloudCatalogService
 
         return implode("\n", [
             sprintf('%s (%s)', strtoupper((string) ($serverType['name'] ?? 'unknown')), (string) ($serverType['description'] ?? 'Hetzner server type')),
-            sprintf('%s / %s / %s', $this->cpuTypeLabel((string) ($serverType['cpu_type'] ?? '')), $this->categoryLabel((string) ($serverType['category'] ?? '')), $this->architectureLabel((string) ($serverType['architecture'] ?? ''))),
+            sprintf('%s / %s / %s', $this->cpuTypeLabel((string) ($serverType['cpu_type'] ?? '')), $this->categoryLabel($this->normalizeCategoryValue((string) ($serverType['category'] ?? ''))), $this->architectureLabel((string) ($serverType['architecture'] ?? ''))),
             sprintf('%s vCPU | %s GB RAM | %s GB SSD | %s storage', (string) ($serverType['cores'] ?? '?'), $this->formatNumber($serverType['memory'] ?? null), (string) ($serverType['disk'] ?? '?'), $this->storageTypeLabel((string) ($serverType['storage_type'] ?? ''))),
             $traffic,
             $priceLabel,
@@ -100,7 +198,7 @@ class HetznerCloudCatalogService
     /**
      * @return list<array<string, mixed>>
      */
-    public function serverTypes(): array
+    public function serverTypes(bool $fresh = false): array
     {
         try {
             $credential = $this->credentialResolver->active('hetzner_cloud');
@@ -108,9 +206,15 @@ class HetznerCloudCatalogService
             return [];
         }
 
+        $cacheKey = sprintf('nodepilot.hetzner.server-types.%d', $credential->getKey());
+
+        if ($fresh) {
+            Cache::forget($cacheKey);
+        }
+
         return Cache::remember(
-            sprintf('nodepilot.hetzner.server-types.%d', $credential->getKey()),
-            now()->addMinutes(10),
+            $cacheKey,
+            now()->addMinutes(2),
             function (): array {
                 $token = trim((string) ($this->credentialResolver->credentials('hetzner_cloud')['token'] ?? ''));
 
@@ -156,7 +260,7 @@ class HetznerCloudCatalogService
         return sprintf(
             '%s / %s / %s',
             $this->cpuTypeLabel((string) ($serverType['cpu_type'] ?? '')),
-            $this->categoryLabel((string) ($serverType['category'] ?? '')),
+            $this->categoryLabel($this->normalizeCategoryValue((string) ($serverType['category'] ?? ''))),
             $this->architectureLabel((string) ($serverType['architecture'] ?? '')),
         );
     }
@@ -239,7 +343,7 @@ class HetznerCloudCatalogService
 
     public function categoryLabel(string $category): string
     {
-        return match ($category) {
+        return match ($this->normalizeCategoryValue($category)) {
             'cpu_optimized' => 'Cost-optimized',
             'regular_purpose' => 'Regular performance',
             'general_purpose' => 'General purpose',
@@ -261,6 +365,14 @@ class HetznerCloudCatalogService
         return match (strtolower(trim($architecture))) {
             'arm', 'arm64', 'aarch64' => 'arm64',
             default => 'x86',
+        };
+    }
+
+    public function normalizeCategoryValue(string $category): string
+    {
+        return match (strtolower(trim($category))) {
+            'cost_optimized' => 'cpu_optimized',
+            default => strtolower(trim($category)),
         };
     }
 
@@ -296,5 +408,63 @@ class HetznerCloudCatalogService
         }
 
         return number_format($number, 1, '.', '');
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function imagesByType(string $type, bool $fresh = false): array
+    {
+        try {
+            $credential = $this->credentialResolver->active('hetzner_cloud');
+        } catch (ProvisioningException) {
+            return [];
+        }
+
+        $cacheKey = sprintf('nodepilot.hetzner.images.%s.%d', $type, $credential->getKey());
+
+        if ($fresh) {
+            Cache::forget($cacheKey);
+        }
+
+        return Cache::remember(
+            $cacheKey,
+            now()->addMinutes(2),
+            function () use ($type): array {
+                $token = trim((string) ($this->credentialResolver->credentials('hetzner_cloud')['token'] ?? ''));
+
+                if ($token === '') {
+                    return [];
+                }
+
+                $images = [];
+                $page = 1;
+
+                do {
+                    $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
+                        ->acceptJson()
+                        ->withToken($token)
+                        ->get('/images', [
+                            'type' => $type,
+                            'page' => $page,
+                            'per_page' => 50,
+                        ]);
+
+                    if ($response->failed()) {
+                        return [];
+                    }
+
+                    $payload = $response->json();
+                    $images = [
+                        ...$images,
+                        ...array_values(array_filter(Arr::get($payload, 'images', []), 'is_array')),
+                    ];
+
+                    $page = Arr::get($payload, 'meta.pagination.next_page');
+                } while (is_int($page));
+
+                return $images;
+            },
+        );
     }
 }
