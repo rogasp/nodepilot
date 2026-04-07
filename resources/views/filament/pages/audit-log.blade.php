@@ -58,20 +58,13 @@
                         <button type="button" wire:click="refreshAuditLog" class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">Refresh</button>
                     </div>
 
-                    <button type="button" x-on:click="filtersOpen = ! filtersOpen" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">
-                        <span x-text="filtersOpen ? 'Hide Filters' : 'Show Filters'"></span>
-                    </button>
+                    <div class="grid w-full grid-cols-2 gap-2 sm:w-56">
+                        <button type="button" x-on:click="filtersOpen = ! filtersOpen" class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">
+                            <span x-text="filtersOpen ? 'Hide Filters' : 'Show Filters'"></span>
+                        </button>
 
-                    <label class="flex items-center gap-2">
-                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Rows</span>
-                        <select wire:model.live="perPage" class="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200">
-                            @foreach ($this->perPageOptions() as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-
-                    <button type="button" wire:click="resetFilters" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">Reset</button>
+                        <button type="button" wire:click="resetFilters" class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">Reset</button>
+                    </div>
                 </div>
             </div>
 
@@ -185,10 +178,21 @@
                 <div>
                     Showing {{ $table['from'] }}-{{ $table['to'] }} of {{ $table['total'] }} action{{ $table['total'] === 1 ? '' : 's' }}
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <label class="flex items-center gap-2">
+                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Rows</span>
+                        <select wire:model.live="perPage" class="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200">
+                            @foreach ($this->perPageOptions() as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <div class="flex items-center gap-2">
                     <button type="button" wire:click="previousPage" @disabled(! $table['has_previous_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">Previous</button>
                     <span>Page {{ $table['current_page'] }} of {{ $table['last_page'] }}</span>
                     <button type="button" wire:click="nextPage" @disabled(! $table['has_next_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">Next</button>
+                    </div>
                 </div>
             </div>
         @endif
