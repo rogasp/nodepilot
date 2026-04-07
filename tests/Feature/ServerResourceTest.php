@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Provisioning\HetznerCloudCatalogService;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
@@ -16,6 +17,7 @@ use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
+use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\ProviderCredential;
@@ -34,7 +36,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
-use ReflectionMethod;
 use Tests\TestCase;
 
 class ServerResourceTest extends TestCase
@@ -133,27 +134,49 @@ class ServerResourceTest extends TestCase
             ->assertCanSeeTableRecords($servers);
     }
 
-    public function test_list_page_pauses_polling_while_an_action_modal_is_open(): void
+    public function test_admin_can_access_the_hetzner_provisioning_page(): void
     {
         $admin = User::factory()->admin()->create();
 
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $catalog->shouldReceive('serverTypes')->andReturn([
+            [
+                'name' => 'cpx21',
+                'description' => 'CPX 21',
+                'cpu_type' => 'shared',
+                'category' => 'regular_purpose',
+                'architecture' => 'x86',
+            ],
+        ]);
+        $catalog->shouldReceive('serverTypeRow')->andReturn([
+            'name' => 'CPX21',
+            'code' => 'cpx21',
+            'cpu_type' => 'shared',
+            'cpu_type_label' => 'Shared resources',
+            'category' => 'regular_purpose',
+            'category_label' => 'Regular performance',
+            'architecture' => 'x86',
+            'architecture_label' => 'x86',
+            'cores' => 3,
+            'memory_gb' => 4.0,
+            'disk_gb' => 80,
+            'traffic_tb' => 20.0,
+            'price_hourly_gross' => 0.02,
+            'price_monthly_gross' => 11.86,
+            'price_location' => 'FSN1',
+        ]);
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
         $this->signInToPanel($admin);
 
-        $component = Livewire::test(ListServers::class)
-            ->assertActionExists('provisionHetznerServer');
-
-        $pollingInterval = new ReflectionMethod(ListServers::class, 'getTablePollingInterval');
-        $pollingInterval->setAccessible(true);
-
-        $this->assertSame('2s', $pollingInterval->invoke($component->instance()));
-
-        $component->mountAction('provisionHetznerServer');
-
-        $this->assertNull($pollingInterval->invoke($component->instance()));
-
-        $component->unmountAction();
-
-        $this->assertSame('2s', $pollingInterval->invoke($component->instance()));
+        Livewire::test(ProvisionHetznerServer::class)
+            ->assertStatus(200)
+            ->assertSee('Server type')
+            ->assertSee('Shared resources')
+            ->assertSee('Regular performance')
+            ->assertSee('CPX21')
+            ->assertSee('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
     }
 
     public function test_admin_can_create_a_server_from_the_resource(): void
@@ -224,7 +247,17 @@ class ServerResourceTest extends TestCase
         $this->assertSame('2026-04-06 10:15:00', $server->managed_at?->format('Y-m-d H:i:s'));
     }
 
-    public function test_admin_can_provision_a_hetzner_server_from_the_list_page(): void
+    public function test_viewer_cannot_access_the_hetzner_provisioning_page(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ProvisionHetznerServer::class)
+            ->assertStatus(403);
+    }
+
+    public function test_admin_can_provision_a_hetzner_server_from_the_full_page(): void
     {
         $admin = User::factory()->admin()->create();
         $sshKey = SshKey::create([
@@ -249,6 +282,36 @@ class ServerResourceTest extends TestCase
             'is_active' => true,
         ]);
 
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $catalog->shouldReceive('serverTypes')->andReturn([
+            [
+                'name' => 'cx22',
+                'description' => 'CX 22',
+                'cpu_type' => 'shared',
+                'category' => 'regular_purpose',
+                'architecture' => 'x86',
+            ],
+        ]);
+        $catalog->shouldReceive('serverTypeRow')->andReturn([
+            'name' => 'CX22',
+            'code' => 'cx22',
+            'cpu_type' => 'shared',
+            'cpu_type_label' => 'Shared resources',
+            'category' => 'regular_purpose',
+            'category_label' => 'Regular performance',
+            'architecture' => 'x86',
+            'architecture_label' => 'x86',
+            'cores' => 2,
+            'memory_gb' => 4.0,
+            'disk_gb' => 40,
+            'traffic_tb' => 20.0,
+            'price_hourly_gross' => 0.01,
+            'price_monthly_gross' => 7.49,
+            'price_location' => 'ASH',
+        ]);
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('CX22 (CX 22)');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
         Http::fake([
             'https://api.hetzner.cloud/v1/servers' => Http::response([
                 'server' => [
@@ -270,21 +333,20 @@ class ServerResourceTest extends TestCase
 
         $this->signInToPanel($admin);
 
-        Livewire::test(ListServers::class)
-            ->callAction('provisionHetznerServer', data: [
-                'name' => 'np-app-01',
-                'inventory_slug' => 'np-app-01',
-                'environment' => 'prod',
-                'ssh_key_id' => $sshKey->getKey(),
-                'server_type' => 'cx22',
-                'image' => 'ubuntu-24.04',
-                'location' => 'fsn1',
-                'ssh_user' => 'root',
-                'runtime_telemetry_transport' => 'push',
-                'runtime_telemetry_token' => 'bootstrap-token',
-                'tags' => ['hetzner', 'prod'],
-                'description' => 'Fresh Hetzner application host',
-            ]);
+        Livewire::test(ProvisionHetznerServer::class)
+            ->set('name', 'np-app-01')
+            ->set('inventorySlug', 'np-app-01')
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('serverType', 'cx22')
+            ->set('image', 'ubuntu-24.04')
+            ->set('location', 'fsn1')
+            ->set('sshUser', 'root')
+            ->set('runtimeTelemetryTransport', 'push')
+            ->set('runtimeTelemetryToken', 'bootstrap-token')
+            ->set('tagsInput', 'hetzner, prod')
+            ->set('description', 'Fresh Hetzner application host')
+            ->call('provision');
 
         $server = Server::query()->where('slug', 'np-app-01')->firstOrFail();
 
@@ -317,7 +379,7 @@ class ServerResourceTest extends TestCase
         });
     }
 
-    public function test_provisioning_failure_does_not_create_a_misleading_inventory_record(): void
+    public function test_provisioning_failure_does_not_create_a_misleading_inventory_record_from_the_full_page(): void
     {
         $admin = User::factory()->admin()->create();
         $sshKey = SshKey::create([
@@ -332,6 +394,36 @@ class ServerResourceTest extends TestCase
             'is_active' => true,
         ]);
 
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $catalog->shouldReceive('serverTypes')->andReturn([
+            [
+                'name' => 'cx22',
+                'description' => 'CX 22',
+                'cpu_type' => 'shared',
+                'category' => 'regular_purpose',
+                'architecture' => 'x86',
+            ],
+        ]);
+        $catalog->shouldReceive('serverTypeRow')->andReturn([
+            'name' => 'CX22',
+            'code' => 'cx22',
+            'cpu_type' => 'shared',
+            'cpu_type_label' => 'Shared resources',
+            'category' => 'regular_purpose',
+            'category_label' => 'Regular performance',
+            'architecture' => 'x86',
+            'architecture_label' => 'x86',
+            'cores' => 2,
+            'memory_gb' => 4.0,
+            'disk_gb' => 40,
+            'traffic_tb' => 20.0,
+            'price_hourly_gross' => 0.01,
+            'price_monthly_gross' => 7.49,
+            'price_location' => 'ASH',
+        ]);
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('CX22 (CX 22)');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
         Http::fake([
             'https://api.hetzner.cloud/v1/servers' => Http::response([
                 'error' => [
@@ -342,18 +434,17 @@ class ServerResourceTest extends TestCase
 
         $this->signInToPanel($admin);
 
-        Livewire::test(ListServers::class)
-            ->callAction('provisionHetznerServer', data: [
-                'name' => 'np-failed-01',
-                'inventory_slug' => 'np-failed-01',
-                'environment' => 'prod',
-                'ssh_key_id' => $sshKey->getKey(),
-                'server_type' => 'cx22',
-                'image' => 'ubuntu-24.04',
-                'location' => 'fsn1',
-                'ssh_user' => 'root',
-                'runtime_telemetry_transport' => 'ssh',
-            ]);
+        Livewire::test(ProvisionHetznerServer::class)
+            ->set('name', 'np-failed-01')
+            ->set('inventorySlug', 'np-failed-01')
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('serverType', 'cx22')
+            ->set('image', 'ubuntu-24.04')
+            ->set('location', 'fsn1')
+            ->set('sshUser', 'root')
+            ->set('runtimeTelemetryTransport', 'ssh')
+            ->call('provision');
 
         $this->assertDatabaseMissing('servers', [
             'slug' => 'np-failed-01',
