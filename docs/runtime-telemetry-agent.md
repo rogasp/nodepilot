@@ -91,13 +91,13 @@ The agent:
 
 ### First-Time Bootstrap Over SSH As Root
 
-If the monitored server does not already have a local Nodepilot checkout, the first installation can be bootstrapped over SSH from the Nodepilot host as `root`.
+If the monitored server does not already have a local Nodepilot checkout, the first installation can be bootstrapped directly from the Nodepilot UI over SSH as `root`.
 
-The server view now shows a ready-made bootstrap command that:
+The `Install Push Agent` action on the server view now:
 
-- copies the installer bundle to the monitored server over `scp`
-- connects as `root`
-- runs `install.sh` with the current server slug and ingest token
+- connects to the monitored server over the configured SSH access
+- uploads the bundled agent files into `/tmp/nodepilot-runtime-telemetry-agent`
+- runs `install.sh` on the monitored server
 
 This is intended as the temporary first-install path.
 After that, the agent runs locally as the dedicated `nodepilot-agent` user.

@@ -18,7 +18,8 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('/etc/nodepilot/runtime-telemetry-agent.env', $content);
         $this->assertStringContainsString('NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL', $content);
         $this->assertStringContainsString('https://rogasp.ngrok.dev', $content);
-        $this->assertStringContainsString('first installation can be bootstrapped over SSH from the Nodepilot host as `root`', $content);
+        $this->assertStringContainsString('first installation can be bootstrapped directly from the Nodepilot UI over SSH as `root`', $content);
+        $this->assertStringContainsString('Install Push Agent', $content);
     }
 
     public function test_the_installable_agent_posts_to_nodepilot(): void

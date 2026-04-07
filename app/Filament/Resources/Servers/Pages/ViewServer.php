@@ -6,6 +6,8 @@ use App\Domain\Ssh\Exceptions\DockerContainerActionException;
 use App\Domain\Ssh\Exceptions\DockerContainerLogException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
+use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Filament\Resources\Servers\ServerResource;
@@ -71,6 +73,17 @@ class ViewServer extends ViewRecord
                 ->action(function (): void {
                     $this->runTestConnection();
                 }),
+            Action::make('installPushAgent')
+                ->label('Install Push Agent')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('primary')
+                ->requiresConfirmation()
+                ->modalHeading('Install runtime telemetry push agent')
+                ->modalDescription('Upload the bundled agent files and run the installer over SSH on the target server. This currently requires the server SSH user to be root.')
+                ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->runtime_telemetry_transport === 'push')
+                ->action(function (): void {
+                    $this->installPushAgent();
+                }),
             EditAction::make(),
         ];
     }
@@ -112,6 +125,35 @@ class ViewServer extends ViewRecord
             ->send();
 
         $this->redirect(static::getResource()::getUrl('view', ['record' => $server]));
+    }
+
+    public function installPushAgent(): void
+    {
+        $server = $this->getRecord();
+        $user = Filament::auth()->user();
+
+        $this->authorize('manageActions', $server);
+
+        try {
+            $result = app(InstallRuntimeTelemetryAgentService::class)->execute(
+                $server,
+                $user instanceof User ? $user : null,
+            );
+        } catch (InstallRuntimeTelemetryAgentException $exception) {
+            Notification::make()
+                ->title('Push agent installation failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('Push agent installed')
+            ->body(trim($result->output) !== '' ? trim($result->output) : 'The runtime telemetry push agent was installed successfully.')
+            ->success()
+            ->send();
     }
 
     /**
@@ -367,7 +409,7 @@ class ViewServer extends ViewRecord
         return [
             ['label' => 'Docker capability', 'value' => $record->has_docker ? 'Docker detected' : 'Docker not detected'],
             ['label' => 'Runtime telemetry transport', 'value' => $record->runtime_telemetry_transport === 'push' ? 'Push agent to Nodepilot' : 'SSH only'],
-            ['label' => 'Runtime telemetry ingest URL', 'value' => $record->runtime_telemetry_transport === 'push' ? route('api.runtime-telemetry.ingest', ['server' => $record->slug]) : 'Not used'],
+            ['label' => 'Runtime telemetry ingest URL', 'value' => $record->runtime_telemetry_transport === 'push' ? $this->nodepilotBaseUrl().route('api.runtime-telemetry.ingest', ['server' => $record->slug], false) : 'Not used'],
             ['label' => 'Observed status', 'value' => filled($record->last_status) ? str($record->last_status)->replace('_', ' ')->title()->value() : 'Unknown'],
             ['label' => 'Observed last seen', 'value' => $record->last_seen_at?->toDateTimeString() ?? 'Not observed yet'],
             ['label' => 'Latest snapshot contact', 'value' => $snapshot?->collected_at?->toDateTimeString() ?? 'Not collected yet'],
@@ -395,33 +437,15 @@ class ViewServer extends ViewRecord
             'base_url' => $baseUrl,
             'service_name' => 'nodepilot-runtime-telemetry-agent.service',
             'env_path' => '/etc/nodepilot/runtime-telemetry-agent.env',
+            'ssh_bootstrap_hint' => $record->ssh_user === 'root'
+                ? 'Use the Install Push Agent button to upload the bundled files and run the installer over SSH automatically.'
+                : 'Switch the server SSH user to root before using the Install Push Agent button for the first bootstrap.',
             'repo_command' => implode(" \\\n+  ", [
                 'sudo ./scripts/runtime-telemetry-agent/install.sh',
                 '--nodepilot-url '.escapeshellarg($baseUrl),
                 '--server-slug '.escapeshellarg((string) $record->slug),
                 '--token '.escapeshellarg((string) $record->runtime_telemetry_token),
                 '--interval 5',
-            ]),
-            'ssh_bootstrap_command' => implode(" && ", [
-                'mkdir -p /tmp/nodepilot-runtime-telemetry-agent',
-                sprintf(
-                    'scp scripts/runtime-telemetry-agent/install.sh scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.py scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.service root@%s:/tmp/nodepilot-runtime-telemetry-agent/',
-                    escapeshellarg((string) $record->host),
-                ),
-                sprintf(
-                    'ssh root@%s %s',
-                    escapeshellarg((string) $record->host),
-                    escapeshellarg(implode(' && ', [
-                        'cd /tmp/nodepilot-runtime-telemetry-agent',
-                        implode(' ', [
-                            './install.sh',
-                            '--nodepilot-url '.escapeshellarg($baseUrl),
-                            '--server-slug '.escapeshellarg((string) $record->slug),
-                            '--token '.escapeshellarg((string) $record->runtime_telemetry_token),
-                            '--interval 5',
-                        ]),
-                    ])),
-                ),
             ]),
         ];
     }

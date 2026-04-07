@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
+use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
 use App\Domain\Ssh\ReadOnlyServerStatusCommand;
@@ -458,11 +459,12 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Install Push Agent')
-            ->assertSee('Copy SSH bootstrap command')
+            ->assertActionExists('installPushAgent')
+            ->assertSee('Copy repo install command')
             ->assertSee('https://rogasp.ngrok.dev')
             ->assertSee('sudo ./scripts/runtime-telemetry-agent/install.sh')
-            ->assertSee('scp scripts/runtime-telemetry-agent/install.sh')
-            ->assertSee('ssh root@')
+            ->assertSee('Install Over SSH From The UI')
+            ->assertSee('upload the bundled files')
             ->assertSee('--server-slug')
             ->assertSee('push-install-host')
             ->assertSee('--token')
@@ -486,7 +488,33 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertDontSee('Install Push Agent')
             ->assertDontSee('viewer-hidden-token')
-            ->assertDontSee('Copy SSH bootstrap command');
+            ->assertDontSee('Copy repo install command');
+    }
+
+    public function test_admin_can_install_the_runtime_telemetry_push_agent_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('push-install-action-host');
+        $server->forceFill([
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'push-install-token',
+            'ssh_user' => 'root',
+        ])->save();
+
+        $service = \Mockery::mock(InstallRuntimeTelemetryAgentService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->withArgs(fn (Server $passedServer, ?User $passedUser, int $intervalSeconds = 5): bool => $passedServer->is($server) && $passedUser?->is($admin) && $intervalSeconds === 5)
+            ->andReturn(new SshExecutionResult(0, 'Installed Nodepilot runtime telemetry agent.', ''));
+        $this->app->instance(InstallRuntimeTelemetryAgentService::class, $service);
+
+        config()->set('nodepilot.runtime_telemetry.public_base_url', 'https://rogasp.ngrok.dev');
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('installPushAgent')
+            ->callAction('installPushAgent');
     }
 
     public function test_edit_page_does_not_use_runtime_metadata_as_primary_context(): void
