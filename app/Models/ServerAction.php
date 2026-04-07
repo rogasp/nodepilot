@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'error_text',
     'started_at',
     'finished_at',
+    'duration_ms',
 ])]
 class ServerAction extends Model
 {
@@ -35,6 +36,7 @@ class ServerAction extends Model
             'parameters_json' => 'array',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'duration_ms' => 'integer',
         ];
     }
 

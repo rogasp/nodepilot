@@ -30,6 +30,7 @@ class AuditLogFoundationTest extends TestCase
             'error_text',
             'started_at',
             'finished_at',
+            'duration_ms',
         ]));
     }
 
@@ -105,10 +106,14 @@ class AuditLogFoundationTest extends TestCase
         $this->assertSame(ServerAction::STATUS_SUCCEEDED, $successful->status);
         $this->assertSame('Pulled latest images.', $successful->output_text);
         $this->assertNotNull($successful->finished_at);
+        $this->assertNotNull($successful->duration_ms);
+        $this->assertGreaterThanOrEqual(1, $successful->duration_ms);
 
         $this->assertSame(ServerAction::STATUS_FAILED, $failed->status);
         $this->assertSame('Container restart timed out.', $failed->error_text);
         $this->assertSame('Restart command issued.', $failed->output_text);
         $this->assertNotNull($failed->finished_at);
+        $this->assertNotNull($failed->duration_ms);
+        $this->assertGreaterThanOrEqual(1, $failed->duration_ms);
     }
 }

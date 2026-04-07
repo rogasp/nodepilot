@@ -663,11 +663,23 @@ class ViewServer extends ViewRecord
 
     protected function formatActionDuration(ServerAction $action): string
     {
+        if ($action->duration_ms !== null) {
+            if ($action->duration_ms === 0) {
+                return '<1000 ms';
+            }
+
+            return sprintf('%d ms', $action->duration_ms);
+        }
+
         if ($action->started_at === null || $action->finished_at === null) {
             return 'In progress';
         }
 
-        $milliseconds = max(1, $action->finished_at->diffInMilliseconds($action->started_at));
+        $milliseconds = $action->finished_at->diffInMilliseconds($action->started_at);
+
+        if ($milliseconds === 0) {
+            return '<1000 ms';
+        }
 
         return sprintf('%d ms', $milliseconds);
     }
