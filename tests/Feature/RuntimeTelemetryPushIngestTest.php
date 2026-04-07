@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Server;
+use App\Models\ServerAction;
 use App\Models\ServerStatus;
 use App\Models\SshKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -56,6 +57,15 @@ class RuntimeTelemetryPushIngestTest extends TestCase
         $this->assertSame(3100, $snapshot->memory_used_mb);
         $this->assertSame('28.0.4', $snapshot->docker_version);
         $this->assertSame('online', $server->fresh()->last_status);
+
+        $action = ServerAction::query()->sole();
+
+        $this->assertSame('runtime_telemetry.push_ingest', $action->action_type);
+        $this->assertSame('runtime_telemetry', $action->target_type);
+        $this->assertSame('Push Agent', $action->target_name);
+        $this->assertSame(ServerAction::STATUS_SUCCEEDED, $action->status);
+        $this->assertNull($action->user_id);
+        $this->assertStringContainsString('"status": "accepted"', (string) $action->output_text);
     }
 
     public function test_push_endpoint_rejects_invalid_tokens(): void
