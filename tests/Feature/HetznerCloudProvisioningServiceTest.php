@@ -142,6 +142,54 @@ class HetznerCloudProvisioningServiceTest extends TestCase
         Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.hetzner.cloud/v1/ssh_keys') && $request->method() === 'GET');
     }
 
+    public function test_project_service_reuses_an_existing_key_even_when_the_public_key_comment_differs(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        $sshKey = \App\Models\SshKey::create([
+            'name' => 'Bootstrap key',
+            'slug' => 'bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaBootstrap local-comment@example',
+            'private_key_reference' => '/secure/keys/bootstrap-key',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/ssh_keys*' => Http::response([
+                'ssh_keys' => [
+                    [
+                        'id' => 1,
+                        'name' => 'some-existing-key',
+                        'fingerprint' => 'SHA256:other-format',
+                        'public_key' => 'ssh-ed25519 AAAAC3NzaBootstrap remote-comment@example',
+                    ],
+                ],
+                'meta' => [
+                    'pagination' => [
+                        'next_page' => null,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.hetzner.cloud/v1/ssh_keys') && $request->method() === 'GET');
+    }
+
     public function test_project_service_creates_a_missing_ssh_key_from_the_nodepilot_public_key(): void
     {
         ProviderCredential::create([
@@ -192,6 +240,69 @@ class HetznerCloudProvisioningServiceTest extends TestCase
         app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
 
         Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/ssh_keys' && $request->method() === 'POST' && $request['name'] === 'nodepilot-bootstrap-key' && $request['public_key'] === 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example');
+    }
+
+    public function test_project_service_treats_uniqueness_conflict_as_success_when_a_refetch_finds_the_same_key(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        $sshKey = \App\Models\SshKey::create([
+            'name' => 'Bootstrap key',
+            'slug' => 'bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/bootstrap-key',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        $getCalls = 0;
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/ssh_keys*' => function ($request) use (&$getCalls) {
+                if ($request->method() === 'GET') {
+                    $getCalls++;
+
+                    return Http::response([
+                        'ssh_keys' => $getCalls === 1
+                            ? []
+                            : [
+                                [
+                                    'id' => 55,
+                                    'name' => 'nodepilot-bootstrap-key',
+                                    'fingerprint' => 'SHA256:bootstrap-key',
+                                    'public_key' => 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example',
+                                ],
+                            ],
+                        'meta' => [
+                            'pagination' => [
+                                'next_page' => null,
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'error' => [
+                        'message' => 'SSH key not unique',
+                    ],
+                ], 400);
+            },
+        ]);
+
+        app(HetznerCloudProjectService::class)->ensureSshKeyExists($sshKey);
+
+        Http::assertSentCount(3);
     }
 
     public function test_catalog_lists_existing_private_networks(): void

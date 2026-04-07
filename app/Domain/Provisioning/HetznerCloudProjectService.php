@@ -36,6 +36,10 @@ class HetznerCloudProjectService
             ]);
 
         if ($response->failed()) {
+            if ($this->isUniquenessConflict($response) && $this->remoteKeyExists($sshKey)) {
+                return;
+            }
+
             throw new ProvisioningException($this->failureMessage($response, 'SSH key sync'));
         }
 
@@ -94,7 +98,27 @@ class HetznerCloudProjectService
 
     protected function normalizePublicKey(string $publicKey): string
     {
-        return preg_replace('/\s+/', ' ', trim($publicKey)) ?? '';
+        $normalized = preg_replace('/\s+/', ' ', trim($publicKey)) ?? '';
+        $parts = explode(' ', $normalized);
+
+        if (count($parts) < 2) {
+            return $normalized;
+        }
+
+        return sprintf('%s %s', $parts[0], $parts[1]);
+    }
+
+    protected function remoteKeyExists(SshKey $sshKey): bool
+    {
+        return collect($this->sshKeys())
+            ->contains(fn (array $remoteKey): bool => $this->matchesRemoteSshKey($remoteKey, $sshKey));
+    }
+
+    protected function isUniquenessConflict($response): bool
+    {
+        $message = strtolower(trim((string) Arr::get($response->json(), 'error.message')));
+
+        return $message !== '' && str_contains($message, 'not unique');
     }
 
     protected function remoteSshKeyName(SshKey $sshKey): string
