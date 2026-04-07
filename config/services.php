@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'hetzner_cloud' => [
+        'base_url' => env('HETZNER_CLOUD_BASE_URL', 'https://api.hetzner.cloud/v1'),
+    ],
+
 ];

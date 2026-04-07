@@ -2,14 +2,19 @@
 
 namespace App\Providers;
 
+use App\Domain\Provisioning\Drivers\HetznerCloudProvisioningDriver;
+use App\Domain\Provisioning\ProviderRegistry;
+use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Ssh\CommandTransportResolver;
 use App\Domain\Ssh\HybridSshCommandRunner;
 use App\Domain\Ssh\ProcessSshCommandRunner;
 use App\Domain\Ssh\SshCommandRunner;
 use App\Models\DockerProject;
+use App\Models\ProviderCredential;
 use App\Models\Server;
 use App\Models\SshKey;
 use App\Policies\DockerProjectPolicy;
+use App\Policies\ProviderCredentialPolicy;
 use App\Policies\ServerPolicy;
 use App\Policies\SshKeyPolicy;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +40,17 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ProcessSshCommandRunner::class);
         $this->app->tag([ProcessSshCommandRunner::class], 'nodepilot.command_transport_drivers');
 
+        $this->app->singleton(HetznerCloudProvisioningDriver::class);
+        $this->app->tag([HetznerCloudProvisioningDriver::class], 'nodepilot.provider_drivers');
+
+        $this->app->singleton(ProviderRegistry::class, function ($app): ProviderRegistry {
+            return new ProviderRegistry($app->tagged('nodepilot.provider_drivers'));
+        });
+
+        $this->app->singleton(ProvisioningManager::class, function ($app): ProvisioningManager {
+            return new ProvisioningManager($app->make(ProviderRegistry::class));
+        });
+
         $this->app->bind(SshCommandRunner::class, function ($app): SshCommandRunner {
             return new HybridSshCommandRunner(
                 drivers: $app->tagged('nodepilot.command_transport_drivers'),
@@ -49,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(DockerProject::class, DockerProjectPolicy::class);
+        Gate::policy(ProviderCredential::class, ProviderCredentialPolicy::class);
         Gate::policy(Server::class, ServerPolicy::class);
         Gate::policy(SshKey::class, SshKeyPolicy::class);
     }

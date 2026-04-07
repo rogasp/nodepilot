@@ -2,8 +2,8 @@
 
 namespace App\Domain\Provisioning;
 
+use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Models\ProviderCredential;
-use RuntimeException;
 
 class ProviderCredentialResolver
 {
@@ -16,7 +16,7 @@ class ProviderCredentialResolver
             ->first();
 
         if (! $credential instanceof ProviderCredential) {
-            throw new RuntimeException(sprintf('No active provider credential is configured for [%s].', $providerKey));
+            throw new ProvisioningException(sprintf('No active provider credential is configured for [%s].', $providerKey));
         }
 
         return $credential;
