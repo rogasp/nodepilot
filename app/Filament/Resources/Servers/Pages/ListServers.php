@@ -29,6 +29,26 @@ class ListServers extends ListRecords
 {
     protected static string $resource = ServerResource::class;
 
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>  $context
+     */
+    public function mountAction(string $name, array $arguments = [], array $context = []): mixed
+    {
+        $result = parent::mountAction($name, $arguments, $context);
+
+        $this->forceRender();
+
+        return $result;
+    }
+
+    public function unmountAction(bool $canCancelParentActions = true): void
+    {
+        parent::unmountAction($canCancelParentActions);
+
+        $this->forceRender();
+    }
+
     protected function getTablePollingInterval(): ?string
     {
         if (filled($this->mountedActions)) {
