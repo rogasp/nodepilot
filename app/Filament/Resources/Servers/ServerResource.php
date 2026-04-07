@@ -244,7 +244,7 @@ class ServerResource extends Resource
         return sprintf('%s: %.1f%% used', $snapshot->mount_point, $usagePercent);
     }
 
-    protected static function getInlineSshKeyAction(): Action
+    public static function getInlineSshKeyAction(): Action
     {
         return Action::make('createSshKey')
             ->label('New SSH key')

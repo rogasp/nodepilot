@@ -18,6 +18,7 @@ use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
+use App\Models\ProviderCredential;
 use App\Models\ContainerSnapshot;
 use App\Models\DockerProject;
 use App\Models\Server;
@@ -28,6 +29,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
@@ -196,6 +198,142 @@ class ServerResourceTest extends TestCase
         $this->assertSame(['region' => 'fsn1', 'image' => 'ubuntu-24.04'], $server->provider_metadata_json);
         $this->assertSame('2026-04-06 10:00:00', $server->provisioned_at?->format('Y-m-d H:i:s'));
         $this->assertSame('2026-04-06 10:15:00', $server->managed_at?->format('Y-m-d H:i:s'));
+    }
+
+    public function test_admin_can_provision_a_hetzner_server_from_the_list_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Hetzner bootstrap key',
+            'slug' => 'hetzner-bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:hetzner-bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaHetznerBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/hetzner-bootstrap',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers' => Http::response([
+                'server' => [
+                    'id' => 123456,
+                    'name' => 'np-app-01',
+                    'server_type' => ['name' => 'cx22'],
+                    'image' => ['name' => 'ubuntu-24.04'],
+                    'public_net' => [
+                        'ipv4' => ['ip' => '203.0.113.21'],
+                        'ipv6' => ['ip' => '2001:db8::21'],
+                    ],
+                    'private_net' => [],
+                    'datacenter' => [
+                        'location' => ['name' => 'fsn1'],
+                    ],
+                ],
+            ], 201),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ListServers::class)
+            ->callAction('provisionHetznerServer', data: [
+                'name' => 'np-app-01',
+                'inventory_slug' => 'np-app-01',
+                'environment' => 'prod',
+                'ssh_key_id' => $sshKey->getKey(),
+                'server_type' => 'cx22',
+                'image' => 'ubuntu-24.04',
+                'location' => 'fsn1',
+                'ssh_user' => 'root',
+                'runtime_telemetry_transport' => 'push',
+                'runtime_telemetry_token' => 'bootstrap-token',
+                'tags' => ['hetzner', 'prod'],
+                'description' => 'Fresh Hetzner application host',
+            ]);
+
+        $server = Server::query()->where('slug', 'np-app-01')->firstOrFail();
+
+        $this->assertSame('np-app-01', $server->name);
+        $this->assertSame('hetzner_cloud', $server->provisioning_source);
+        $this->assertSame('123456', $server->provider_server_id);
+        $this->assertSame('awaiting_ssh', $server->provisioning_state);
+        $this->assertSame('203.0.113.21', $server->host);
+        $this->assertSame(22, $server->port);
+        $this->assertSame('root', $server->ssh_user);
+        $this->assertSame($sshKey->getKey(), $server->ssh_key_id);
+        $this->assertSame('push', $server->runtime_telemetry_transport);
+        $this->assertSame('bootstrap-token', $server->runtime_telemetry_token);
+        $this->assertSame('prod', $server->environment);
+        $this->assertSame(['hetzner', 'prod'], $server->tags);
+        $this->assertNotNull($server->provisioned_at);
+        $this->assertSame('ubuntu-24.04', $server->provider_metadata_json['image']['name'] ?? null);
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->getKey(),
+            'user_id' => $admin->getKey(),
+            'action_type' => 'server.provision',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+        ]);
+
+        Http::assertSent(function ($request): bool {
+            return $request->url() === 'https://api.hetzner.cloud/v1/servers'
+                && $request->hasHeader('Authorization', 'Bearer hcloud-secret-token')
+                && $request['ssh_keys'] === ['SHA256:hetzner-bootstrap-key'];
+        });
+    }
+
+    public function test_provisioning_failure_does_not_create_a_misleading_inventory_record(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Hetzner bootstrap key',
+            'slug' => 'hetzner-bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:hetzner-bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaHetznerBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/hetzner-bootstrap',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers' => Http::response([
+                'error' => [
+                    'message' => 'invalid input',
+                ],
+            ], 422),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ListServers::class)
+            ->callAction('provisionHetznerServer', data: [
+                'name' => 'np-failed-01',
+                'inventory_slug' => 'np-failed-01',
+                'environment' => 'prod',
+                'ssh_key_id' => $sshKey->getKey(),
+                'server_type' => 'cx22',
+                'image' => 'ubuntu-24.04',
+                'location' => 'fsn1',
+                'ssh_user' => 'root',
+                'runtime_telemetry_transport' => 'ssh',
+            ]);
+
+        $this->assertDatabaseMissing('servers', [
+            'slug' => 'np-failed-01',
+        ]);
     }
 
     public function test_admin_can_generate_an_ssh_key_inline_from_the_server_form(): void

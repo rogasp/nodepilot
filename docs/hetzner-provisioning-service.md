@@ -67,9 +67,30 @@ The later admin provisioning flow should build on this boundary instead of bypas
 
 This step does not yet:
 
-- register the created machine in `servers`
 - create a provisioning request history model
-- expose a Filament UI for creating Hetzner servers
 - support non-create provider actions such as rebuild, delete, or resize
+
+## Admin Provisioning Flow
+
+Nodepilot now exposes an admin-only Hetzner provisioning action from the Servers list.
+
+The current operator flow:
+
+- collects reviewed Hetzner create input in Filament
+- requires a Nodepilot SSH key and sends that fingerprint to Hetzner during creation
+- registers the created machine directly into `servers`
+- stores provider metadata on the server record
+- sets the initial provisioning state to `awaiting_ssh`
+- records a `server.provision` audit log entry on success
+
+After the server is created, the next operator step is to open the server record and run the normal SSH connectivity/bootstrap checks.
+
+## Current Limitations
+
+This step still does not:
+
+- create a provisioning request history model separate from server audit events
+- support non-create provider actions such as rebuild, delete, or resize
+- recover automatically if the remote provider creates the server but local inventory registration fails afterwards
 
 Those follow-up steps belong to later provisioning issues.
