@@ -10,7 +10,7 @@ class InstallRuntimeTelemetryAgentService
 {
     public function __construct(private readonly SshExecutionService $executionService) {}
 
-    public function execute(Server $server, ?User $user = null, int $intervalSeconds = 5): SshExecutionResult
+    public function execute(Server $server, ?User $user = null, int $intervalSeconds = 60): SshExecutionResult
     {
         if ($server->runtime_telemetry_transport !== 'push') {
             throw new InstallRuntimeTelemetryAgentException('The runtime telemetry push agent can only be installed for push-enabled servers.');

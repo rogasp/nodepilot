@@ -13,7 +13,7 @@ AGENT_PATH="${INSTALL_DIR}/nodepilot-runtime-telemetry-agent.py"
 NODEPILOT_URL=""
 SERVER_SLUG=""
 TOKEN=""
-INTERVAL_SECONDS="5"
+INTERVAL_SECONDS="60"
 TIMEOUT_SECONDS="5"
 
 usage() {
@@ -23,7 +23,7 @@ Usage:
     --nodepilot-url https://nodepilot.example.com \
     --server-slug my-server \
     --token my-ingest-token \
-    [--interval 5] \
+        [--interval 60] \
     [--timeout 5]
 USAGE
 }

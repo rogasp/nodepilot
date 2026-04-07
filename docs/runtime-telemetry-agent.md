@@ -111,7 +111,7 @@ sudo ./scripts/runtime-telemetry-agent/install.sh \
   --nodepilot-url https://nodepilot.example.com \
   --server-slug my-server \
   --token your-ingest-token \
-  --interval 5
+  --interval 60
 ```
 
 This installer will:

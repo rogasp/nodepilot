@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 TOKEN = os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_TOKEN", "")
 NODEPILOT_URL = os.environ.get("NODEPILOT_URL", "")
 SERVER_SLUG = os.environ.get("NODEPILOT_SERVER_SLUG", "")
-INTERVAL_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_INTERVAL", "5"))
+INTERVAL_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_INTERVAL", "60"))
 TIMEOUT_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_TIMEOUT", "5"))
 
 

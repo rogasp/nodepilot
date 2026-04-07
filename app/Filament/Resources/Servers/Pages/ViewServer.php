@@ -445,7 +445,7 @@ class ViewServer extends ViewRecord
                 '--nodepilot-url '.escapeshellarg($baseUrl),
                 '--server-slug '.escapeshellarg((string) $record->slug),
                 '--token '.escapeshellarg((string) $record->runtime_telemetry_token),
-                '--interval 5',
+                '--interval 60',
             ]),
         ];
     }

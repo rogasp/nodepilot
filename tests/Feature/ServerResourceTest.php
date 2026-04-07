@@ -504,7 +504,7 @@ class ServerResourceTest extends TestCase
         $service = \Mockery::mock(InstallRuntimeTelemetryAgentService::class);
         $service->shouldReceive('execute')
             ->once()
-            ->withArgs(fn (Server $passedServer, ?User $passedUser, int $intervalSeconds = 5): bool => $passedServer->is($server) && $passedUser?->is($admin) && $intervalSeconds === 5)
+            ->withArgs(fn (Server $passedServer, ?User $passedUser, int $intervalSeconds = 60): bool => $passedServer->is($server) && $passedUser?->is($admin) && $intervalSeconds === 60)
             ->andReturn(new SshExecutionResult(0, 'Installed Nodepilot runtime telemetry agent.', ''));
         $this->app->instance(InstallRuntimeTelemetryAgentService::class, $service);
 
