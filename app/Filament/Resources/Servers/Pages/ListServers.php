@@ -110,23 +110,53 @@ class ListServers extends ListRecords
                             ->all())
                         ->suffixAction(ServerResource::getInlineSshKeyAction(), true)
                         ->helperText('The selected Nodepilot SSH key fingerprint is sent to Hetzner. The same public key must already exist in the Hetzner account.'),
-                    TextInput::make('server_type')
+                    Select::make('server_type')
+                        ->label('Server type')
                         ->required()
-                        ->datalist(['cx22', 'cx32', 'cx42', 'cpx11', 'cpx21', 'cpx31'])
-                        ->maxLength(255),
-                    TextInput::make('image')
+                        ->searchable()
+                        ->preload()
+                        ->options([
+                            'cx22' => 'CX22',
+                            'cx32' => 'CX32',
+                            'cx42' => 'CX42',
+                            'cpx11' => 'CPX11',
+                            'cpx21' => 'CPX21',
+                            'cpx31' => 'CPX31',
+                        ]),
+                    Select::make('image')
+                        ->label('Image')
                         ->required()
-                        ->datalist(['ubuntu-24.04', 'ubuntu-22.04', 'debian-12', 'debian-13'])
-                        ->maxLength(255),
-                    TextInput::make('location')
+                        ->searchable()
+                        ->preload()
+                        ->options([
+                            'ubuntu-24.04' => 'Ubuntu 24.04',
+                            'ubuntu-22.04' => 'Ubuntu 22.04',
+                            'debian-12' => 'Debian 12',
+                            'debian-13' => 'Debian 13',
+                        ]),
+                    Select::make('location')
                         ->label('Hetzner location')
-                        ->datalist(['fsn1', 'nbg1', 'hel1', 'ash', 'hil'])
-                        ->maxLength(255)
+                        ->searchable()
+                        ->preload()
+                        ->options([
+                            'fsn1' => 'FSN1',
+                            'nbg1' => 'NBG1',
+                            'hel1' => 'HEL1',
+                            'ash' => 'ASH',
+                            'hil' => 'HIL',
+                        ])
                         ->helperText('Provide either a location or a datacenter.'),
-                    TextInput::make('datacenter')
+                    Select::make('datacenter')
                         ->label('Hetzner datacenter')
-                        ->datalist(['fsn1-dc14', 'nbg1-dc3', 'hel1-dc2', 'ash-dc1', 'hil-dc1'])
-                        ->maxLength(255),
+                        ->searchable()
+                        ->preload()
+                        ->options([
+                            'fsn1-dc14' => 'FSN1-DC14',
+                            'nbg1-dc3' => 'NBG1-DC3',
+                            'hel1-dc2' => 'HEL1-DC2',
+                            'ash-dc1' => 'ASH-DC1',
+                            'hil-dc1' => 'HIL-DC1',
+                        ]),
                     TextInput::make('ssh_user')
                         ->required()
                         ->default('root')
