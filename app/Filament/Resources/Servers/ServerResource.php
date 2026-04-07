@@ -245,7 +245,7 @@ class ServerResource extends Resource
         return sprintf('%s: %.1f%% used', $snapshot->mount_point, $usagePercent);
     }
 
-    public static function getInlineSshKeyAction(): Action
+    public static function getInlineSshKeyAction(string $statePath = 'data.ssh_key_id'): Action
     {
         return Action::make('createSshKey')
             ->label('New SSH key')
@@ -293,7 +293,7 @@ class ServerResource extends Resource
                             ->columnSpanFull(),
                     ]),
             ])
-            ->action(function (array $data, $livewire): void {
+            ->action(function (array $data, $livewire) use ($statePath): void {
                 $generated = app(SshKeyProvisioner::class)->generate(
                     slug: $data['slug'],
                     algorithm: $data['algorithm'],
@@ -301,7 +301,7 @@ class ServerResource extends Resource
 
                 $sshKey = SshKey::create(array_merge($data, $generated));
 
-                $livewire->data['ssh_key_id'] = $sshKey->getKey();
+                data_set($livewire, $statePath, $sshKey->getKey());
             });
     }
 

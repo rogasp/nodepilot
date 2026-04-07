@@ -285,14 +285,7 @@
                 </div>
 
                 <div>
-                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Nodepilot SSH key</label>
-                    <select wire:model="sshKeyId" class="mt-1 w-full rounded-xl border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white">
-                        <option value="">Select a key</option>
-                        @foreach ($this->sshKeyOptions() as $value => $label)
-                            <option value="{{ $value }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    @error('sshKeyId')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
+                    {{ $this->form }}
                 </div>
             </div>
         </section>

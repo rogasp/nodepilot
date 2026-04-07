@@ -12,16 +12,22 @@ use App\Models\Server;
 use App\Models\SshKey;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
 
-class ProvisionHetznerServer extends Page
+class ProvisionHetznerServer extends Page implements HasForms
 {
+    use InteractsWithForms;
+
     protected static string $resource = ServerResource::class;
 
     protected string $view = 'filament.resources.servers.pages.provision-hetzner-server';
@@ -81,7 +87,24 @@ class ProvisionHetznerServer extends Page
             $this->runtimeTelemetryToken = Str::random(64);
         }
 
+        $this->form->fill();
+
         $this->normalizeFilters();
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('sshKeyId')
+                    ->label('SSH key')
+                    ->options($this->sshKeyOptions())
+                    ->searchable()
+                    ->preload()
+                    ->required()
+                    ->suffixAction(ServerResource::getInlineSshKeyAction('sshKeyId'), true)
+                    ->helperText('Select a stored SSH key record or create a new one inline. You can review the public key afterwards in SSH Keys. Password authentication is intentionally unsupported.'),
+            ]);
     }
 
     protected function getHeaderActions(): array

@@ -929,6 +929,55 @@ class ServerResourceTest extends TestCase
         $this->assertTrue($sshKey->generated_by_system);
     }
 
+    public function test_admin_can_generate_an_ssh_key_inline_from_the_hetzner_provisioning_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $catalog->shouldReceive('serverTypes')->andReturn([]);
+        $catalog->shouldReceive('systemImages')->andReturn([]);
+        $catalog->shouldReceive('appImages')->andReturn([]);
+        $catalog->shouldReceive('networks')->andReturn([]);
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $provisioner = \Mockery::mock(SshKeyProvisioner::class);
+        $provisioner->shouldReceive('generate')
+            ->once()
+            ->with('inline-provision-key', 'ed25519')
+            ->andReturn([
+                'fingerprint' => 'SHA256:inline-provision-key',
+                'public_key' => 'ssh-ed25519 AAAAC3NzaProvision inline@example',
+                'private_key_reference' => '/srv/nodepilot/managed-ssh-keys/inline-provision-key',
+                'storage_driver' => 'system_path',
+                'generated_by_system' => true,
+            ]);
+
+        $this->app->instance(SshKeyProvisioner::class, $provisioner);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ProvisionHetznerServer::class)
+            ->mountFormComponentAction('sshKeyId', 'createSshKey')
+            ->setFormComponentActionData([
+                'name' => 'Inline provision key',
+                'algorithm' => 'ed25519',
+                'is_active' => true,
+            ])
+            ->assertSchemaStateSet([
+                'slug' => 'inline-provision-key',
+            ])
+            ->callMountedFormComponentAction()
+            ->assertSet('sshKeyId', (string) SshKey::query()->value('id'));
+
+        $sshKey = SshKey::query()->firstOrFail();
+
+        $this->assertSame('Inline provision key', $sshKey->name);
+        $this->assertSame('SHA256:inline-provision-key', $sshKey->fingerprint);
+        $this->assertSame('/srv/nodepilot/managed-ssh-keys/inline-provision-key', $sshKey->private_key_reference);
+        $this->assertTrue($sshKey->generated_by_system);
+    }
+
     public function test_admin_can_update_a_server_from_the_resource(): void
     {
         $admin = User::factory()->admin()->create();
