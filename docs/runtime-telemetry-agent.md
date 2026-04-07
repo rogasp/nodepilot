@@ -49,6 +49,8 @@ NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL=https://rogasp.ngrok.dev
 
 This setting is intentionally separate from `APP_URL` so the agent can use a Contabo-only ingress URL without changing the rest of the application.
 
+When the agent targets an `ngrok` hostname, it automatically sends an `ngrok-skip-browser-warning: true` header together with a dedicated `User-Agent` so that machine-to-machine push traffic is less likely to be blocked by the ingress layer.
+
 ## Expected Push Payload
 
 The monitored server must send a JSON object with these fields:

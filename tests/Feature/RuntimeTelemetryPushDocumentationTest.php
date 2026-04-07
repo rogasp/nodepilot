@@ -30,6 +30,8 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('/api/servers/', $content);
         $this->assertStringContainsString('Authorization', $content);
         $this->assertStringContainsString('Push failed with HTTP', $content);
+        $this->assertStringContainsString('ngrok-skip-browser-warning', $content);
+        $this->assertStringContainsString('NodepilotRuntimeTelemetryAgent/1.0', $content);
     }
 
     public function test_the_install_bundle_includes_a_systemd_service_and_installer(): void

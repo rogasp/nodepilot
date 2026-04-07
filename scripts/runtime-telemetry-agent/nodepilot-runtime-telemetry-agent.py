@@ -6,6 +6,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from urllib import error, request
+from urllib.parse import urlparse
 
 
 TOKEN = os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_TOKEN", "")
@@ -67,6 +68,12 @@ def build_endpoint() -> str:
     return f"{NODEPILOT_URL.rstrip('/')}/api/servers/{SERVER_SLUG}/runtime-telemetry"
 
 
+def uses_ngrok(endpoint: str) -> bool:
+    hostname = urlparse(endpoint).hostname or ""
+
+    return hostname.endswith("ngrok.dev") or ".ngrok." in hostname
+
+
 def collect_payload() -> dict[str, int | float | str]:
     uptime_seconds = read_uptime_seconds()
     cpu_load_1, cpu_load_5, cpu_load_15 = read_load()
@@ -92,10 +99,14 @@ def push_once(endpoint: str) -> None:
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
+        "User-Agent": "NodepilotRuntimeTelemetryAgent/1.0",
     }
 
     if TOKEN:
         headers["Authorization"] = f"Bearer {TOKEN}"
+
+    if uses_ngrok(endpoint):
+        headers["ngrok-skip-browser-warning"] = "true"
 
     response = request.urlopen(
         request.Request(endpoint, data=body, headers=headers, method="POST"),
