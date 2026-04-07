@@ -80,6 +80,7 @@ The local Sail stack now includes dedicated long-running services for both respo
 
 - `queue` runs `php artisan queue:work --sleep=1 --tries=1 --timeout=0`
 - `scheduler` runs `php artisan schedule:work --no-interaction`
+- both services now use `restart: unless-stopped` so they recover automatically if the worker process exits
 
 That means `./vendor/bin/sail up -d` is enough to keep background refresh advancing locally, as long as the containers are actually up.
 

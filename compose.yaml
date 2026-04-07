@@ -48,6 +48,7 @@ services:
             - '.:/var/www/html'
         networks:
             - sail
+        restart: unless-stopped
         depends_on:
             - pgsql
             - redis
@@ -70,6 +71,7 @@ services:
             - '.:/var/www/html'
         networks:
             - sail
+        restart: unless-stopped
         depends_on:
             - pgsql
             - redis
