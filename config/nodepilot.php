@@ -6,6 +6,7 @@ return [
     ],
 
     'operations' => [
+        'compose_project' => env('NODEPILOT_COMPOSE_PROJECT', 'nodepilot'),
         'services' => [
             'queue' => [
                 'label' => 'Queue Worker',

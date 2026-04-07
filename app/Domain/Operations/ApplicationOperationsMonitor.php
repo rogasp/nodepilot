@@ -142,7 +142,7 @@ class ApplicationOperationsMonitor
 
         return collect(preg_split('/\r?\n/', $trimmed) ?: [])
             ->map(static fn (string $line): mixed => json_decode($line, true))
-            ->filter('is_array')
+            ->filter(static fn (mixed $decoded): bool => is_array($decoded))
             ->values()
             ->all();
     }
@@ -264,7 +264,13 @@ class ApplicationOperationsMonitor
 
     private function runComposeCommand(array $arguments): string
     {
-        $process = new Process(['docker', 'compose', ...$arguments], base_path());
+        $process = new Process([
+            'docker',
+            'compose',
+            '--project-name',
+            (string) config('nodepilot.operations.compose_project', 'nodepilot'),
+            ...$arguments,
+        ], base_path());
         $process->setTimeout(15);
         $process->run();
 

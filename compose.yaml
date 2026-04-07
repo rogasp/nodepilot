@@ -1,11 +1,11 @@
 services:
     laravel.test:
         build:
-            context: './vendor/laravel/sail/runtimes/8.5'
-            dockerfile: Dockerfile
+            context: '.'
+            dockerfile: docker/sail/Dockerfile
             args:
                 WWWGROUP: '${WWWGROUP}'
-        image: 'sail-8.5/app'
+        image: 'nodepilot-sail-web'
         extra_hosts:
             - 'host.docker.internal:host-gateway'
         ports:
@@ -17,8 +17,12 @@ services:
             XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
             XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
             IGNITION_LOCAL_SITES_PATH: '${PWD}'
+            NODEPILOT_COMPOSE_PROJECT: '${NODEPILOT_COMPOSE_PROJECT:-nodepilot}'
         volumes:
             - '.:/var/www/html'
+            - '/var/run/docker.sock:/var/run/docker.sock'
+        group_add:
+            - '${DOCKER_GID:-989}'
         networks:
             - sail
         depends_on:
