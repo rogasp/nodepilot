@@ -75,10 +75,29 @@ class ApplicationOperationsWidgetTest extends TestCase
         $this->assertFalse(ApplicationOperationsWidget::canView());
     }
 
+    public function test_controls_still_render_when_compose_control_is_reported_unavailable(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->once()
+            ->andReturn($this->snapshot(composeControlAvailable: false));
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->assertSee('Start')
+            ->assertSee('Restart')
+            ->assertSee('Manual Start')
+            ->assertSee('Manual Restart');
+    }
+
     /**
      * @return array<string, mixed>
      */
-    private function snapshot(): array
+    private function snapshot(bool $composeControlAvailable = true): array
     {
         return [
             'services' => [
@@ -115,8 +134,8 @@ class ApplicationOperationsWidgetTest extends TestCase
             'alerts' => [
                 ['message' => 'There are 12 queued jobs waiting to be processed.', 'color' => 'warning'],
             ],
-            'compose_control_available' => true,
-            'compose_error' => null,
+            'compose_control_available' => $composeControlAvailable,
+            'compose_error' => $composeControlAvailable ? null : 'Docker Compose control unavailable from the app runtime.',
             'updated_at' => '2026-04-07 14:00:12',
         ];
     }

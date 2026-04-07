@@ -79,19 +79,17 @@
                             </div>
 
                             <div class="flex flex-wrap gap-2">
-                                @if ($composeControlAvailable)
-                                    <button
-                                        type="button"
-                                        wire:click="startService('{{ $service['key'] }}')"
-                                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20"
-                                    >Start</button>
+                                <button
+                                    type="button"
+                                    wire:click="startService('{{ $service['key'] }}')"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20"
+                                >Start</button>
 
-                                    <button
-                                        type="button"
-                                        wire:click="restartService('{{ $service['key'] }}')"
-                                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
-                                    >Restart</button>
-                                @endif
+                                <button
+                                    type="button"
+                                    wire:click="restartService('{{ $service['key'] }}')"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                >Restart</button>
                             </div>
                         </div>
 
