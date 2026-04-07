@@ -1,5 +1,29 @@
 <x-filament-widgets::widget>
     <div class="space-y-6">
+        @switch($this->activePollingInterval())
+            @case('1s')
+                <div class="hidden" wire:poll.1s="refreshMonitor"></div>
+                @break
+            @case('2s')
+                <div class="hidden" wire:poll.2s="refreshMonitor"></div>
+                @break
+            @case('5s')
+                <div class="hidden" wire:poll.5s="refreshMonitor"></div>
+                @break
+            @case('10s')
+                <div class="hidden" wire:poll.10s="refreshMonitor"></div>
+                @break
+            @case('20s')
+                <div class="hidden" wire:poll.20s="refreshMonitor"></div>
+                @break
+            @case('60s')
+                <div class="hidden" wire:poll.60s="refreshMonitor"></div>
+                @break
+            @case('120s')
+                <div class="hidden" wire:poll.120s="refreshMonitor"></div>
+                @break
+        @endswitch
+
         <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
@@ -8,13 +32,39 @@
                     @if ($updatedAt)
                         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Updated at {{ $updatedAt }}</p>
                     @endif
+                    <p class="mt-2 text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $this->refreshStatusLabel() }}</p>
                 </div>
 
-                <button
-                    type="button"
-                    wire:click="refreshMonitor"
-                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
-                >Refresh</button>
+                <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Refresh</span>
+                        <select
+                            wire:model.live="refreshInterval"
+                            class="min-h-11 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition dark:border-white/10 dark:bg-white/5 dark:text-gray-200"
+                        >
+                            @foreach ($this->refreshIntervalOptions() as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <button
+                        type="button"
+                        wire:click="toggleAutoRefresh"
+                        @disabled($refreshInterval === 'manual')
+                        class="inline-flex min-h-11 items-center justify-center rounded-full border px-4 py-2 text-sm font-medium transition {{ $refreshInterval === 'manual'
+                            ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-white/10 dark:bg-white/5 dark:text-gray-500'
+                            : ($autoRefreshRunning
+                                ? 'border-amber-300 bg-white text-amber-700 hover:bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20'
+                                : 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20') }}"
+                    >{{ $autoRefreshRunning ? 'Pause' : 'Play' }}</button>
+
+                    <button
+                        type="button"
+                        wire:click="refreshMonitor"
+                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                    >Refresh</button>
+                </div>
             </div>
 
             <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -87,6 +137,12 @@
 
                                 <button
                                     type="button"
+                                    wire:click="stopService('{{ $service['key'] }}')"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 transition hover:bg-rose-50 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20"
+                                >Stop</button>
+
+                                <button
+                                    type="button"
                                     wire:click="restartService('{{ $service['key'] }}')"
                                     class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
                                 >Restart</button>
@@ -94,7 +150,7 @@
                         </div>
 
                         @if (! $composeControlAvailable)
-                            <div class="mt-4 grid gap-3 md:grid-cols-2">
+                            <div class="mt-4 grid gap-3 md:grid-cols-3">
                                 <div>
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Manual Start</div>
                                     <pre class="mt-2 overflow-x-auto rounded-xl bg-gray-950 px-4 py-3 text-xs leading-6 text-gray-100"><code>{{ $service['manual_start_command'] }}</code></pre>
@@ -103,6 +159,11 @@
                                 <div>
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Manual Restart</div>
                                     <pre class="mt-2 overflow-x-auto rounded-xl bg-gray-950 px-4 py-3 text-xs leading-6 text-gray-100"><code>{{ $service['manual_restart_command'] }}</code></pre>
+                                </div>
+
+                                <div>
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Manual Stop</div>
+                                    <pre class="mt-2 overflow-x-auto rounded-xl bg-gray-950 px-4 py-3 text-xs leading-6 text-gray-100"><code>{{ $service['manual_stop_command'] }}</code></pre>
                                 </div>
                             </div>
                         @endif

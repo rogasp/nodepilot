@@ -35,7 +35,7 @@ class ViewServer extends ViewRecord
 
     protected const STATUS_STALE_AFTER_MINUTES = 15;
 
-    protected const LIVE_REFRESH_INTERVAL = '10s';
+    protected const LIVE_REFRESH_INTERVAL = '2s';
 
     public bool $isContainerLogsModalOpen = false;
 

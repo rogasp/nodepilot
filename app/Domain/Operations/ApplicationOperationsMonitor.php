@@ -35,6 +35,7 @@ class ApplicationOperationsMonitor
                     'health' => $this->serviceHealth($serviceKey, $heartbeatAt, $healthyWithinSeconds, $composeState, $metrics),
                     'manual_start_command' => sprintf('docker compose up -d %s', $composeService),
                     'manual_restart_command' => sprintf('docker compose restart %s', $composeService),
+                    'manual_stop_command' => sprintf('docker compose stop %s', $composeService),
                 ];
             })
             ->values()
@@ -62,6 +63,13 @@ class ApplicationOperationsMonitor
         $composeService = $this->composeServiceName($serviceKey);
 
         $this->runComposeCommand(['restart', $composeService]);
+    }
+
+    public function stop(string $serviceKey): void
+    {
+        $composeService = $this->composeServiceName($serviceKey);
+
+        $this->runComposeCommand(['stop', $composeService]);
     }
 
     private function queueMetrics(): array
@@ -264,9 +272,16 @@ class ApplicationOperationsMonitor
 
     private function runComposeCommand(array $arguments): string
     {
+        $projectDirectory = (string) config('nodepilot.operations.compose_working_dir', base_path());
+        $composeFile = rtrim($projectDirectory, '/').'/compose.yaml';
+
         $process = new Process([
             'docker',
             'compose',
+            '--project-directory',
+            $projectDirectory,
+            '--file',
+            $composeFile,
             '--project-name',
             (string) config('nodepilot.operations.compose_project', 'nodepilot'),
             ...$arguments,

@@ -354,7 +354,7 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Inventory')
             ->assertSee('Latest Status')
-            ->assertSeeHtml('wire:poll.visible.10s="refreshLiveData"')
+            ->assertSeeHtml('wire:poll.visible.2s="refreshLiveData"')
             ->assertSee('Runtime Metadata')
             ->assertSee('Docker Containers')
             ->assertSee('Fresh')
@@ -840,7 +840,7 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($viewer);
 
         Livewire::test(ListServers::class)
-            ->assertSeeHtml('wire:poll.10s')
+            ->assertSeeHtml('wire:poll.2s')
             ->assertSee('Stale')
             ->assertSee('2026-04-06 11:15:00');
     }

@@ -47,23 +47,78 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('Queued Jobs')
             ->assertSee('Failed Jobs')
             ->assertSee('12')
+            ->assertSee('Manual')
+            ->assertSee('Play')
             ->assertSee('Restart');
     }
 
-    public function test_admin_can_start_and_restart_managed_services_from_the_widget(): void
+    public function test_admin_can_configure_manual_and_auto_refresh_for_the_widget(): void
     {
         $admin = User::factory()->admin()->create();
         $this->signIn($admin);
 
         $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
-        $monitor->shouldReceive('snapshot')->times(3)->andReturn($this->snapshot());
+        $monitor->shouldReceive('snapshot')
+            ->once()
+            ->andReturn($this->snapshot());
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        $component = Livewire::test(ApplicationOperationsWidget::class)
+            ->assertSet('refreshInterval', 'manual')
+            ->assertSet('autoRefreshRunning', false)
+            ->set('refreshInterval', '5')
+            ->call('toggleAutoRefresh')
+            ->assertSet('refreshInterval', '5')
+            ->assertSet('autoRefreshRunning', true)
+            ->assertSee('Pause')
+            ->assertSeeHtml('wire:poll.5s="refreshMonitor"')
+            ->set('refreshInterval', 'manual')
+            ->assertSet('autoRefreshRunning', false)
+            ->assertSee('Play');
+
+        $this->assertNull($component->instance()->activePollingInterval());
+    }
+
+    public function test_widget_refresh_preferences_are_restored_from_session_on_return_visit(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')->times(2)->andReturn($this->snapshot());
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->set('refreshInterval', '20')
+            ->call('toggleAutoRefresh')
+            ->assertSet('refreshInterval', '20')
+            ->assertSet('autoRefreshRunning', true);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->assertSet('refreshInterval', '20')
+            ->assertSet('autoRefreshRunning', true)
+            ->assertSee('Pause')
+            ->assertSeeHtml('wire:poll.20s="refreshMonitor"');
+    }
+
+    public function test_admin_can_start_restart_and_stop_managed_services_from_the_widget(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')->times(4)->andReturn($this->snapshot());
         $monitor->shouldReceive('start')->once()->with('queue');
+        $monitor->shouldReceive('stop')->once()->with('queue');
         $monitor->shouldReceive('restart')->once()->with('scheduler');
 
         $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
 
         Livewire::test(ApplicationOperationsWidget::class)
             ->call('startService', 'queue')
+            ->call('stopService', 'queue')
             ->call('restartService', 'scheduler');
     }
 
@@ -89,9 +144,11 @@ class ApplicationOperationsWidgetTest extends TestCase
 
         Livewire::test(ApplicationOperationsWidget::class)
             ->assertSee('Start')
+            ->assertSee('Stop')
             ->assertSee('Restart')
             ->assertSee('Manual Start')
-            ->assertSee('Manual Restart');
+            ->assertSee('Manual Restart')
+            ->assertSee('Manual Stop');
     }
 
     /**
@@ -110,6 +167,7 @@ class ApplicationOperationsWidgetTest extends TestCase
                     'health' => ['label' => 'Healthy', 'color' => 'success'],
                     'manual_start_command' => 'docker compose up -d queue',
                     'manual_restart_command' => 'docker compose restart queue',
+                    'manual_stop_command' => 'docker compose stop queue',
                 ],
                 [
                     'key' => 'scheduler',
@@ -120,6 +178,7 @@ class ApplicationOperationsWidgetTest extends TestCase
                     'health' => ['label' => 'Healthy', 'color' => 'success'],
                     'manual_start_command' => 'docker compose up -d scheduler',
                     'manual_restart_command' => 'docker compose restart scheduler',
+                    'manual_stop_command' => 'docker compose stop scheduler',
                 ],
             ],
             'metrics' => [

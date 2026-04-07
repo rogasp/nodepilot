@@ -12,7 +12,7 @@ class ListServers extends ListRecords
 
     protected function getTablePollingInterval(): ?string
     {
-        return '10s';
+        return '2s';
     }
 
     protected function getHeaderActions(): array

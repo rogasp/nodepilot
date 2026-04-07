@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+
+set -e
+
+if [ "$SUPERVISOR_PHP_USER" != "root" ] && [ "$SUPERVISOR_PHP_USER" != "sail" ]; then
+    echo "You should set SUPERVISOR_PHP_USER to either 'sail' or 'root'."
+    exit 1
+fi
+
+if [ -n "$WWWUSER" ]; then
+    usermod -u "$WWWUSER" sail
+fi
+
+if [ -S /var/run/docker.sock ]; then
+    docker_gid="$(stat -c '%g' /var/run/docker.sock)"
+
+    if [ -n "$docker_gid" ] && [ "$docker_gid" != "0" ]; then
+        docker_group="$(getent group "$docker_gid" | cut -d: -f1 || true)"
+
+        if [ -z "$docker_group" ]; then
+            docker_group="docker-host"
+            groupadd --force -g "$docker_gid" "$docker_group"
+        fi
+
+        usermod -aG "$docker_group" sail
+    fi
+fi
+
+if [ ! -d /.composer ]; then
+    mkdir /.composer
+fi
+
+chmod -R ugo+rw /.composer
+
+if [ $# -gt 0 ]; then
+    if [ "$SUPERVISOR_PHP_USER" = "root" ]; then
+        exec "$@"
+    else
+        exec gosu "$WWWUSER" "$@"
+    fi
+else
+    exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
+fi

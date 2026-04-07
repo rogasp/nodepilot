@@ -7,6 +7,7 @@ return [
 
     'operations' => [
         'compose_project' => env('NODEPILOT_COMPOSE_PROJECT', 'nodepilot'),
+        'compose_working_dir' => env('NODEPILOT_COMPOSE_WORKING_DIR', env('IGNITION_LOCAL_SITES_PATH')),
         'services' => [
             'queue' => [
                 'label' => 'Queue Worker',
