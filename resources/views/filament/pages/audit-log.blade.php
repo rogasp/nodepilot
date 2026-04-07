@@ -2,14 +2,62 @@
     @php($table = $this->getAuditLogTable())
 
     <div class="space-y-6" x-data="{ detailsOpen: $wire.entangle('isActionDetailsModalOpen'), filtersOpen: false }">
+        @switch($this->activePollingInterval())
+            @case('2s')
+                <div class="hidden" wire:poll.2s="refreshAuditLog"></div>
+                @break
+            @case('5s')
+                <div class="hidden" wire:poll.5s="refreshAuditLog"></div>
+                @break
+            @case('10s')
+                <div class="hidden" wire:poll.10s="refreshAuditLog"></div>
+                @break
+            @case('20s')
+                <div class="hidden" wire:poll.20s="refreshAuditLog"></div>
+                @break
+            @case('60s')
+                <div class="hidden" wire:poll.60s="refreshAuditLog"></div>
+                @break
+        @endswitch
+
         <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
                     <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Global Action History</h2>
                     <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Inspect audit entries across all servers from one place.</p>
+                    @if ($updatedAt)
+                        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Updated at {{ $updatedAt }}</p>
+                    @endif
+                    <p class="mt-2 text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $this->refreshStatusLabel() }}</p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+                <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200">
+                            <svg class="h-4 w-4 text-gray-500 dark:text-gray-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path d="M11.25 1.75a.75.75 0 0 0-1.37-.17L5.64 8.5H3.75a.75.75 0 0 0-.58 1.23l4.75 5.77a.75.75 0 0 0 1.31-.23l1.1-3.77h2.17a.75.75 0 0 0 .62-.33l3.5-5.25a.75.75 0 0 0-.62-1.17H13.6l-2.35-2.75Z" />
+                            </svg>
+                            <select wire:model.live="refreshInterval" class="rounded-full border-0 bg-transparent py-0 pl-0 pr-6 text-sm font-medium text-gray-700 focus:ring-0 dark:text-gray-200">
+                                @foreach ($this->refreshIntervalOptions() as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+
+                        <button
+                            type="button"
+                            wire:click="toggleAutoRefresh"
+                            @disabled($refreshInterval === 'manual')
+                            class="inline-flex min-h-11 items-center justify-center rounded-full border px-4 py-2 text-sm font-medium transition {{ $refreshInterval === 'manual'
+                                ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-white/10 dark:bg-white/5 dark:text-gray-500'
+                                : ($autoRefreshRunning
+                                    ? 'border-amber-300 bg-white text-amber-700 hover:bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20'
+                                    : 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20') }}"
+                        >{{ $autoRefreshRunning ? 'Pause' : 'Play' }}</button>
+
+                        <button type="button" wire:click="refreshAuditLog" class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">Refresh</button>
+                    </div>
+
                     <button type="button" x-on:click="filtersOpen = ! filtersOpen" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-white/10">
                         <span x-text="filtersOpen ? 'Hide Filters' : 'Show Filters'"></span>
                     </button>

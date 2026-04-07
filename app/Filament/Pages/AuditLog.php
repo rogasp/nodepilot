@@ -13,6 +13,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Session;
 
 class AuditLog extends Page
 {
@@ -46,15 +47,95 @@ class AuditLog extends Page
 
     public string $actorFilter = '';
 
+    #[Session('nodepilot.audit-log.refresh-interval')]
+    public string $refreshInterval = 'manual';
+
+    #[Session('nodepilot.audit-log.auto-refresh-running')]
+    public bool $autoRefreshRunning = false;
+
     public string $perPage = '25';
 
     public int $page = 1;
+
+    public ?string $updatedAt = null;
+
+    public function mount(): void
+    {
+        $this->normalizeRefreshControls();
+        $this->touchUpdatedAt();
+    }
 
     public static function canAccess(): bool
     {
         $user = auth()->user();
 
         return $user instanceof User && $user->isAdmin();
+    }
+
+    public function refreshAuditLog(): void
+    {
+        if ($this->selectedAction !== null && isset($this->selectedAction['id'])) {
+            $this->openActionDetails((int) $this->selectedAction['id']);
+        }
+
+        $this->touchUpdatedAt();
+    }
+
+    public function toggleAutoRefresh(): void
+    {
+        if ($this->refreshInterval === 'manual') {
+            $this->autoRefreshRunning = false;
+
+            return;
+        }
+
+        $this->autoRefreshRunning = ! $this->autoRefreshRunning;
+    }
+
+    public function updatedRefreshInterval(string $value): void
+    {
+        if (! array_key_exists($value, $this->refreshIntervalOptions())) {
+            $this->refreshInterval = 'manual';
+            $this->autoRefreshRunning = false;
+
+            return;
+        }
+
+        if ($value === 'manual') {
+            $this->autoRefreshRunning = false;
+        }
+    }
+
+    public function refreshIntervalOptions(): array
+    {
+        return [
+            'manual' => 'Manual',
+            '2' => 'Live 2s',
+            '5' => 'Live 5s',
+            '10' => 'Live 10s',
+            '20' => 'Live 20s',
+            '60' => 'Live 60s',
+        ];
+    }
+
+    public function activePollingInterval(): ?string
+    {
+        if (! $this->autoRefreshRunning || $this->refreshInterval === 'manual') {
+            return null;
+        }
+
+        return sprintf('%ss', (int) $this->refreshInterval);
+    }
+
+    public function refreshStatusLabel(): string
+    {
+        $interval = $this->activePollingInterval();
+
+        if ($interval === null) {
+            return 'Manual refresh';
+        }
+
+        return sprintf('Live refresh every %s', $interval);
     }
 
     public function sortBy(string $column): void
@@ -150,6 +231,7 @@ class AuditLog extends Page
         }
 
         $this->selectedAction = [
+            'id' => $action->id,
             'action_label' => $this->formatActionType($action->action_type),
             'status_label' => str($action->status)->replace('_', ' ')->title()->value(),
             'status_color' => $this->statusColor($action->status),
@@ -493,5 +575,23 @@ class AuditLog extends Page
             ->replace('_', ' ')
             ->title()
             ->value();
+    }
+
+    private function normalizeRefreshControls(): void
+    {
+        if (! array_key_exists($this->refreshInterval, $this->refreshIntervalOptions())) {
+            $this->refreshInterval = 'manual';
+        }
+
+        if ($this->refreshInterval === 'manual') {
+            $this->autoRefreshRunning = false;
+        }
+    }
+
+    private function touchUpdatedAt(): void
+    {
+        $this->updatedAt = now()
+            ->timezone((string) config('app.timezone', 'UTC'))
+            ->format('Y-m-d H:i:s');
     }
 }

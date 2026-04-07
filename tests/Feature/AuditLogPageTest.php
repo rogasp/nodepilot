@@ -155,4 +155,26 @@ class AuditLogPageTest extends TestCase
 
         $this->assertSame(ServerResource::getUrl('view', ['record' => $server]), $component->get('selectedAction')['server_url']);
     }
+
+    public function test_audit_log_page_reuses_dashboard_style_refresh_controls(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AuditLog::class)
+            ->assertSet('refreshInterval', 'manual')
+            ->assertSet('autoRefreshRunning', false)
+            ->call('toggleAutoRefresh')
+            ->assertSet('autoRefreshRunning', false)
+            ->set('refreshInterval', '5')
+            ->call('toggleAutoRefresh')
+            ->assertSet('autoRefreshRunning', true)
+            ->assertSee('Live refresh every 5s')
+            ->call('refreshAuditLog')
+            ->assertSet('updatedAt', now()->format('Y-m-d H:i:s'))
+            ->set('refreshInterval', 'manual')
+            ->assertSet('autoRefreshRunning', false)
+            ->assertSee('Manual refresh');
+    }
 }
