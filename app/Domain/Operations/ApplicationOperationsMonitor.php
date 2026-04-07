@@ -1,0 +1,283 @@
+<?php
+
+namespace App\Domain\Operations;
+
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Symfony\Component\Process\Process;
+
+class ApplicationOperationsMonitor
+{
+    public function snapshot(): array
+    {
+        $compose = $this->composeSnapshot();
+        $metrics = $this->queueMetrics();
+
+        $services = collect((array) config('nodepilot.operations.services', []))
+            ->map(function (array $serviceConfig, string $serviceKey) use ($compose, $metrics): array {
+                $composeService = (string) ($serviceConfig['compose_service'] ?? $serviceKey);
+                $composeState = $compose['services'][$composeService] ?? null;
+                $heartbeatAt = $this->heartbeatAt((string) ($serviceConfig['heartbeat_key'] ?? ''));
+                $healthyWithinSeconds = (int) ($serviceConfig['healthy_within_seconds'] ?? 120);
+
+                return [
+                    'key' => $serviceKey,
+                    'label' => (string) ($serviceConfig['label'] ?? str($serviceKey)->replace('_', ' ')->title()->value()),
+                    'compose_service' => $composeService,
+                    'heartbeat_at' => $heartbeatAt?->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s'),
+                    'heartbeat_freshness' => $this->heartbeatFreshness($heartbeatAt, $healthyWithinSeconds, $serviceKey, $metrics),
+                    'compose_state' => Arr::get($composeState, 'State', 'unavailable'),
+                    'compose_status' => Arr::get($composeState, 'Status', $compose['control_available'] ? 'Not found in compose status' : 'Docker Compose control unavailable from the app runtime'),
+                    'health' => $this->serviceHealth($serviceKey, $heartbeatAt, $healthyWithinSeconds, $composeState, $metrics),
+                    'manual_start_command' => sprintf('docker compose up -d %s', $composeService),
+                    'manual_restart_command' => sprintf('docker compose restart %s', $composeService),
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'services' => $services,
+            'metrics' => $metrics,
+            'alerts' => $this->alerts($services, $metrics, $compose),
+            'compose_control_available' => $compose['control_available'],
+            'compose_error' => $compose['error'],
+            'updated_at' => now()->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    public function start(string $serviceKey): void
+    {
+        $composeService = $this->composeServiceName($serviceKey);
+
+        $this->runComposeCommand(['up', '-d', $composeService]);
+    }
+
+    public function restart(string $serviceKey): void
+    {
+        $composeService = $this->composeServiceName($serviceKey);
+
+        $this->runComposeCommand(['restart', $composeService]);
+    }
+
+    private function queueMetrics(): array
+    {
+        $queuedJobs = (int) DB::table('jobs')->count();
+        $failedJobs = (int) DB::table('failed_jobs')->count();
+        $uniqueLocks = (int) DB::table('cache_locks')
+            ->where('key', 'like', 'laravel-cache-laravel_unique_job:%')
+            ->count();
+
+        $oldestQueuedTimestamp = DB::table('jobs')->min('created_at');
+        $latestFailed = DB::table('failed_jobs')
+            ->select(['uuid', 'failed_at', 'exception'])
+            ->orderByDesc('failed_at')
+            ->first();
+
+        return [
+            'queued_jobs' => $queuedJobs,
+            'failed_jobs' => $failedJobs,
+            'unique_locks' => $uniqueLocks,
+            'oldest_queued_at' => is_numeric($oldestQueuedTimestamp)
+                ? Carbon::createFromTimestamp((int) $oldestQueuedTimestamp)->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s')
+                : null,
+            'queue_last_job_type' => Cache::get((string) config('nodepilot.operations.services.queue.heartbeat_job_key')),
+            'latest_failed_at' => is_string($latestFailed?->failed_at)
+                ? Carbon::parse($latestFailed->failed_at)->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s')
+                : null,
+            'latest_failed_summary' => is_string($latestFailed?->exception)
+                ? str($latestFailed->exception)->squish()->limit(180)->value()
+                : null,
+        ];
+    }
+
+    private function composeSnapshot(): array
+    {
+        try {
+            $output = $this->runComposeCommand(['ps', '--all', '--format', 'json']);
+        } catch (RuntimeException $exception) {
+            return [
+                'control_available' => false,
+                'error' => $exception->getMessage(),
+                'services' => [],
+            ];
+        }
+
+        $services = collect($this->decodeComposePsOutput($output))
+            ->filter(fn (array $service): bool => isset($service['Service']))
+            ->mapWithKeys(fn (array $service): array => [(string) $service['Service'] => $service])
+            ->all();
+
+        return [
+            'control_available' => true,
+            'error' => null,
+            'services' => $services,
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function decodeComposePsOutput(string $output): array
+    {
+        $trimmed = trim($output);
+
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $decoded = json_decode($trimmed, true);
+
+        if (is_array($decoded)) {
+            if (array_is_list($decoded)) {
+                return array_values(array_filter($decoded, 'is_array'));
+            }
+
+            return [$decoded];
+        }
+
+        return collect(preg_split('/\r?\n/', $trimmed) ?: [])
+            ->map(static fn (string $line): mixed => json_decode($line, true))
+            ->filter('is_array')
+            ->values()
+            ->all();
+    }
+
+    private function heartbeatAt(string $cacheKey): ?CarbonInterface
+    {
+        $value = Cache::get($cacheKey);
+
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        return Carbon::parse($value);
+    }
+
+    private function heartbeatFreshness(?CarbonInterface $heartbeatAt, int $healthyWithinSeconds, string $serviceKey, array $metrics): string
+    {
+        if ($heartbeatAt === null) {
+            return 'No heartbeat recorded yet';
+        }
+
+        $age = now()->diffInSeconds($heartbeatAt);
+
+        if ($age <= $healthyWithinSeconds) {
+            return sprintf('Heartbeat %ds ago', $age);
+        }
+
+        if ($serviceKey === 'queue' && ($metrics['queued_jobs'] ?? 0) > 0) {
+            return sprintf('No queue heartbeat for %ds while jobs are queued', $age);
+        }
+
+        return sprintf('Last heartbeat %ds ago', $age);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $composeState
+     * @return array{label:string,color:string}
+     */
+    private function serviceHealth(string $serviceKey, ?CarbonInterface $heartbeatAt, int $healthyWithinSeconds, ?array $composeState, array $metrics): array
+    {
+        $composeRunning = is_array($composeState)
+            ? ((string) ($composeState['State'] ?? '')) === 'running'
+            : null;
+
+        if ($composeRunning === false) {
+            return ['label' => 'Down', 'color' => 'danger'];
+        }
+
+        if ($heartbeatAt !== null && now()->diffInSeconds($heartbeatAt) <= $healthyWithinSeconds) {
+            return ['label' => 'Healthy', 'color' => 'success'];
+        }
+
+        if ($serviceKey === 'queue' && ($metrics['queued_jobs'] ?? 0) > 0) {
+            return ['label' => 'Lagging', 'color' => 'danger'];
+        }
+
+        if ($composeRunning === true) {
+            return ['label' => 'Idle', 'color' => 'warning'];
+        }
+
+        return ['label' => 'Unknown', 'color' => 'gray'];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $services
+     * @param  array<string, mixed>  $metrics
+     * @param  array{control_available:bool,error:?string,services:array<string, array<string, mixed>>}  $compose
+     * @return array<int, array{message:string,color:string}>
+     */
+    private function alerts(array $services, array $metrics, array $compose): array
+    {
+        $alerts = [];
+
+        if (! $compose['control_available']) {
+            $alerts[] = [
+                'message' => 'One-click queue and scheduler controls require Docker Compose access from the app runtime. That access is unavailable right now, so the monitor falls back to heartbeats plus manual commands.',
+                'color' => 'warning',
+            ];
+        }
+
+        if (($metrics['queued_jobs'] ?? 0) > 0) {
+            $alerts[] = [
+                'message' => sprintf('There are %d queued jobs waiting to be processed.', (int) $metrics['queued_jobs']),
+                'color' => ((int) $metrics['queued_jobs']) > 50 ? 'danger' : 'warning',
+            ];
+        }
+
+        if (($metrics['failed_jobs'] ?? 0) > 0) {
+            $alerts[] = [
+                'message' => sprintf('There are %d failed jobs on record.', (int) $metrics['failed_jobs']),
+                'color' => 'danger',
+            ];
+        }
+
+        foreach ($services as $service) {
+            if (($service['health']['label'] ?? null) === 'Healthy') {
+                continue;
+            }
+
+            $alerts[] = [
+                'message' => sprintf('%s status is %s. %s', $service['label'], str($service['health']['label'])->lower()->value(), $service['heartbeat_freshness']),
+                'color' => $service['health']['color'] ?? 'warning',
+            ];
+        }
+
+        return $alerts;
+    }
+
+    private function composeServiceName(string $serviceKey): string
+    {
+        $config = config(sprintf('nodepilot.operations.services.%s', $serviceKey));
+
+        if (! is_array($config) || ! isset($config['compose_service'])) {
+            throw new RuntimeException(sprintf('Unknown managed application service [%s].', $serviceKey));
+        }
+
+        return (string) $config['compose_service'];
+    }
+
+    private function runComposeCommand(array $arguments): string
+    {
+        $process = new Process(['docker', 'compose', ...$arguments], base_path());
+        $process->setTimeout(15);
+        $process->run();
+
+        if (! $process->isSuccessful()) {
+            $error = trim($process->getErrorOutput()) !== ''
+                ? trim($process->getErrorOutput())
+                : trim($process->getOutput());
+
+            throw new RuntimeException($error !== ''
+                ? $error
+                : 'Docker Compose is unavailable from the app runtime.');
+        }
+
+        return $process->getOutput();
+    }
+}

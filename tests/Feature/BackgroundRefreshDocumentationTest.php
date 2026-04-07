@@ -17,11 +17,12 @@ class BackgroundRefreshDocumentationTest extends TestCase
 
         $this->assertIsString($content);
         $this->assertStringContainsString('every `1 minute`', $content);
-        $this->assertStringContainsString('every `5 minutes`', $content);
+        $this->assertStringContainsString('every `30 seconds`', $content);
         $this->assertStringContainsString('RefreshServerStatusJob', $content);
         $this->assertStringContainsString('RefreshRuntimeTelemetryJob', $content);
         $this->assertStringContainsString('queue worker', $content);
         $this->assertStringContainsString('schedule:run', $content);
         $this->assertStringContainsString('Test Connection', $content);
+        $this->assertStringContainsString('operations monitor', $content);
     }
 }

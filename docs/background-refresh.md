@@ -25,12 +25,12 @@ This means Nodepilot now has an implemented fast runtime lane while broader inve
 The current scheduler cadence is:
 
 - every `1 minute` for lightweight runtime telemetry
-- every `5 minutes`
+- every `30 seconds` for the broader SSH-backed status refresh lane during the current stress test
 
 That is a deliberate split:
 
 - frequent enough to keep CPU, memory, uptime, and disk feeling alive
-- conservative enough for the broader full refresh path
+- intentionally aggressive enough to stress the broader full refresh path and queue behavior right now
 - simple to reason about while the slower inventory and capability paths are still being split further
 
 ## Why The Cadence Is Split
@@ -38,7 +38,7 @@ That is a deliberate split:
 The profile design work recommends separate runtime, inventory, and capability refresh paths.
 That split has now started, but only the runtime lane has been separated so far.
 
-Until the remaining command boundaries are split further, the broader `5 minute` cadence is the safer operational default for non-runtime data.
+Until the remaining command boundaries are split further, the broader `5 minute` cadence is still the safer longer-term default for non-runtime data. The current `30 second` setting is a deliberate temporary stress profile.
 
 ## Queue Safety
 
@@ -82,6 +82,8 @@ The local Sail stack now includes dedicated long-running services for both respo
 - `scheduler` runs `php artisan schedule:work --no-interaction`
 
 That means `./vendor/bin/sail up -d` is enough to keep background refresh advancing locally, as long as the containers are actually up.
+
+The admin dashboard now also includes an operations monitor that surfaces queue backlog, failed jobs, lock count, and recent scheduler / queue heartbeats so stalls are visible earlier.
 
 ## Next Step
 

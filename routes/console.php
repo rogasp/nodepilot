@@ -15,6 +15,12 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Artisan::command('nodepilot:dispatch-background-refresh', function (CacheRepository $cache): int {
+    $cache->put(
+        (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
+        now()->toIso8601String(),
+        now()->addDay(),
+    );
+
     $servers = Server::query()
         ->where('is_active', true)
         ->orderBy('id')
@@ -58,6 +64,12 @@ Artisan::command('nodepilot:dispatch-background-refresh', function (CacheReposit
 })->purpose('Dispatch background status refresh jobs for active servers');
 
 Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (CacheRepository $cache): int {
+    $cache->put(
+        (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
+        now()->toIso8601String(),
+        now()->addDay(),
+    );
+
     $servers = Server::query()
         ->where('is_active', true)
         ->orderBy('id')
@@ -174,7 +186,7 @@ Artisan::command('nodepilot:measure-probes {server : Server id or slug} {--itera
 })->purpose('Measure SSH-backed probe duration against a real server');
 
 Schedule::command('nodepilot:dispatch-background-refresh')
-    ->everyFiveMinutes()
+    ->everyThirtySeconds()
     ->withoutOverlapping();
 
 Schedule::command('nodepilot:dispatch-runtime-telemetry-refresh')

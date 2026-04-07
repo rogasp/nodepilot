@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 
 class RefreshServerStatusJob implements ShouldQueue, ShouldBeUnique
 {
@@ -26,7 +27,21 @@ class RefreshServerStatusJob implements ShouldQueue, ShouldBeUnique
 
     public function handle(RefreshServerStatusService $refreshServerStatus): void
     {
-        $refreshServerStatus->refresh($this->server, $this->user);
+        try {
+            $refreshServerStatus->refresh($this->server, $this->user);
+        } finally {
+            Cache::put(
+                (string) config('nodepilot.operations.services.queue.heartbeat_key'),
+                now()->toIso8601String(),
+                now()->addDay(),
+            );
+
+            Cache::put(
+                (string) config('nodepilot.operations.services.queue.heartbeat_job_key'),
+                self::class,
+                now()->addDay(),
+            );
+        }
     }
 
     public function uniqueId(): string
