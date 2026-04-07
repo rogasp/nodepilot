@@ -413,7 +413,7 @@
                     @endif
                 </div>
 
-                <div x-show="tab === 'history'" x-cloak>
+                <div x-show="tab === 'history'" x-cloak x-data="{ filtersOpen: false }">
                     @if ($actionHistory['rows'] === [])
                         <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
                             No server-scoped actions have been recorded yet.
@@ -421,7 +421,31 @@
                     @else
                         <div class="space-y-4">
                             <div class="rounded-2xl border border-gray-200 bg-gray-50/80 p-4 dark:border-white/10 dark:bg-white/5">
-                                <div class="grid gap-3 lg:grid-cols-5">
+                                <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                                    <label class="block lg:min-w-[22rem] lg:flex-1">
+                                        <span class="mb-2 block text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Search target</span>
+                                        <input wire:model.live.debounce.300ms="actionHistoryTargetFilter" type="text" placeholder="Search target name" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 placeholder:text-gray-400 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:placeholder:text-gray-500" />
+                                    </label>
+
+                                    <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+                                        <button type="button" x-on:click="filtersOpen = ! filtersOpen" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">
+                                            <span x-text="filtersOpen ? 'Hide Filters' : 'Show Filters'"></span>
+                                        </button>
+
+                                        <label class="flex items-center gap-2">
+                                            <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Rows</span>
+                                            <select wire:model.live="actionHistoryPerPage" class="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                                                @foreach ($this->actionHistoryPerPageOptions() as $value => $label)
+                                                    <option value="{{ $value }}">{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                        </label>
+
+                                        <button type="button" wire:click="resetActionHistoryFilters" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Reset</button>
+                                    </div>
+                                </div>
+
+                                <div x-show="filtersOpen" x-collapse class="mt-4 grid gap-3 md:grid-cols-3">
                                     <label class="space-y-2">
                                         <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Action</span>
                                         <select wire:model.live="actionHistoryActionFilter" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
@@ -430,11 +454,6 @@
                                                 <option value="{{ $value }}">{{ $label }}</option>
                                             @endforeach
                                         </select>
-                                    </label>
-
-                                    <label class="space-y-2">
-                                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Target</span>
-                                        <input wire:model.live.debounce.300ms="actionHistoryTargetFilter" type="text" placeholder="Filter target" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 placeholder:text-gray-400 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:placeholder:text-gray-500" />
                                     </label>
 
                                     <label class="space-y-2">
@@ -456,30 +475,6 @@
                                             @endforeach
                                         </select>
                                     </label>
-
-                                    <div class="flex flex-col justify-end gap-2 sm:flex-row lg:flex-col lg:items-stretch xl:flex-row">
-                                        <label class="space-y-2 sm:flex-1">
-                                            <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Rows</span>
-                                            <select wire:model.live="actionHistoryPerPage" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
-                                                @foreach ($this->actionHistoryPerPageOptions() as $value => $label)
-                                                    <option value="{{ $value }}">{{ $label }}</option>
-                                                @endforeach
-                                            </select>
-                                        </label>
-
-                                        <button type="button" wire:click="resetActionHistoryFilters" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Reset Filters</button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="flex flex-col gap-3 text-sm text-gray-600 dark:text-gray-400 sm:flex-row sm:items-center sm:justify-between">
-                                <div>
-                                    Showing {{ $actionHistory['from'] }}-{{ $actionHistory['to'] }} of {{ $actionHistory['total'] }} action{{ $actionHistory['total'] === 1 ? '' : 's' }}
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <button type="button" wire:click="previousActionHistoryPage" @disabled(! $actionHistory['has_previous_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Previous</button>
-                                    <span>Page {{ $actionHistory['current_page'] }} of {{ $actionHistory['last_page'] }}</span>
-                                    <button type="button" wire:click="nextActionHistoryPage" @disabled(! $actionHistory['has_next_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Next</button>
                                 </div>
                             </div>
 
@@ -591,6 +586,17 @@
                                 </table>
                             </div>
                         </div>
+
+                            <div class="flex flex-col gap-3 text-sm text-gray-600 dark:text-gray-400 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    Showing {{ $actionHistory['from'] }}-{{ $actionHistory['to'] }} of {{ $actionHistory['total'] }} action{{ $actionHistory['total'] === 1 ? '' : 's' }}
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" wire:click="previousActionHistoryPage" @disabled(! $actionHistory['has_previous_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Previous</button>
+                                    <span>Page {{ $actionHistory['current_page'] }} of {{ $actionHistory['last_page'] }}</span>
+                                    <button type="button" wire:click="nextActionHistoryPage" @disabled(! $actionHistory['has_next_page']) class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10">Next</button>
+                                </div>
+                            </div>
                         </div>
                     @endif
                 </div>

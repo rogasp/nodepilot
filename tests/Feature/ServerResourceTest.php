@@ -968,7 +968,7 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertDontSee('legacy-target')
-            ->set('actionHistoryPerPage', 'all')
+            ->set('actionHistoryPerPage', '100')
             ->assertSee('legacy-target')
             ->set('actionHistoryTargetFilter', 'legacy-target')
             ->assertSee('legacy-target')

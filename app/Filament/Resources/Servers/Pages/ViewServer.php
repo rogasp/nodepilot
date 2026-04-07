@@ -636,11 +636,11 @@ class ViewServer extends ViewRecord
     public function actionHistoryPerPageOptions(): array
     {
         return [
+            '5' => '5',
             '10' => '10',
-            '25' => '25',
+            '20' => '20',
             '50' => '50',
             '100' => '100',
-            'all' => 'All',
         ];
     }
 
@@ -747,7 +747,7 @@ class ViewServer extends ViewRecord
 
     protected function resolvedActionHistoryPerPage(): ?int
     {
-        return $this->actionHistoryPerPage === 'all' ? null : (int) $this->actionHistoryPerPage;
+        return (int) $this->actionHistoryPerPage;
     }
 
     protected function mapActionHistoryRow(ServerAction $action): array
