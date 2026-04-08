@@ -1097,6 +1097,186 @@ class ServerResourceTest extends TestCase
         $this->assertSame(1, Server::query()->count());
     }
 
+    public function test_existing_manual_server_with_matching_host_is_suggested_for_linking(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $manualServer = Server::create([
+            'name' => 'Manual Existing Host',
+            'slug' => 'manual-existing-host',
+            'provisioning_source' => 'manual',
+            'host' => '203.0.113.21',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'has_docker' => false,
+            'is_active' => true,
+            'runtime_telemetry_transport' => 'ssh',
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers*' => Http::response([
+                'servers' => [
+                    [
+                        'id' => 123456,
+                        'name' => 'existing-web-01',
+                        'status' => 'running',
+                        'server_type' => ['name' => 'cx22'],
+                        'image' => ['name' => 'ubuntu-24.04'],
+                        'public_net' => [
+                            'ipv4' => ['ip' => '203.0.113.21'],
+                            'ipv6' => ['ip' => '2001:db8::21'],
+                        ],
+                        'datacenter' => [
+                            'location' => ['name' => 'fsn1'],
+                        ],
+                    ],
+                ],
+                'meta' => [
+                    'pagination' => [
+                        'next_page' => null,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AdoptHetznerServer::class)
+            ->call('selectExistingServer', '123456')
+            ->call('selectInventoryMode', 'existing')
+            ->assertSet('existingInventoryServerId', (string) $manualServer->getKey())
+            ->assertSee('IP match');
+    }
+
+    public function test_admin_can_link_a_hetzner_server_to_an_existing_manual_nodepilot_server(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $manualServer = Server::create([
+            'name' => 'Manual Existing Host',
+            'slug' => 'manual-existing-host',
+            'provisioning_source' => 'manual',
+            'host' => '203.0.113.21',
+            'port' => 2222,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'existing-token',
+            'description' => 'Manual record before provider link',
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers*' => function ($request) {
+                if (str_contains($request->url(), '/servers/123456')) {
+                    return Http::response([
+                        'server' => [
+                            'id' => 123456,
+                            'name' => 'existing-web-01',
+                            'status' => 'running',
+                            'created' => '2026-04-08T10:30:00+00:00',
+                            'server_type' => ['name' => 'cx22'],
+                            'image' => ['name' => 'ubuntu-24.04'],
+                            'public_net' => [
+                                'ipv4' => ['ip' => '203.0.113.21'],
+                                'ipv6' => ['ip' => '2001:db8::21'],
+                            ],
+                            'private_net' => [
+                                ['ip' => '10.0.0.5'],
+                            ],
+                            'datacenter' => [
+                                'location' => ['name' => 'fsn1'],
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'servers' => [
+                        [
+                            'id' => 123456,
+                            'name' => 'existing-web-01',
+                            'status' => 'running',
+                            'created' => '2026-04-08T10:30:00+00:00',
+                            'server_type' => ['name' => 'cx22'],
+                            'image' => ['name' => 'ubuntu-24.04'],
+                            'public_net' => [
+                                'ipv4' => ['ip' => '203.0.113.21'],
+                                'ipv6' => ['ip' => '2001:db8::21'],
+                            ],
+                            'private_net' => [
+                                ['ip' => '10.0.0.5'],
+                            ],
+                            'datacenter' => [
+                                'location' => ['name' => 'fsn1'],
+                            ],
+                        ],
+                    ],
+                    'meta' => [
+                        'pagination' => [
+                            'next_page' => null,
+                        ],
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AdoptHetznerServer::class)
+            ->call('selectExistingServer', '123456')
+            ->call('selectInventoryMode', 'existing')
+            ->assertSet('existingInventoryServerId', (string) $manualServer->getKey())
+            ->call('adopt')
+            ->assertHasNoErrors();
+
+        $manualServer->refresh();
+
+        $this->assertSame('hetzner_cloud', $manualServer->provisioning_source);
+        $this->assertSame('123456', $manualServer->provider_server_id);
+        $this->assertSame('awaiting_ssh', $manualServer->provisioning_state);
+        $this->assertSame('203.0.113.21', $manualServer->host);
+        $this->assertSame(2222, $manualServer->port);
+        $this->assertSame('nodepilot', $manualServer->ssh_user);
+        $this->assertSame('push', $manualServer->runtime_telemetry_transport);
+        $this->assertSame('existing-token', $manualServer->runtime_telemetry_token);
+        $this->assertTrue($manualServer->has_docker);
+        $this->assertSame('ubuntu-24.04', $manualServer->provider_metadata_json['image']['name'] ?? null);
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $manualServer->getKey(),
+            'user_id' => $admin->getKey(),
+            'action_type' => 'server.adopt',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+        ]);
+    }
+
     public function test_provision_is_blocked_when_fresh_availability_no_longer_allows_the_selected_server_type(): void
     {
         $admin = User::factory()->admin()->create();

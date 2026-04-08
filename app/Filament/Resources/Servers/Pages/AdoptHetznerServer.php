@@ -39,7 +39,11 @@ class AdoptHetznerServer extends Page implements HasForms
 
     protected static ?string $breadcrumb = 'Adopt Hetzner';
 
+    public string $inventoryMode = 'new';
+
     public ?string $selectedServerId = null;
+
+    public ?string $existingInventoryServerId = null;
 
     public string $name = '';
 
@@ -169,6 +173,24 @@ class AdoptHetznerServer extends Page implements HasForms
         }
     }
 
+    public function selectInventoryMode(string $mode): void
+    {
+        if (! in_array($mode, ['new', 'existing'], true)) {
+            return;
+        }
+
+        $this->inventoryMode = $mode;
+
+        if ($mode === 'new') {
+            $this->existingInventoryServerId = null;
+
+            return;
+        }
+
+        $this->resetNewInventoryFields();
+        $this->suggestExistingInventoryServerMatch();
+    }
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -217,6 +239,12 @@ class AdoptHetznerServer extends Page implements HasForms
         $previousName = $this->name;
         $this->selectedServerId = $providerServerId;
 
+        $this->suggestExistingInventoryServerMatch();
+
+        if ($this->inventoryMode !== 'new') {
+            return;
+        }
+
         if ($this->name === '' || $this->name === $previousName) {
             $this->name = (string) $server['name'];
         }
@@ -236,6 +264,51 @@ class AdoptHetznerServer extends Page implements HasForms
         }
     }
 
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public function existingInventoryServerCards(): array
+    {
+        $matchedInventoryServerId = $this->matchedExistingInventoryServerId();
+
+        return Server::query()
+            ->where(function ($query): void {
+                $query->whereNull('provisioning_source')
+                    ->orWhere('provisioning_source', 'manual');
+            })
+            ->whereNull('provider_server_id')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(function (Server $server) use ($matchedInventoryServerId): array {
+                return [
+                    (string) $server->getKey() => [
+                        'id' => (string) $server->getKey(),
+                        'name' => $server->name,
+                        'host' => $server->host,
+                        'environment' => $server->environment,
+                        'ssh_user' => $server->ssh_user,
+                        'runtime_telemetry_transport' => $server->runtime_telemetry_transport,
+                        'suggested_match' => $matchedInventoryServerId === (string) $server->getKey(),
+                        'selected' => $this->existingInventoryServerId === (string) $server->getKey(),
+                    ],
+                ];
+            })
+            ->sortBy(fn (array $server): array => [($server['suggested_match'] ?? false) ? 0 : 1, strtolower((string) $server['name'])])
+            ->all();
+    }
+
+    public function selectExistingInventoryServer(string $serverId): void
+    {
+        $server = $this->existingInventoryServerCards()[$serverId] ?? null;
+
+        if (! is_array($server)) {
+            return;
+        }
+
+        $this->inventoryMode = 'existing';
+        $this->existingInventoryServerId = $serverId;
+    }
+
     public function selectedServerSummary(): string
     {
         $server = $this->selectedServerId !== null ? ($this->existingServerCards()[$this->selectedServerId] ?? null) : null;
@@ -253,6 +326,28 @@ class AdoptHetznerServer extends Page implements HasForms
         ]);
 
         return implode("\n", $parts);
+    }
+
+    public function selectedInventorySummary(): string
+    {
+        if ($this->inventoryMode === 'new') {
+            return 'Create a new Nodepilot inventory record for the selected Hetzner server.';
+        }
+
+        $server = $this->existingInventoryServerId !== null ? ($this->existingInventoryServerCards()[$this->existingInventoryServerId] ?? null) : null;
+
+        if (! is_array($server)) {
+            return 'Choose an existing manual Nodepilot server to link to the selected Hetzner server.';
+        }
+
+        return implode("\n", array_filter([
+            sprintf('Existing record: %s', $server['name']),
+            sprintf('Current host: %s', $server['host']),
+            $server['environment'] ? sprintf('Environment: %s', strtoupper((string) $server['environment'])) : null,
+            $server['ssh_user'] ? sprintf('SSH user: %s', $server['ssh_user']) : null,
+            $server['runtime_telemetry_transport'] ? sprintf('Telemetry: %s', $server['runtime_telemetry_transport']) : null,
+            'Nodepilot keeps the current connectivity and telemetry settings on this record and adds Hetzner provider linkage.',
+        ]));
     }
 
     public function refreshServers(): void
@@ -282,18 +377,20 @@ class AdoptHetznerServer extends Page implements HasForms
     public function adopt(): void
     {
         $validated = $this->validate([
+            'inventoryMode' => ['required', Rule::in(['new', 'existing'])],
             'selectedServerId' => ['required', 'string', 'max:255'],
-            'name' => ['required', 'string', 'max:255'],
-            'inventorySlug' => ['required', 'string', 'regex:/^[a-z0-9-]+$/', 'max:255', Rule::unique(Server::class, 'slug')],
-            'environment' => ['required', Rule::in(['home', 'lab', 'prod', 'test'])],
-            'sshKeyId' => ['required', 'exists:ssh_keys,id'],
-            'sshUser' => ['required', 'string', 'max:255'],
-            'runtimeTelemetryTransport' => ['required', Rule::in(['ssh', 'push'])],
+            'existingInventoryServerId' => [Rule::requiredIf($this->inventoryMode === 'existing'), 'nullable', 'string'],
+            'name' => [Rule::requiredIf($this->inventoryMode === 'new'), 'nullable', 'string', 'max:255'],
+            'inventorySlug' => [Rule::requiredIf($this->inventoryMode === 'new'), 'nullable', 'string', 'regex:/^[a-z0-9-]+$/', 'max:255', Rule::unique(Server::class, 'slug')],
+            'environment' => [Rule::requiredIf($this->inventoryMode === 'new'), 'nullable', Rule::in(['home', 'lab', 'prod', 'test'])],
+            'sshKeyId' => [Rule::requiredIf($this->inventoryMode === 'new'), 'nullable', 'exists:ssh_keys,id'],
+            'sshUser' => [Rule::requiredIf($this->inventoryMode === 'new'), 'nullable', 'string', 'max:255'],
+            'runtimeTelemetryTransport' => [Rule::requiredIf($this->inventoryMode === 'new'), 'nullable', Rule::in(['ssh', 'push'])],
             'runtimeTelemetryToken' => ['nullable', 'string', 'max:2048'],
             'description' => ['nullable', 'string'],
         ]);
 
-        if ($validated['runtimeTelemetryTransport'] === 'push' && blank($validated['runtimeTelemetryToken'] ?? null)) {
+        if (($validated['runtimeTelemetryTransport'] ?? null) === 'push' && blank($validated['runtimeTelemetryToken'] ?? null)) {
             $this->addError('runtimeTelemetryToken', 'An ingest token is required when push telemetry is enabled.');
 
             return;
@@ -316,7 +413,28 @@ class AdoptHetznerServer extends Page implements HasForms
             return;
         }
 
-        $sshKey = SshKey::query()->findOrFail($validated['sshKeyId']);
+        $existingInventoryServer = null;
+
+        if ($validated['inventoryMode'] === 'existing') {
+            $existingInventoryServer = Server::query()
+                ->whereKey($validated['existingInventoryServerId'])
+                ->where(function ($query): void {
+                    $query->whereNull('provisioning_source')
+                        ->orWhere('provisioning_source', 'manual');
+                })
+                ->whereNull('provider_server_id')
+                ->first();
+
+            if (! $existingInventoryServer instanceof Server) {
+                $this->addError('existingInventoryServerId', 'Choose an existing manual Nodepilot server to link.');
+
+                return;
+            }
+        }
+
+        $sshKey = $validated['inventoryMode'] === 'new'
+            ? SshKey::query()->findOrFail($validated['sshKeyId'])
+            : null;
 
         try {
             $adoptedServer = app(ServerAdoptionManager::class)->adoptServer('hetzner_cloud', $validated['selectedServerId']);
@@ -325,29 +443,41 @@ class AdoptHetznerServer extends Page implements HasForms
                 throw new ProvisioningException('Hetzner did not return a reachable public IP address, so Nodepilot cannot finish adoption.');
             }
 
-            $server = DB::transaction(function () use ($adoptedServer, $sshKey, $validated): Server {
-                $server = Server::create([
-                    'name' => $validated['name'],
-                    'slug' => $validated['inventorySlug'],
-                    'description' => $validated['description'] ?: null,
-                    'provisioning_source' => 'hetzner_cloud',
-                    'provider_server_id' => $adoptedServer->providerServerId,
-                    'provisioning_state' => 'awaiting_ssh',
-                    'provider_metadata_json' => $adoptedServer->providerMetadata,
-                    'host' => $adoptedServer->preferredHost,
-                    'port' => 22,
-                    'connection_type' => 'ssh',
-                    'ssh_user' => $validated['sshUser'],
-                    'auth_method' => 'ssh_key',
-                    'runtime_telemetry_transport' => $validated['runtimeTelemetryTransport'],
-                    'runtime_telemetry_token' => $validated['runtimeTelemetryTransport'] === 'push' ? $validated['runtimeTelemetryToken'] : null,
-                    'ssh_key_id' => $sshKey->getKey(),
-                    'environment' => $validated['environment'],
-                    'has_docker' => false,
-                    'is_active' => true,
-                    'provisioned_at' => $this->providerProvisionedAt($adoptedServer->providerMetadata),
-                    'tags' => null,
-                ]);
+            $server = DB::transaction(function () use ($adoptedServer, $existingInventoryServer, $sshKey, $validated): Server {
+                if ($existingInventoryServer instanceof Server) {
+                    $existingInventoryServer->forceFill([
+                        'provisioning_source' => 'hetzner_cloud',
+                        'provider_server_id' => $adoptedServer->providerServerId,
+                        'provisioning_state' => 'awaiting_ssh',
+                        'provider_metadata_json' => $adoptedServer->providerMetadata,
+                        'provisioned_at' => $existingInventoryServer->provisioned_at ?? $this->providerProvisionedAt($adoptedServer->providerMetadata),
+                    ])->save();
+
+                    $server = $existingInventoryServer->fresh();
+                } else {
+                    $server = Server::create([
+                        'name' => $validated['name'],
+                        'slug' => $validated['inventorySlug'],
+                        'description' => $validated['description'] ?: null,
+                        'provisioning_source' => 'hetzner_cloud',
+                        'provider_server_id' => $adoptedServer->providerServerId,
+                        'provisioning_state' => 'awaiting_ssh',
+                        'provider_metadata_json' => $adoptedServer->providerMetadata,
+                        'host' => $adoptedServer->preferredHost,
+                        'port' => 22,
+                        'connection_type' => 'ssh',
+                        'ssh_user' => $validated['sshUser'],
+                        'auth_method' => 'ssh_key',
+                        'runtime_telemetry_transport' => $validated['runtimeTelemetryTransport'],
+                        'runtime_telemetry_token' => $validated['runtimeTelemetryTransport'] === 'push' ? $validated['runtimeTelemetryToken'] : null,
+                        'ssh_key_id' => $sshKey?->getKey(),
+                        'environment' => $validated['environment'],
+                        'has_docker' => false,
+                        'is_active' => true,
+                        'provisioned_at' => $this->providerProvisionedAt($adoptedServer->providerMetadata),
+                        'tags' => null,
+                    ]);
+                }
 
                 $auditLog = app(AuditLogService::class)->start(
                     user: Filament::auth()->user(),
@@ -360,13 +490,17 @@ class AdoptHetznerServer extends Page implements HasForms
                         'provider_server_id' => $adoptedServer->providerServerId,
                         'remote_server_name' => $adoptedServer->serverName,
                         'host' => $adoptedServer->preferredHost,
-                        'ssh_key_id' => $sshKey->getKey(),
+                        'inventory_mode' => $validated['inventoryMode'],
+                        'linked_existing_server_id' => $existingInventoryServer?->getKey(),
+                        'ssh_key_id' => $sshKey?->getKey(),
                     ],
                 );
 
                 app(AuditLogService::class)->markSucceeded(
                     $auditLog,
-                    sprintf('Linked existing Hetzner server %s to Nodepilot with host %s.', $adoptedServer->serverName, $server->host),
+                    $existingInventoryServer instanceof Server
+                        ? sprintf('Linked existing Hetzner server %s to existing Nodepilot server %s.', $adoptedServer->serverName, $server->name)
+                        : sprintf('Linked existing Hetzner server %s to Nodepilot with host %s.', $adoptedServer->serverName, $server->host),
                 );
 
                 return $server;
@@ -393,7 +527,9 @@ class AdoptHetznerServer extends Page implements HasForms
 
         Notification::make()
             ->title('Hetzner server linked')
-            ->body('Registered in Nodepilot. Next step: open the server and run Test connection.')
+            ->body($validated['inventoryMode'] === 'existing'
+                ? 'The existing Nodepilot server is now linked to Hetzner. Next step: open the server and run Test connection if needed.'
+                : 'Registered in Nodepilot. Next step: open the server and run Test connection.')
             ->success()
             ->send();
 
@@ -416,5 +552,66 @@ class AdoptHetznerServer extends Page implements HasForms
         } catch (Throwable) {
             return null;
         }
+    }
+
+    protected function resetNewInventoryFields(): void
+    {
+        $this->name = '';
+        $this->inventorySlug = '';
+        $this->environment = 'prod';
+        $this->sshKeyId = null;
+        $this->sshUser = 'root';
+        $this->runtimeTelemetryTransport = 'ssh';
+        $this->runtimeTelemetryToken = Str::random(64);
+        $this->description = '';
+    }
+
+    protected function suggestExistingInventoryServerMatch(): void
+    {
+        if ($this->inventoryMode !== 'existing') {
+            return;
+        }
+
+        $matchedInventoryServerId = $this->matchedExistingInventoryServerId();
+
+        if ($matchedInventoryServerId !== null) {
+            $this->existingInventoryServerId = $matchedInventoryServerId;
+        }
+    }
+
+    protected function matchedExistingInventoryServerId(): ?string
+    {
+        $providerServer = $this->selectedServerId !== null ? ($this->existingServerCards()[$this->selectedServerId] ?? null) : null;
+
+        if (! is_array($providerServer)) {
+            return null;
+        }
+
+        $candidateHosts = collect([
+            $providerServer['host'] ?? null,
+            $providerServer['ipv4'] ?? null,
+            $providerServer['ipv6'] ?? null,
+        ])
+            ->filter(fn (mixed $value): bool => is_string($value) && trim($value) !== '')
+            ->map(fn (string $value): string => strtolower(trim($value)))
+            ->unique()
+            ->values();
+
+        if ($candidateHosts->isEmpty()) {
+            return null;
+        }
+
+        $matchedServer = Server::query()
+            ->where(function ($query): void {
+                $query->whereNull('provisioning_source')
+                    ->orWhere('provisioning_source', 'manual');
+            })
+            ->whereNull('provider_server_id')
+            ->get()
+            ->first(function (Server $server) use ($candidateHosts): bool {
+                return $candidateHosts->contains(strtolower(trim((string) $server->host)));
+            });
+
+        return $matchedServer instanceof Server ? (string) $matchedServer->getKey() : null;
     }
 }
