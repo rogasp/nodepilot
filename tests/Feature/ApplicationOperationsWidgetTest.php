@@ -43,6 +43,7 @@ class ApplicationOperationsWidgetTest extends TestCase
 
         Livewire::test(ApplicationOperationsWidget::class)
             ->assertSee('Application Operations')
+            ->assertSee('Refresh Controls')
             ->assertSee('Background Refresh')
             ->assertSee('Healthy')
             ->assertSee('Queue Worker')
@@ -59,7 +60,9 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('203.0.113.10')
             ->assertSee('Failed Target')
             ->assertSee('Manual')
-            ->assertSee('Play')
+            ->assertSee('Manual mode. Refresh only when requested.')
+            ->assertSee('Auto Disabled')
+            ->assertSee('Refresh Now')
             ->assertSee('Restart');
     }
 
@@ -170,14 +173,17 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSet('refreshInterval', 'manual')
             ->assertSet('autoRefreshRunning', false)
             ->set('refreshInterval', '5')
+            ->assertSee('Auto Paused')
+            ->assertSee('Start Auto')
             ->call('toggleAutoRefresh')
             ->assertSet('refreshInterval', '5')
             ->assertSet('autoRefreshRunning', true)
-            ->assertSee('Pause')
+            ->assertSee('Auto Running')
+            ->assertSee('Pause Auto')
             ->assertSeeHtml('wire:poll.5s="refreshMonitor"')
             ->set('refreshInterval', 'manual')
             ->assertSet('autoRefreshRunning', false)
-            ->assertSee('Play');
+            ->assertSee('Auto Disabled');
 
         $this->assertNull($component->instance()->activePollingInterval());
     }
@@ -201,7 +207,7 @@ class ApplicationOperationsWidgetTest extends TestCase
         Livewire::test(ApplicationOperationsWidget::class)
             ->assertSet('refreshInterval', '20')
             ->assertSet('autoRefreshRunning', true)
-            ->assertSee('Pause')
+            ->assertSee('Pause Auto')
             ->assertSeeHtml('wire:poll.20s="refreshMonitor"');
     }
 

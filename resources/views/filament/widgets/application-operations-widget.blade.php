@@ -35,35 +35,54 @@
                     <p class="mt-2 text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $this->refreshStatusLabel() }}</p>
                 </div>
 
-                <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-                    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
-                        <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Refresh</span>
-                        <select
-                            wire:model.live="refreshInterval"
-                            class="min-h-11 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition dark:border-white/10 dark:bg-white/5 dark:text-gray-200"
-                        >
-                            @foreach ($this->refreshIntervalOptions() as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </label>
+                <div class="w-full max-w-xl rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
+                    <div class="flex flex-col gap-4">
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Refresh Controls</div>
+                                <div class="mt-2 flex flex-wrap items-center gap-3">
+                                    @php($refreshModeBadge = $this->refreshModeBadge())
+                                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($refreshModeBadge['color']) {
+                                        'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                                        'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+                                        default => 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300',
+                                    } }}">{{ $refreshModeBadge['label'] }}</span>
+                                    <span class="text-sm text-gray-600 dark:text-gray-300">{{ $this->refreshModeDescription() }}</span>
+                                </div>
+                            </div>
 
-                    <button
-                        type="button"
-                        wire:click="toggleAutoRefresh"
-                        @disabled($refreshInterval === 'manual')
-                        class="inline-flex min-h-11 items-center justify-center rounded-full border px-4 py-2 text-sm font-medium transition {{ $refreshInterval === 'manual'
-                            ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-white/10 dark:bg-white/5 dark:text-gray-500'
-                            : ($autoRefreshRunning
-                                ? 'border-amber-300 bg-white text-amber-700 hover:bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20'
-                                : 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20') }}"
-                    >{{ $autoRefreshRunning ? 'Pause' : 'Play' }}</button>
+                            <label class="flex flex-col gap-2 text-sm text-gray-700 dark:text-gray-200 sm:min-w-44">
+                                <span class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Polling Interval</span>
+                                <select
+                                    wire:model.live="refreshInterval"
+                                    class="min-h-11 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition dark:border-white/10 dark:bg-gray-900 dark:text-gray-200"
+                                >
+                                    @foreach ($this->refreshIntervalOptions() as $value => $label)
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                        </div>
 
-                    <button
-                        type="button"
-                        wire:click="refreshMonitor"
-                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
-                    >Refresh</button>
+                        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
+                            <button
+                                type="button"
+                                wire:click="toggleAutoRefresh"
+                                @disabled($refreshInterval === 'manual')
+                                class="inline-flex min-h-11 items-center justify-center rounded-xl border px-4 py-2 text-sm font-medium transition {{ $refreshInterval === 'manual'
+                                    ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-white/10 dark:bg-gray-900 dark:text-gray-500'
+                                    : ($autoRefreshRunning
+                                        ? 'border-amber-300 bg-white text-amber-700 hover:bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20'
+                                        : 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20') }}"
+                            >{{ $this->toggleAutoRefreshLabel() }}</button>
+
+                            <button
+                                type="button"
+                                wire:click="refreshMonitor"
+                                class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/10"
+                            >Refresh Now</button>
+                        </div>
+                    </div>
                 </div>
             </div>
 

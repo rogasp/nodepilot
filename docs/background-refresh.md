@@ -131,6 +131,8 @@ Each list is height-limited and scrollable, and clicking a job opens a detail mo
 
 Queue and scheduler service cards also expose on-demand log visibility from `docker compose logs`, shown in a modal with fixed header/footer controls and a scrollable log body.
 
+The refresh controls at the top of the operations widget now group polling interval, current refresh mode, and immediate actions more explicitly, with separate states for manual mode, auto paused, and auto running.
+
 This makes it clearer when a simple worker restart is a reasonable first response and when deeper investigation is more appropriate.
 
 That monitor also exposes one-click start, stop, and restart controls for the local `queue` and `scheduler` services when Docker Compose access is available from the app runtime.
