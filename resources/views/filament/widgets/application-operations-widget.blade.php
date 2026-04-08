@@ -317,25 +317,38 @@
 
             @if ($selectedJobDetail !== null)
                 <div class="fixed inset-0 z-40 flex items-center justify-center bg-gray-950/60 px-4 py-6" wire:key="job-detail-modal">
-                    <div class="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                    <div class="flex h-[calc(100vh-3rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
                         <div class="shrink-0 border-b border-gray-200 px-6 py-5 dark:border-white/10">
                             <div class="flex items-start justify-between gap-4">
                                 <div>
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ strtoupper(str_replace('_', ' ', $selectedJobSection ?? 'job')) }}</div>
                                     <h3 class="mt-2 text-lg font-semibold text-gray-950 dark:text-white">{{ $selectedJobDetail['job_label'] ?? 'Job details' }}</h3>
                                     <div class="mt-1 break-all text-sm text-gray-500 dark:text-gray-400">{{ $selectedJobDetail['job_class'] ?? 'Unknown job class' }}</div>
+                                    <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                                        <div>Queue: {{ $selectedJobDetail['queue'] ?? 'default' }}</div>
+                                        @if (($selectedJobDetail['server']['name'] ?? null) !== null)
+                                            <div>Server: {{ $selectedJobDetail['server']['name'] }}@if(($selectedJobDetail['server']['host'] ?? null) !== null) · {{ $selectedJobDetail['server']['host'] }}@endif</div>
+                                        @endif
+                                        @if (($selectedJobDetail['failed_at'] ?? null) !== null)
+                                            <div>Failed: {{ $selectedJobDetail['failed_at'] }}</div>
+                                        @elseif (($selectedJobDetail['available_at'] ?? null) !== null)
+                                            <div>Run at: {{ $selectedJobDetail['available_at'] }}</div>
+                                        @elseif (($selectedJobDetail['created_at'] ?? null) !== null)
+                                            <div>Queued: {{ $selectedJobDetail['created_at'] }}</div>
+                                        @endif
+                                    </div>
                                 </div>
 
                                 <button
                                     type="button"
                                     wire:click="closeJobDetail"
-                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
-                                >Close</button>
+                                    aria-label="Close job details"
+                                    class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-lg font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                >&times;</button>
                             </div>
                         </div>
 
                         <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
-                            <div>
                             <div class="grid gap-4 md:grid-cols-2">
                                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Metadata</div>
@@ -394,6 +407,12 @@
 
                         <div class="shrink-0 border-t border-gray-200 px-6 py-4 dark:border-white/10">
                             <div class="flex flex-wrap justify-end gap-3">
+                                <button
+                                    type="button"
+                                    wire:click="refreshMonitor"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                >Refresh Snapshot</button>
+
                                 <button
                                     type="button"
                                     wire:click="closeJobDetail"

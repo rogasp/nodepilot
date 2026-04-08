@@ -77,6 +77,8 @@ class ApplicationOperationsWidgetTest extends TestCase
         Livewire::test(ApplicationOperationsWidget::class)
             ->call('openJobDetail', 'failed', 201)
             ->assertSet('selectedJobSection', 'failed')
+            ->assertSee('Close job details')
+            ->assertSee('Refresh Snapshot')
             ->assertSee('Retry Failed Job')
             ->assertSee('App\\Domain\\Ssh\\ServerStatusCollectionException: Connection reset by 203.0.113.20 port 22');
     }
