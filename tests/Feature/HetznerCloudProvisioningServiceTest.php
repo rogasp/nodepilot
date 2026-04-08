@@ -353,6 +353,47 @@ class HetznerCloudProvisioningServiceTest extends TestCase
         Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/ssh_keys' && $request->method() === 'POST' && $request['name'] === 'nodepilot-bootstrap-key' && $request['public_key'] === 'ssh-ed25519 AAAAC3NzaBootstrap bootstrap@example');
     }
 
+    public function test_project_service_can_sync_labels_on_an_existing_server(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => Http::response([
+                'server' => [
+                    'id' => 123456,
+                    'name' => 'existing-web-01',
+                    'labels' => [
+                        'team' => 'ops',
+                        'managed-by' => 'nodepilot',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $server = app(HetznerCloudProjectService::class)->syncServerLabels('123456', [
+            'team' => 'ops',
+            'managed-by' => 'nodepilot',
+        ]);
+
+        $this->assertSame('existing-web-01', $server['name']);
+        $this->assertSame('nodepilot', $server['labels']['managed-by'] ?? null);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/123456'
+            && $request->method() === 'PUT'
+            && $request['labels'] === [
+                'team' => 'ops',
+                'managed-by' => 'nodepilot',
+            ]);
+    }
+
     public function test_project_service_treats_uniqueness_conflict_as_success_when_a_refetch_finds_the_same_key(): void
     {
         ProviderCredential::create([

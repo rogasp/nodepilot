@@ -925,6 +925,30 @@ class ServerResourceTest extends TestCase
         Http::fake([
             'https://api.hetzner.cloud/v1/servers*' => function ($request) {
                 if (str_contains($request->url(), '/servers/123456')) {
+                    if ($request->method() === 'PUT') {
+                        return Http::response([
+                            'server' => [
+                                'id' => 123456,
+                                'name' => 'existing-web-01',
+                                'status' => 'running',
+                                'created' => '2026-04-08T10:30:00+00:00',
+                                'labels' => $request['labels'],
+                                'server_type' => ['name' => 'cx22'],
+                                'image' => ['name' => 'ubuntu-24.04'],
+                                'public_net' => [
+                                    'ipv4' => ['ip' => '203.0.113.21'],
+                                    'ipv6' => ['ip' => '2001:db8::21'],
+                                ],
+                                'private_net' => [
+                                    ['ip' => '10.0.0.5'],
+                                ],
+                                'datacenter' => [
+                                    'location' => ['name' => 'fsn1'],
+                                ],
+                            ],
+                        ], 200);
+                    }
+
                     return Http::response([
                         'server' => [
                             'id' => 123456,
@@ -1003,6 +1027,9 @@ class ServerResourceTest extends TestCase
         $this->assertSame('adopt-token', $server->runtime_telemetry_token);
         $this->assertSame('2026-04-08 10:30:00', $server->provisioned_at?->utc()->format('Y-m-d H:i:s'));
         $this->assertSame('ubuntu-24.04', $server->provider_metadata_json['image']['name'] ?? null);
+        $this->assertSame('nodepilot', $server->provider_metadata_json['labels']['managed-by'] ?? null);
+        $this->assertSame('existing-web-01', $server->provider_metadata_json['labels']['nodepilot-slug'] ?? null);
+        $this->assertSame('prod', $server->provider_metadata_json['labels']['nodepilot-environment'] ?? null);
 
         $this->assertDatabaseHas('server_actions', [
             'server_id' => $server->getKey(),
@@ -1011,7 +1038,13 @@ class ServerResourceTest extends TestCase
             'status' => ServerAction::STATUS_SUCCEEDED,
         ]);
 
-        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/servers/123456'));
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/servers/123456')
+            && $request->method() === 'PUT'
+            && $request['labels'] === [
+                'managed-by' => 'nodepilot',
+                'nodepilot-slug' => 'existing-web-01',
+                'nodepilot-environment' => 'prod',
+            ]);
     }
 
     public function test_adoption_blocks_a_hetzner_server_that_is_already_linked_in_nodepilot(): void
@@ -1195,6 +1228,30 @@ class ServerResourceTest extends TestCase
         Http::fake([
             'https://api.hetzner.cloud/v1/servers*' => function ($request) {
                 if (str_contains($request->url(), '/servers/123456')) {
+                    if ($request->method() === 'PUT') {
+                        return Http::response([
+                            'server' => [
+                                'id' => 123456,
+                                'name' => 'existing-web-01',
+                                'status' => 'running',
+                                'created' => '2026-04-08T10:30:00+00:00',
+                                'labels' => $request['labels'],
+                                'server_type' => ['name' => 'cx22'],
+                                'image' => ['name' => 'ubuntu-24.04'],
+                                'public_net' => [
+                                    'ipv4' => ['ip' => '203.0.113.21'],
+                                    'ipv6' => ['ip' => '2001:db8::21'],
+                                ],
+                                'private_net' => [
+                                    ['ip' => '10.0.0.5'],
+                                ],
+                                'datacenter' => [
+                                    'location' => ['name' => 'fsn1'],
+                                ],
+                            ],
+                        ], 200);
+                    }
+
                     return Http::response([
                         'server' => [
                             'id' => 123456,
@@ -1268,6 +1325,9 @@ class ServerResourceTest extends TestCase
         $this->assertSame('existing-token', $manualServer->runtime_telemetry_token);
         $this->assertTrue($manualServer->has_docker);
         $this->assertSame('ubuntu-24.04', $manualServer->provider_metadata_json['image']['name'] ?? null);
+        $this->assertSame('nodepilot', $manualServer->provider_metadata_json['labels']['managed-by'] ?? null);
+        $this->assertSame('manual-existing-host', $manualServer->provider_metadata_json['labels']['nodepilot-slug'] ?? null);
+        $this->assertSame('lab', $manualServer->provider_metadata_json['labels']['nodepilot-environment'] ?? null);
 
         $this->assertDatabaseHas('server_actions', [
             'server_id' => $manualServer->getKey(),
@@ -1275,6 +1335,14 @@ class ServerResourceTest extends TestCase
             'action_type' => 'server.adopt',
             'status' => ServerAction::STATUS_SUCCEEDED,
         ]);
+
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/servers/123456')
+            && $request->method() === 'PUT'
+            && $request['labels'] === [
+                'managed-by' => 'nodepilot',
+                'nodepilot-slug' => 'manual-existing-host',
+                'nodepilot-environment' => 'lab',
+            ]);
     }
 
     public function test_provision_is_blocked_when_fresh_availability_no_longer_allows_the_selected_server_type(): void

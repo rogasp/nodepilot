@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Servers\Pages;
 use App\Domain\Actions\AuditLogService;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\ServerAdoptionManager;
+use App\Domain\Provisioning\HetznerCloudProjectService;
+use App\Domain\Provisioning\HetznerServerLabelBuilder;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Models\Server;
 use App\Models\SshKey;
@@ -443,13 +445,22 @@ class AdoptHetznerServer extends Page implements HasForms
                 throw new ProvisioningException('Hetzner did not return a reachable public IP address, so Nodepilot cannot finish adoption.');
             }
 
-            $server = DB::transaction(function () use ($adoptedServer, $existingInventoryServer, $sshKey, $validated): Server {
+            $providerMetadata = app(HetznerCloudProjectService::class)->syncServerLabels(
+                serverId: $adoptedServer->providerServerId,
+                labels: $this->providerLabelsForAdoption(
+                    providerMetadata: $adoptedServer->providerMetadata,
+                    existingInventoryServer: $existingInventoryServer,
+                    validated: $validated,
+                ),
+            );
+
+            $server = DB::transaction(function () use ($adoptedServer, $existingInventoryServer, $providerMetadata, $sshKey, $validated): Server {
                 if ($existingInventoryServer instanceof Server) {
                     $existingInventoryServer->forceFill([
                         'provisioning_source' => 'hetzner_cloud',
                         'provider_server_id' => $adoptedServer->providerServerId,
                         'provisioning_state' => 'awaiting_ssh',
-                        'provider_metadata_json' => $adoptedServer->providerMetadata,
+                        'provider_metadata_json' => $providerMetadata,
                         'provisioned_at' => $existingInventoryServer->provisioned_at ?? $this->providerProvisionedAt($adoptedServer->providerMetadata),
                     ])->save();
 
@@ -462,7 +473,7 @@ class AdoptHetznerServer extends Page implements HasForms
                         'provisioning_source' => 'hetzner_cloud',
                         'provider_server_id' => $adoptedServer->providerServerId,
                         'provisioning_state' => 'awaiting_ssh',
-                        'provider_metadata_json' => $adoptedServer->providerMetadata,
+                        'provider_metadata_json' => $providerMetadata,
                         'host' => $adoptedServer->preferredHost,
                         'port' => 22,
                         'connection_type' => 'ssh',
@@ -613,5 +624,29 @@ class AdoptHetznerServer extends Page implements HasForms
             });
 
         return $matchedServer instanceof Server ? (string) $matchedServer->getKey() : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerMetadata
+     * @param  array<string, mixed>  $validated
+     * @return array<string, string>
+     */
+    protected function providerLabelsForAdoption(array $providerMetadata, ?Server $existingInventoryServer, array $validated): array
+    {
+        $currentLabels = collect(data_get($providerMetadata, 'labels', []))
+            ->filter(fn (mixed $value, mixed $key): bool => is_string($key) && is_string($value) && trim($key) !== '' && trim($value) !== '')
+            ->mapWithKeys(fn (string $value, string $key): array => [$key => $value])
+            ->all();
+
+        $slug = $existingInventoryServer?->slug ?? (string) ($validated['inventorySlug'] ?? '');
+        $environment = $existingInventoryServer?->environment ?? (string) ($validated['environment'] ?? '');
+
+        return array_merge(
+            $currentLabels,
+            app(HetznerServerLabelBuilder::class)->nodepilotLabels(
+                slug: $slug,
+                environment: $environment,
+            ),
+        );
     }
 }

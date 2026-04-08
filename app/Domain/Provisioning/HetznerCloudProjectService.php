@@ -12,6 +12,33 @@ class HetznerCloudProjectService
     public function __construct(private ProviderCredentialResolver $credentialResolver) {}
 
     /**
+     * @param  array<string, string>  $labels
+     * @return array<string, mixed>
+     */
+    public function syncServerLabels(string $serverId, array $labels): array
+    {
+        $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
+            ->acceptJson()
+            ->withToken($this->apiToken())
+            ->asJson()
+            ->put(sprintf('/servers/%s', rawurlencode($serverId)), [
+                'labels' => $labels,
+            ]);
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'server label sync'));
+        }
+
+        $server = $response->json('server');
+
+        if (! is_array($server)) {
+            throw new ProvisioningException('Hetzner server label sync did not return a valid server payload.');
+        }
+
+        return $server;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function ensureSshKeyExists(SshKey $sshKey): array

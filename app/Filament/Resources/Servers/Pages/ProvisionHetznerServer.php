@@ -6,6 +6,7 @@ use App\Domain\Actions\AuditLogService;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\HetznerCloudCatalogService;
 use App\Domain\Provisioning\HetznerCloudProjectService;
+use App\Domain\Provisioning\HetznerServerLabelBuilder;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Models\Server;
@@ -822,24 +823,10 @@ class ProvisionHetznerServer extends Page implements HasForms
      */
     protected function providerLabels(): array
     {
-        return array_filter([
-            'managed-by' => 'nodepilot',
-            'nodepilot-slug' => $this->sanitizeProviderLabelValue($this->inventorySlug),
-            'nodepilot-environment' => $this->sanitizeProviderLabelValue($this->environment),
-        ], fn (?string $value): bool => is_string($value) && $value !== '');
-    }
-
-    protected function sanitizeProviderLabelValue(string $value): ?string
-    {
-        $normalized = strtolower(trim($value));
-        $normalized = preg_replace('/[^a-z0-9.-]+/', '-', $normalized) ?? '';
-        $normalized = trim($normalized, '-.');
-
-        if ($normalized === '') {
-            return null;
-        }
-
-        return substr($normalized, 0, 63);
+        return app(HetznerServerLabelBuilder::class)->nodepilotLabels(
+            slug: $this->inventorySlug,
+            environment: $this->environment,
+        );
     }
 
     protected function normalizeFilters(): void
