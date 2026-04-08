@@ -165,3 +165,24 @@ The exact commands can be chosen during the session based on the server id and h
 - this issue is only complete after the full manual flow has been executed by the user in the UI
 - each checkpoint must be recorded as pass or fail before the next step starts
 - any failure should stop the flow and open a narrower follow-up issue instead of expanding this one midstream
+
+## Session Notes
+
+### 2026-04-09: Provisioning bootstrap SSH race observed
+
+Observation:
+
+- during manual step 1, the newly provisioned Hetzner server initially failed SSH with `connect to host ... port 22: Connection timed out`
+- a follow-up raw SSH check from the Nodepilot runtime succeeded shortly afterward
+- this indicates the failure happened while the server was still becoming reachable after Hetzner provisioning, not because of a persistent SSH configuration problem
+
+Follow-up issue note:
+
+- the first-install or first-refresh path should tolerate early post-provision SSH unavailability without immediately recording a hard failure
+- initial bootstrap should allow several bounded retries before surfacing the problem as operator action
+
+Suggested first implementation shape:
+
+1. allow up to 5 bootstrap retries for newly provisioned servers while they are still in an `awaiting_ssh` state
+2. treat those retries as expected transitional behavior rather than a failed steady-state operation
+3. if all retries are exhausted, surface a clear operator prompt to retry or restart the bootstrap job manually
