@@ -33,6 +33,7 @@ use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Log;
 
 class ViewServer extends ViewRecord
 {
@@ -316,9 +317,16 @@ class ViewServer extends ViewRecord
             try {
                 app(HetznerCloudProjectService::class)->clearNodepilotLabels((string) $server->provider_server_id);
             } catch (ProvisioningException $exception) {
+                Log::warning('Hetzner label cleanup failed during local delete.', [
+                    'server_id' => $server->getKey(),
+                    'provider_server_id' => $server->provider_server_id,
+                    'exception_class' => $exception::class,
+                    'exception_message' => $exception->getMessage(),
+                ]);
+
                 Notification::make()
-                    ->title('Hetzner label cleanup failed')
-                    ->body($exception->getMessage())
+                    ->title('Hetzner label cleanup failed [v2]')
+                    ->body(sprintf('[%s] %s', class_basename($exception), $exception->getMessage()))
                     ->danger()
                     ->send();
 
