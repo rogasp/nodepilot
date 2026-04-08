@@ -12,6 +12,8 @@ use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Widgets\AccountWidget;
 use Filament\Widgets\FilamentInfoWidget;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Facades\File;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -23,11 +25,19 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        $logoPath = storage_path('app/public/logo.png');
+
         return $panel
             ->default()
             ->id('admin')
             ->path('admin')
             ->maxContentWidth('full')
+            ->brandName('Nodepilot')
+            ->brandLogo(fn (): HtmlString|string|null => File::exists($logoPath) ? new HtmlString(sprintf(
+                '<img src="data:image/png;base64,%s" alt="Nodepilot" class="h-full w-auto" />',
+                base64_encode((string) File::get($logoPath)),
+            )) : null)
+            ->brandLogoHeight('3rem')
             ->login()
             ->spa(hasPrefetching: (true))
             ->viteTheme('resources/css/filament/admin/theme.css')
