@@ -34,8 +34,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
-use Nakanakaii\FilamentCountries\Tables\Columns\CountryColumn;
 
 class ServerResource extends Resource
 {
@@ -179,6 +179,24 @@ class ServerResource extends Resource
         }
 
         return sprintf('%s (%s)', $location['label'], strtoupper($locationCode));
+    }
+
+    protected static function formattedProviderLocationWithFlag(?Server $record): HtmlString|string
+    {
+        $location = static::formattedProviderLocation($record);
+        $countryIsoCode = static::providerCountryIsoCode($record);
+
+        if ($countryIsoCode === null) {
+            return $location;
+        }
+
+        $flagUrl = asset(sprintf('vendor/countries/flags/%s.png', strtolower($countryIsoCode)));
+
+        return new HtmlString(sprintf(
+            '<span class="inline-flex items-center gap-2"><img src="%s" alt="" class="h-4 w-5 shrink-0 rounded-sm object-cover" /><span>%s</span></span>',
+            e($flagUrl),
+            e($location),
+        ));
     }
 
     protected static function providerCountryIsoCode(?Server $record): ?string
@@ -645,14 +663,10 @@ class ServerResource extends Resource
                     ->sortable()
                     ->formatStateUsing(fn (?string $state): string => static::provisioningSourceOptions()[$state ?? 'manual'] ?? 'Unknown')
                     ->color(fn (?Server $record): string => ($record?->provisioning_source ?? 'manual') === 'manual' ? 'gray' : 'info'),
-                CountryColumn::make('provider_country')
-                    ->label('Country')
-                    ->state(fn (Server $record): ?string => static::providerCountryIsoCode($record))
-                    ->hideName()
-                    ->emojiFlags(),
                 TextColumn::make('provider_location')
                     ->label('Location')
-                    ->state(fn (Server $record): string => static::formattedProviderLocation($record)),
+                    ->html()
+                    ->state(fn (Server $record): HtmlString|string => static::formattedProviderLocationWithFlag($record)),
                 IconColumn::make('has_docker')
                     ->label('Docker')
                     ->boolean(),

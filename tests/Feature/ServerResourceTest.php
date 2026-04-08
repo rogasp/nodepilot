@@ -165,12 +165,13 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ListServers::class)
             ->assertSee('Provider')
-            ->assertSee('Country')
             ->assertSee('Location')
             ->assertSee('Hetzner Cloud')
             ->assertDontSee('+49')
             ->assertDontSee('+358')
+            ->assertSee('vendor/countries/flags/de.png')
             ->assertSee('Falkenstein, Germany (FSN1)')
+            ->assertDontSee('Country')
             ->assertDontSee('SSH user')
             ->assertDontSee('SSH key');
     }
