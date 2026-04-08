@@ -68,6 +68,22 @@ Documentation is part of the deliverable, not follow-up work.
 - Update repository documentation for every behavior, workflow, or operational change that affects future work.
 - Keep documentation concise, accurate, and aligned with the current implementation.
 - Prefer focused documents in the `docs` directory for project guidance.
+- When live debugging leads to an operator-visible behavior change or a new standing rule, record it in a focused decision log document under `docs/` before moving on.
+
+## Incident Guardrails
+
+When several operational problems appear close together, work the incidents in a fixed order instead of blending diagnosis, design, and cleanup into one stream.
+
+Recommended sequence:
+
+1. isolate one active symptom
+2. verify one root cause with a concrete check
+3. apply the smallest fix that addresses that cause
+4. verify the live result
+5. document any standing decision or operator-facing rule change
+6. then continue to the next symptom
+
+This prevents chat history from becoming the only source of truth for decisions made during live troubleshooting.
 
 ## Definition Of Done
 
