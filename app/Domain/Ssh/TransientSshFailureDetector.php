@@ -14,6 +14,7 @@ final class TransientSshFailureDetector
         'connection reset by peer',
         'connection timed out',
         'operation timed out',
+        'connection closed by ',
         'connection closed by remote host',
         'client_loop: send disconnect: broken pipe',
         'broken pipe',

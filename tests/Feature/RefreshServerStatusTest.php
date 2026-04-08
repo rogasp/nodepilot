@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
+use App\Domain\Ssh\Exceptions\DockerContainerSnapshotCollectionException;
 use App\Domain\Ssh\DockerContainerSnapshotStore;
 use App\Domain\Ssh\ReadOnlyServerStatusCollector;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
@@ -147,6 +148,98 @@ class RefreshServerStatusTest extends TestCase
             $this->assertSame('connection_failed', $server->last_status);
             $this->assertNull($server->last_seen_at);
             $this->assertDatabaseCount('server_statuses', 0);
+        }
+    }
+
+    public function test_service_tolerates_transient_docker_snapshot_ssh_failures_after_a_successful_status_refresh(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $server = $this->createServerWithSshKey('transient-docker-snapshot-host');
+        $server->forceFill(['has_docker' => true])->save();
+
+        ContainerSnapshot::create([
+            'server_id' => $server->id,
+            'container_name' => 'existing-container',
+            'container_id' => 'sha256:existing',
+            'image' => 'nginx:latest',
+            'state' => 'running',
+            'status_text' => 'Up 10 minutes',
+            'ports_json' => [],
+            'collected_at' => now()->subMinute(),
+        ]);
+
+        $collector = \Mockery::mock(ReadOnlyServerStatusCollector::class);
+        $collector->shouldReceive('collect')
+            ->once()
+            ->andReturn($this->sampleStatusData());
+
+        $dockerSnapshots = \Mockery::mock(RefreshDockerContainerSnapshotsService::class);
+        $dockerSnapshots->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new DockerContainerSnapshotCollectionException('Connection closed by 184.174.38.217 port 22'));
+
+        $service = new RefreshServerStatusService(
+            $collector,
+            app(ServerStatusSnapshotStore::class),
+            $dockerSnapshots,
+            app(DockerContainerSnapshotStore::class),
+        );
+
+        $snapshot = $service->refresh($server);
+
+        $server->refresh();
+
+        $this->assertSame('Debian GNU/Linux 12 (bookworm)', $snapshot->os_name);
+        $this->assertSame('online', $server->last_status);
+        $this->assertTrue($server->has_docker);
+        $this->assertSame('2026-04-06 12:00:00', $server->last_seen_at?->toDateTimeString());
+        $this->assertSame(1, $server->containerSnapshots()->count());
+        $this->assertDatabaseHas('container_snapshots', [
+            'server_id' => $server->id,
+            'container_name' => 'existing-container',
+        ]);
+        $this->assertDatabaseHas('server_statuses', [
+            'server_id' => $server->id,
+            'docker_version' => '28.0.4',
+            'docker_compose_version' => '2.35.1',
+        ]);
+    }
+
+    public function test_service_still_throws_non_transient_docker_snapshot_failures(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $server = $this->createServerWithSshKey('permanent-docker-snapshot-host');
+
+        $collector = \Mockery::mock(ReadOnlyServerStatusCollector::class);
+        $collector->shouldReceive('collect')
+            ->once()
+            ->andReturn($this->sampleStatusData());
+
+        $dockerSnapshots = \Mockery::mock(RefreshDockerContainerSnapshotsService::class);
+        $dockerSnapshots->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new DockerContainerSnapshotCollectionException('The Docker container inventory probe returned invalid JSON.'));
+
+        $service = new RefreshServerStatusService(
+            $collector,
+            app(ServerStatusSnapshotStore::class),
+            $dockerSnapshots,
+            app(DockerContainerSnapshotStore::class),
+        );
+
+        $this->expectException(DockerContainerSnapshotCollectionException::class);
+        $this->expectExceptionMessage('The Docker container inventory probe returned invalid JSON.');
+
+        try {
+            $service->refresh($server);
+        } finally {
+            $server->refresh();
+
+            $this->assertSame('online', $server->last_status);
+            $this->assertTrue($server->has_docker);
+            $this->assertDatabaseCount('server_statuses', 1);
         }
     }
 

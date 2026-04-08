@@ -76,6 +76,8 @@ The current retry policy is:
 
 This keeps retry behavior explicit and bounded while still surfacing persistent or structural problems clearly in failed jobs and audit history.
 
+When a broader status refresh succeeds but the follow-on Docker container inventory fails with a known transient SSH transport error, Nodepilot now keeps the server status refresh result, preserves the previously known container snapshot set, and avoids failing the whole refresh cycle on that transient Docker inventory read alone.
+
 ## Operator-Facing Behavior
 
 Background refresh does not replace manual refresh.

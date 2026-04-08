@@ -2,6 +2,7 @@
 
 namespace App\Domain\Ssh;
 
+use App\Domain\Ssh\Exceptions\DockerContainerSnapshotCollectionException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Models\Server;
 use App\Models\ServerStatus;
@@ -39,7 +40,13 @@ class RefreshServerStatusService
         ])->save();
 
         if ($hasDocker) {
-            $this->refreshDockerContainerSnapshots->refresh($server, $user);
+            try {
+                $this->refreshDockerContainerSnapshots->refresh($server, $user);
+            } catch (DockerContainerSnapshotCollectionException $exception) {
+                if (! TransientSshFailureDetector::isTransient($exception)) {
+                    throw $exception;
+                }
+            }
         } else {
             $this->dockerContainerSnapshotStore->replace($server, []);
         }
