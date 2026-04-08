@@ -660,6 +660,17 @@
                         </div>
                     </div>
                 </div>
+
+                <div class="shrink-0 border-t border-white/10 bg-gray-950 px-6 py-4">
+                    <div class="flex flex-wrap justify-end gap-3">
+                        <a href="{{ \App\Filament\Resources\Servers\ServerResource::getUrl('logs', ['record' => $this->getRecord()]) }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-200 transition hover:bg-sky-500/20">Open Log Page</a>
+                        <button
+                            type="button"
+                            x-on:click="logModalOpen = false; $wire.closeContainerLogsModal()"
+                            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-gray-100 transition hover:bg-white/10"
+                        >Close</button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -670,7 +681,7 @@
         >
             <div x-on:click="historyModalOpen = false; $wire.closeActionHistoryModal()" class="absolute inset-0 bg-gray-950/50 backdrop-blur-sm"></div>
 
-            <div class="relative z-[121] flex h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+            <div class="relative z-[121] flex h-[calc(100vh-3rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
                 <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-white/10">
                     <div>
                         <h3 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $this->selectedActionHistory['action_label'] ?? 'Action Details' }}</h3>
@@ -689,7 +700,7 @@
                     </button>
                 </div>
 
-                <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
                     @if ($this->selectedActionHistory)
                         <div class="space-y-5">
                             <div class="flex flex-wrap items-center gap-3">
@@ -786,6 +797,16 @@
                         </div>
                     @endif
                 </div>
+
+                <div class="shrink-0 border-t border-gray-200 px-6 py-4 dark:border-white/10">
+                    <div class="flex flex-wrap justify-end gap-3">
+                        <button
+                            type="button"
+                            x-on:click="historyModalOpen = false; $wire.closeActionHistoryModal()"
+                            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                        >Close</button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -796,7 +817,7 @@
         >
             <div x-on:click="composeModalOpen = false; $wire.closeComposeProjectModal()" class="absolute inset-0 bg-gray-950/50 backdrop-blur-sm"></div>
 
-            <div class="relative z-[121] flex h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+            <div class="relative z-[121] flex h-[calc(100vh-3rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
                 <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-white/10">
                     <div>
                         <h3 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $this->selectedComposeProject['name'] ?? 'Compose Project' }}</h3>
@@ -815,7 +836,7 @@
                     </button>
                 </div>
 
-                <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
                     @if ($this->selectedComposeProject)
                         <div class="space-y-5">
                             <div class="flex flex-wrap items-center gap-3">
@@ -875,6 +896,16 @@
                             </div>
                         </div>
                     @endif
+                </div>
+
+                <div class="shrink-0 border-t border-gray-200 px-6 py-4 dark:border-white/10">
+                    <div class="flex flex-wrap justify-end gap-3">
+                        <button
+                            type="button"
+                            x-on:click="composeModalOpen = false; $wire.closeComposeProjectModal()"
+                            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                        >Close</button>
+                    </div>
                 </div>
             </div>
         </div>

@@ -138,6 +138,50 @@ class AuditLog extends Page
         return sprintf('Live refresh every %s', $interval);
     }
 
+    public function refreshModeBadge(): array
+    {
+        if ($this->refreshInterval === 'manual') {
+            return [
+                'label' => 'Manual',
+                'color' => 'gray',
+            ];
+        }
+
+        if ($this->autoRefreshRunning) {
+            return [
+                'label' => 'Auto Running',
+                'color' => 'success',
+            ];
+        }
+
+        return [
+            'label' => 'Auto Paused',
+            'color' => 'warning',
+        ];
+    }
+
+    public function refreshModeDescription(): string
+    {
+        if ($this->refreshInterval === 'manual') {
+            return 'Manual mode. Refresh only when requested.';
+        }
+
+        if ($this->autoRefreshRunning) {
+            return sprintf('Polling is active and refreshes every %ss.', (int) $this->refreshInterval);
+        }
+
+        return sprintf('Auto polling is configured for every %ss, but currently paused.', (int) $this->refreshInterval);
+    }
+
+    public function toggleAutoRefreshLabel(): string
+    {
+        if ($this->refreshInterval === 'manual') {
+            return 'Auto Disabled';
+        }
+
+        return $this->autoRefreshRunning ? 'Pause Auto' : 'Start Auto';
+    }
+
     public function sortBy(string $column): void
     {
         if (! array_key_exists($column, $this->sortableColumns())) {

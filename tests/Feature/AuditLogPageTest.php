@@ -168,13 +168,17 @@ class AuditLogPageTest extends TestCase
             ->call('toggleAutoRefresh')
             ->assertSet('autoRefreshRunning', false)
             ->set('refreshInterval', '5')
+            ->assertSee('Refresh Controls')
+            ->assertSee('Auto Paused')
+            ->assertSee('Start Auto')
             ->call('toggleAutoRefresh')
             ->assertSet('autoRefreshRunning', true)
-            ->assertSee('Live refresh every 5s')
+            ->assertSee('Auto Running')
+            ->assertSee('Pause Auto')
             ->call('refreshAuditLog')
             ->assertSet('updatedAt', now()->format('Y-m-d H:i:s'))
             ->set('refreshInterval', 'manual')
             ->assertSet('autoRefreshRunning', false)
-            ->assertSee('Manual refresh');
+            ->assertSee('Manual mode. Refresh only when requested.');
     }
 }
