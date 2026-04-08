@@ -109,6 +109,13 @@ That means `./vendor/bin/sail up -d` is enough to keep background refresh advanc
 
 The admin dashboard now also includes an operations monitor that surfaces queue backlog, failed jobs, lock count, and recent scheduler / queue heartbeats so stalls are visible earlier.
 
+That monitor now also derives two higher-level operator signals from those raw metrics:
+
+- a `Background Refresh` state that distinguishes `Healthy`, `Degraded`, and `Stopped`
+- a failed-job signal that distinguishes recent active failures from older historical residue
+
+This makes it clearer when a simple worker restart is a reasonable first response and when deeper investigation is more appropriate.
+
 That monitor also exposes one-click start, stop, and restart controls for the local `queue` and `scheduler` services when Docker Compose access is available from the app runtime.
 
 ## Next Step

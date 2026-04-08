@@ -67,7 +67,22 @@
                 </div>
             </div>
 
-            <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Background Refresh</div>
+                        <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($backgroundRefreshSignal['color'] ?? 'gray') {
+                            'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                            'danger' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+                            'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+                            default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
+                        } }}">
+                            {{ $backgroundRefreshSignal['label'] ?? 'Unknown' }}
+                        </span>
+                    </div>
+                    <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ $backgroundRefreshSignal['message'] ?? 'No refresh health message is available.' }}</div>
+                </div>
+
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Queued Jobs</div>
                     <div class="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">{{ $metrics['queued_jobs'] ?? 0 }}</div>
@@ -75,9 +90,19 @@
                 </div>
 
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
-                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Failed Jobs</div>
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Failed Jobs</div>
+                        <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($metrics['failed_jobs_signal']['color'] ?? 'gray') {
+                            'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                            'danger' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+                            'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+                            default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
+                        } }}">
+                            {{ $metrics['failed_jobs_signal']['label'] ?? 'Unknown' }}
+                        </span>
+                    </div>
                     <div class="mt-2 text-2xl font-semibold {{ ($metrics['failed_jobs'] ?? 0) > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-gray-950 dark:text-white' }}">{{ $metrics['failed_jobs'] ?? 0 }}</div>
-                    <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Latest failed: {{ $metrics['latest_failed_at'] ?? 'None' }}</div>
+                    <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ $metrics['failed_jobs_signal']['message'] ?? 'Latest failed: '.($metrics['latest_failed_at'] ?? 'None') }}</div>
                 </div>
 
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">

@@ -41,10 +41,16 @@ class ApplicationOperationsMonitor
             ->values()
             ->all();
 
+        $failedJobsSignal = $this->failedJobsSignal($metrics);
+        $backgroundRefreshSignal = $this->backgroundRefreshSignal($services, $failedJobsSignal);
+
+        $metrics['failed_jobs_signal'] = $failedJobsSignal;
+
         return [
             'services' => $services,
             'metrics' => $metrics,
-            'alerts' => $this->alerts($services, $metrics, $compose),
+            'alerts' => $this->alerts($services, $metrics, $compose, $backgroundRefreshSignal),
+            'background_refresh_signal' => $backgroundRefreshSignal,
             'compose_control_available' => $compose['control_available'],
             'compose_error' => $compose['error'],
             'updated_at' => now()->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s'),
@@ -85,6 +91,9 @@ class ApplicationOperationsMonitor
             ->select(['uuid', 'failed_at', 'exception'])
             ->orderByDesc('failed_at')
             ->first();
+        $latestFailedAt = is_string($latestFailed?->failed_at)
+            ? Carbon::parse($latestFailed->failed_at)
+            : null;
 
         return [
             'queued_jobs' => $queuedJobs,
@@ -94,12 +103,45 @@ class ApplicationOperationsMonitor
                 ? Carbon::createFromTimestamp((int) $oldestQueuedTimestamp)->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s')
                 : null,
             'queue_last_job_type' => Cache::get((string) config('nodepilot.operations.services.queue.heartbeat_job_key')),
-            'latest_failed_at' => is_string($latestFailed?->failed_at)
-                ? Carbon::parse($latestFailed->failed_at)->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s')
-                : null,
+            'latest_failed_at' => $latestFailedAt?->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s'),
+            'latest_failed_age_seconds' => $latestFailedAt?->diffInSeconds(now(), true),
             'latest_failed_summary' => is_string($latestFailed?->exception)
                 ? str($latestFailed->exception)->squish()->limit(180)->value()
                 : null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $metrics
+     * @return array{label:string,color:string,message:string}
+     */
+    private function failedJobsSignal(array $metrics): array
+    {
+        $failedJobs = (int) ($metrics['failed_jobs'] ?? 0);
+        $latestFailureAgeSeconds = is_numeric($metrics['latest_failed_age_seconds'] ?? null)
+            ? (int) $metrics['latest_failed_age_seconds']
+            : null;
+
+        if ($failedJobs === 0) {
+            return [
+                'label' => 'Clean',
+                'color' => 'success',
+                'message' => 'No failed jobs are currently recorded.',
+            ];
+        }
+
+        if ($latestFailureAgeSeconds !== null && $latestFailureAgeSeconds <= 900) {
+            return [
+                'label' => $failedJobs >= 3 ? 'Growing Failures' : 'Active Failures',
+                'color' => 'danger',
+                'message' => 'Recent failed jobs are still being recorded. Restarting workers may help if heartbeats are stale, otherwise inspect the latest failure summary.',
+            ];
+        }
+
+        return [
+            'label' => 'Historical Failures',
+            'color' => 'warning',
+            'message' => 'Failed jobs remain on record, but the latest failure is not recent. Cleanup or review may still be needed.',
         ];
     }
 
@@ -172,7 +214,7 @@ class ApplicationOperationsMonitor
             return 'No heartbeat recorded yet';
         }
 
-        $age = now()->diffInSeconds($heartbeatAt);
+        $age = $heartbeatAt->diffInSeconds(now(), true);
 
         if ($age <= $healthyWithinSeconds) {
             return sprintf('Heartbeat %ds ago', $age);
@@ -194,17 +236,22 @@ class ApplicationOperationsMonitor
         $composeRunning = is_array($composeState)
             ? ((string) ($composeState['State'] ?? '')) === 'running'
             : null;
+        $heartbeatAge = $heartbeatAt !== null ? $heartbeatAt->diffInSeconds(now(), true) : null;
 
         if ($composeRunning === false) {
             return ['label' => 'Down', 'color' => 'danger'];
         }
 
-        if ($heartbeatAt !== null && now()->diffInSeconds($heartbeatAt) <= $healthyWithinSeconds) {
+        if ($heartbeatAge !== null && $heartbeatAge <= $healthyWithinSeconds) {
             return ['label' => 'Healthy', 'color' => 'success'];
         }
 
         if ($serviceKey === 'queue' && ($metrics['queued_jobs'] ?? 0) > 0) {
-            return ['label' => 'Lagging', 'color' => 'danger'];
+            return ['label' => 'Degraded', 'color' => 'danger'];
+        }
+
+        if ($serviceKey === 'scheduler' && $heartbeatAge !== null && $heartbeatAge > $healthyWithinSeconds) {
+            return ['label' => 'Degraded', 'color' => 'warning'];
         }
 
         if ($composeRunning === true) {
@@ -216,11 +263,58 @@ class ApplicationOperationsMonitor
 
     /**
      * @param  array<int, array<string, mixed>>  $services
+     * @param  array{label:string,color:string,message:string}  $failedJobsSignal
+     * @return array{label:string,color:string,message:string}
+     */
+    private function backgroundRefreshSignal(array $services, array $failedJobsSignal): array
+    {
+        if (collect($services)->contains(fn (array $service): bool => ($service['health']['label'] ?? null) === 'Down')) {
+            return [
+                'label' => 'Stopped',
+                'color' => 'danger',
+                'message' => 'One or more background refresh services appear down. Restart the affected service first.',
+            ];
+        }
+
+        if (collect($services)->contains(fn (array $service): bool => ($service['health']['label'] ?? null) === 'Degraded')) {
+            return [
+                'label' => 'Degraded',
+                'color' => 'warning',
+                'message' => 'Background refresh is still running, but collection is degraded. A restart may help, but repeated failures need investigation.',
+            ];
+        }
+
+        if (($failedJobsSignal['color'] ?? null) === 'danger') {
+            return [
+                'label' => 'Degraded',
+                'color' => 'warning',
+                'message' => 'Background refresh is still running, but recent failed jobs suggest degraded collection. Inspect the latest failure summary if this persists.',
+            ];
+        }
+
+        if (collect($services)->contains(fn (array $service): bool => ($service['health']['label'] ?? null) === 'Unknown')) {
+            return [
+                'label' => 'Unknown',
+                'color' => 'gray',
+                'message' => 'Background refresh health cannot be determined from the currently available signals.',
+            ];
+        }
+
+        return [
+            'label' => 'Healthy',
+            'color' => 'success',
+            'message' => 'Queue heartbeats and recent failure signals currently look healthy.',
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $services
      * @param  array<string, mixed>  $metrics
      * @param  array{control_available:bool,error:?string,services:array<string, array<string, mixed>>}  $compose
+     * @param  array{label:string,color:string,message:string}  $backgroundRefreshSignal
      * @return array<int, array{message:string,color:string}>
      */
-    private function alerts(array $services, array $metrics, array $compose): array
+    private function alerts(array $services, array $metrics, array $compose, array $backgroundRefreshSignal): array
     {
         $alerts = [];
 
@@ -240,8 +334,15 @@ class ApplicationOperationsMonitor
 
         if (($metrics['failed_jobs'] ?? 0) > 0) {
             $alerts[] = [
-                'message' => sprintf('There are %d failed jobs on record.', (int) $metrics['failed_jobs']),
-                'color' => 'danger',
+                'message' => sprintf('There are %d failed jobs on record. %s', (int) $metrics['failed_jobs'], (string) (($metrics['failed_jobs_signal']['message'] ?? ''))),
+                'color' => (string) (($metrics['failed_jobs_signal']['color'] ?? 'danger')),
+            ];
+        }
+
+        if (($backgroundRefreshSignal['label'] ?? null) !== 'Healthy') {
+            $alerts[] = [
+                'message' => (string) $backgroundRefreshSignal['message'],
+                'color' => (string) ($backgroundRefreshSignal['color'] ?? 'warning'),
             ];
         }
 

@@ -42,10 +42,13 @@ class ApplicationOperationsWidgetTest extends TestCase
 
         Livewire::test(ApplicationOperationsWidget::class)
             ->assertSee('Application Operations')
+            ->assertSee('Background Refresh')
+            ->assertSee('Healthy')
             ->assertSee('Queue Worker')
             ->assertSee('Scheduler')
             ->assertSee('Queued Jobs')
             ->assertSee('Failed Jobs')
+            ->assertSee('Historical Failures')
             ->assertSee('12')
             ->assertSee('Manual')
             ->assertSee('Play')
@@ -151,6 +154,25 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('Manual Stop');
     }
 
+    public function test_widget_highlights_degraded_background_refresh_and_active_failures(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->once()
+            ->andReturn($this->degradedSnapshot());
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->assertSee('Degraded')
+            ->assertSee('Background refresh is still running, but collection is degraded.')
+            ->assertSee('Growing Failures')
+            ->assertSee('Recent failed jobs are still being recorded.');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -184,6 +206,11 @@ class ApplicationOperationsWidgetTest extends TestCase
             'metrics' => [
                 'queued_jobs' => 12,
                 'failed_jobs' => 1,
+                'failed_jobs_signal' => [
+                    'label' => 'Historical Failures',
+                    'color' => 'warning',
+                    'message' => 'Failed jobs remain on record, but the latest failure is not recent. Cleanup or review may still be needed.',
+                ],
                 'unique_locks' => 0,
                 'oldest_queued_at' => '2026-04-07 13:55:00',
                 'queue_last_job_type' => 'App\\Jobs\\RefreshServerStatusJob',
@@ -193,9 +220,37 @@ class ApplicationOperationsWidgetTest extends TestCase
             'alerts' => [
                 ['message' => 'There are 12 queued jobs waiting to be processed.', 'color' => 'warning'],
             ],
+            'background_refresh_signal' => [
+                'label' => 'Healthy',
+                'color' => 'success',
+                'message' => 'Queue heartbeats and recent failure signals currently look healthy.',
+            ],
             'compose_control_available' => $composeControlAvailable,
             'compose_error' => $composeControlAvailable ? null : 'Docker Compose control unavailable from the app runtime.',
             'updated_at' => '2026-04-07 14:00:12',
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function degradedSnapshot(): array
+    {
+        $snapshot = $this->snapshot();
+        $snapshot['services'][0]['health'] = ['label' => 'Degraded', 'color' => 'danger'];
+        $snapshot['services'][0]['heartbeat_freshness'] = 'No queue heartbeat for 240s while jobs are queued';
+        $snapshot['metrics']['failed_jobs'] = 4;
+        $snapshot['metrics']['failed_jobs_signal'] = [
+            'label' => 'Growing Failures',
+            'color' => 'danger',
+            'message' => 'Recent failed jobs are still being recorded. Restarting workers may help if heartbeats are stale, otherwise inspect the latest failure summary.',
+        ];
+        $snapshot['background_refresh_signal'] = [
+            'label' => 'Degraded',
+            'color' => 'warning',
+            'message' => 'Background refresh is still running, but collection is degraded. A restart may help, but repeated failures need investigation.',
+        ];
+
+        return $snapshot;
     }
 }

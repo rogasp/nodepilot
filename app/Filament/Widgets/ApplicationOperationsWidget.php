@@ -21,6 +21,8 @@ class ApplicationOperationsWidget extends Widget
 
     public array $alerts = [];
 
+    public array $backgroundRefreshSignal = [];
+
     #[Session('nodepilot.operations-widget.refresh-interval')]
     public string $refreshInterval = 'manual';
 
@@ -210,6 +212,7 @@ class ApplicationOperationsWidget extends Widget
         $this->services = $snapshot['services'];
         $this->metrics = $snapshot['metrics'];
         $this->alerts = $snapshot['alerts'];
+        $this->backgroundRefreshSignal = $snapshot['background_refresh_signal'] ?? [];
         $this->composeControlAvailable = $snapshot['compose_control_available'];
         $this->composeError = $snapshot['compose_error'];
         $this->updatedAt = $snapshot['updated_at'];
