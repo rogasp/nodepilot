@@ -2056,6 +2056,72 @@ class ServerResourceTest extends TestCase
             && $request->method() === 'DELETE');
     }
 
+    public function test_admin_can_delete_a_manual_server_locally_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $server = Server::create([
+            'name' => 'Manual Delete Host',
+            'slug' => 'manual-delete-host',
+            'host' => 'manual-delete.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'manual',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteLocalRecord')
+            ->callAction('deleteLocalRecord')
+            ->assertRedirect(ServerResource::getUrl('index'));
+
+        $this->assertDatabaseMissing('servers', [
+            'id' => $server->getKey(),
+        ]);
+    }
+
+    public function test_admin_can_delete_only_the_local_record_for_a_hetzner_server(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $server = Server::create([
+            'name' => 'Hetzner Local Delete Host',
+            'slug' => 'hetzner-local-delete-host',
+            'host' => '203.0.113.51',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '654321',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        Http::fake();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteLocalRecord')
+            ->assertActionExists('deleteHetznerServer')
+            ->callAction('deleteLocalRecord')
+            ->assertRedirect(ServerResource::getUrl('index'));
+
+        $this->assertDatabaseMissing('servers', [
+            'id' => $server->getKey(),
+        ]);
+
+        Http::assertNothingSent();
+    }
+
     public function test_delete_hetzner_server_action_is_hidden_for_non_hetzner_servers(): void
     {
         $admin = User::factory()->admin()->create();

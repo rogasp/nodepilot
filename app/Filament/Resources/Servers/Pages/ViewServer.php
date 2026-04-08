@@ -75,6 +75,19 @@ class ViewServer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('deleteLocalRecord')
+                ->label('Delete Local Record')
+                ->icon(Heroicon::OutlinedArchiveBoxXMark)
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading('Delete local Nodepilot record')
+                ->modalDescription(fn (): string => $this->getRecord()->provisioning_source === 'hetzner_cloud'
+                    ? 'Remove only the Nodepilot inventory record. The Hetzner server will not be changed.'
+                    : 'Delete this server from the Nodepilot inventory. This does not affect any external provider resources.')
+                ->visible(fn (): bool => Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
+                ->action(function (): void {
+                    $this->deleteLocalRecord();
+                }),
             Action::make('deleteHetznerServer')
                 ->label('Delete Hetzner Server')
                 ->icon(Heroicon::OutlinedTrash)
@@ -225,6 +238,29 @@ class ViewServer extends ViewRecord
         Notification::make()
             ->title('Hetzner server deleted')
             ->body(sprintf('Deleted %s in Hetzner and removed the local Nodepilot record.', $serverName))
+            ->success()
+            ->send();
+
+        $this->redirect(ServerResource::getUrl('index'));
+    }
+
+    public function deleteLocalRecord(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('delete', $server);
+
+        $serverName = $server->name;
+        $providerName = ServerResource::formattedProvisioningSource($server);
+        $isProviderBacked = ($server->provisioning_source ?? 'manual') !== 'manual';
+
+        $server->delete();
+
+        Notification::make()
+            ->title('Local record deleted')
+            ->body($isProviderBacked
+                ? sprintf('Removed %s from Nodepilot only. The %s server was left unchanged.', $serverName, $providerName)
+                : sprintf('Removed %s from the Nodepilot inventory.', $serverName))
             ->success()
             ->send();
 
