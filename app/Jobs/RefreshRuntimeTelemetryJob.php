@@ -26,6 +26,8 @@ class RefreshRuntimeTelemetryJob implements ShouldQueue, ShouldBeUnique
 
     public int $uniqueFor = 120;
 
+    public int $tries = 3;
+
     public bool $deleteWhenMissingModels = true;
 
     public function __construct(

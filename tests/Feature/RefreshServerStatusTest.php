@@ -264,6 +264,7 @@ class RefreshServerStatusTest extends TestCase
 
         $this->assertSame(sprintf('server-status-refresh:%d', $server->id), $job->uniqueId());
         $this->assertSame(600, $job->uniqueFor);
+        $this->assertSame(3, $job->tries);
         $this->assertTrue($job->deleteWhenMissingModels);
     }
 

@@ -211,6 +211,7 @@ class RefreshRuntimeTelemetryTest extends TestCase
 
         $this->assertSame(sprintf('server-runtime-telemetry-refresh:%d', $server->id), $job->uniqueId());
         $this->assertSame(120, $job->uniqueFor);
+        $this->assertSame(3, $job->tries);
         $this->assertTrue($job->deleteWhenMissingModels);
     }
 

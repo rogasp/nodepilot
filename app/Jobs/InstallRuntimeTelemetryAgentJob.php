@@ -26,6 +26,8 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
 
     public int $uniqueFor = 900;
 
+    public int $tries = 6;
+
     public bool $deleteWhenMissingModels = true;
 
     private const BOOTSTRAP_RETRY_DELAYS = [30, 60, 120, 180, 300];

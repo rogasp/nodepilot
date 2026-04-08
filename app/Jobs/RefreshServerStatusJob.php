@@ -26,6 +26,8 @@ class RefreshServerStatusJob implements ShouldQueue, ShouldBeUnique
 
     public int $uniqueFor = 600;
 
+    public int $tries = 3;
+
     public bool $deleteWhenMissingModels = true;
 
     public function __construct(

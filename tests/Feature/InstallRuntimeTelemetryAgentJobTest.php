@@ -45,6 +45,7 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
 
         $this->assertSame(sprintf('server-runtime-telemetry-install:%d', $server->id), $job->uniqueId());
         $this->assertSame(900, $job->uniqueFor);
+        $this->assertSame(6, $job->tries);
         $this->assertTrue($job->deleteWhenMissingModels);
     }
 
