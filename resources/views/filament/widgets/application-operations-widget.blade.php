@@ -206,6 +206,106 @@
                     <div class="mt-2 text-sm text-gray-700 dark:text-gray-300">{{ $metrics['latest_failed_summary'] }}</div>
                 </div>
             @endif
+
+            <div class="mt-6 grid gap-4 xl:grid-cols-3">
+                <section class="rounded-2xl border border-gray-200 p-5 dark:border-white/10">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-950 dark:text-white">Ready Queue Jobs</h3>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Jobs that can run immediately.</p>
+                        </div>
+                        <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">{{ count($metrics['ready_job_entries'] ?? []) }}</span>
+                    </div>
+
+                    <div class="mt-4 space-y-3">
+                        @forelse (($metrics['ready_job_entries'] ?? []) as $job)
+                            <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <div class="text-sm font-semibold text-gray-950 dark:text-white">{{ $job['job_label'] }}</div>
+                                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Queue: {{ $job['queue'] }} · Attempts: {{ $job['attempts'] }}</div>
+                                    </div>
+                                    <div class="text-xs text-gray-500 dark:text-gray-400">#{{ $job['id'] }}</div>
+                                </div>
+
+                                @if (($job['server']['id'] ?? null) !== null)
+                                    <div class="mt-2 text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
+                                @endif
+
+                                <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Queued: {{ $job['created_at'] ?? 'Unknown' }}</div>
+                            </div>
+                        @empty
+                            <div class="rounded-xl bg-gray-50 p-4 text-sm text-gray-500 dark:bg-white/5 dark:text-gray-400">No ready jobs are waiting right now.</div>
+                        @endforelse
+                    </div>
+                </section>
+
+                <section class="rounded-2xl border border-gray-200 p-5 dark:border-white/10">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-950 dark:text-white">Delayed Queue Jobs</h3>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Jobs scheduled for a future run time.</p>
+                        </div>
+                        <span class="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-700 dark:bg-white/5 dark:text-gray-300">{{ count($metrics['delayed_job_entries'] ?? []) }}</span>
+                    </div>
+
+                    <div class="mt-4 space-y-3">
+                        @forelse (($metrics['delayed_job_entries'] ?? []) as $job)
+                            <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <div class="text-sm font-semibold text-gray-950 dark:text-white">{{ $job['job_label'] }}</div>
+                                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Queue: {{ $job['queue'] }} · Attempts: {{ $job['attempts'] }}</div>
+                                    </div>
+                                    <div class="text-xs text-gray-500 dark:text-gray-400">#{{ $job['id'] }}</div>
+                                </div>
+
+                                @if (($job['server']['id'] ?? null) !== null)
+                                    <div class="mt-2 text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
+                                @endif
+
+                                <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Runs at: {{ $job['available_at'] ?? 'Unknown' }}</div>
+                            </div>
+                        @empty
+                            <div class="rounded-xl bg-gray-50 p-4 text-sm text-gray-500 dark:bg-white/5 dark:text-gray-400">No delayed jobs are currently scheduled.</div>
+                        @endforelse
+                    </div>
+                </section>
+
+                <section class="rounded-2xl border border-gray-200 p-5 dark:border-white/10">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-950 dark:text-white">Failed Jobs</h3>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Recent failures available for triage.</p>
+                        </div>
+                        <span class="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{{ count($metrics['failed_job_entries'] ?? []) }}</span>
+                    </div>
+
+                    <div class="mt-4 space-y-3">
+                        @forelse (($metrics['failed_job_entries'] ?? []) as $job)
+                            <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <div class="text-sm font-semibold text-gray-950 dark:text-white">{{ $job['job_label'] }}</div>
+                                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Queue: {{ $job['queue'] }}</div>
+                                    </div>
+                                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $job['failed_at'] ?? 'Unknown' }}</div>
+                                </div>
+
+                                @if (($job['server']['id'] ?? null) !== null)
+                                    <div class="mt-2 text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
+                                @endif
+
+                                @if (($job['summary'] ?? null) !== null)
+                                    <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ $job['summary'] }}</div>
+                                @endif
+                            </div>
+                        @empty
+                            <div class="rounded-xl bg-gray-50 p-4 text-sm text-gray-500 dark:bg-white/5 dark:text-gray-400">No failed jobs are currently recorded.</div>
+                        @endforelse
+                    </div>
+                </section>
+            </div>
         </section>
     </div>
 </x-filament-widgets::widget>

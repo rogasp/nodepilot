@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Domain\Operations\ApplicationOperationsMonitor;
+use App\Jobs\RefreshRuntimeTelemetryJob;
+use App\Jobs\RefreshServerStatusJob;
+use App\Models\Server;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -41,18 +44,28 @@ class ApplicationOperationsMonitorTest extends TestCase
 
         DB::table('jobs')->insert([
             'queue' => 'default',
-            'payload' => '{}',
+            'payload' => $this->payloadFor(new RefreshServerStatusJob($this->createServer(
+                name: 'Queue Target',
+                slug: 'queue-target',
+                host: '203.0.113.10',
+            ))),
             'attempts' => 1,
             'reserved_at' => null,
             'available_at' => now()->timestamp,
             'created_at' => now()->subMinutes(10)->timestamp,
         ]);
 
+        $failedServer = $this->createServer(
+            name: 'Failed Target',
+            slug: 'failed-target',
+            host: '203.0.113.20',
+        );
+
         DB::table('failed_jobs')->insert([
             'uuid' => Uuid::uuid4()->toString(),
             'connection' => 'database',
             'queue' => 'default',
-            'payload' => '{}',
+            'payload' => $this->payloadFor(new RefreshRuntimeTelemetryJob($failedServer)),
             'exception' => 'App\\Jobs\\RefreshServerStatusJob failed with a transient SSH error.',
             'failed_at' => now()->subMinutes(5),
         ]);
@@ -69,6 +82,10 @@ class ApplicationOperationsMonitorTest extends TestCase
         $this->assertSame(1, $snapshot['metrics']['ready_jobs']);
         $this->assertSame(0, $snapshot['metrics']['delayed_jobs']);
         $this->assertSame(0, $snapshot['metrics']['in_flight_jobs']);
+        $this->assertSame('Refresh Server Status', $snapshot['metrics']['ready_job_entries'][0]['job_label']);
+        $this->assertSame('Queue Target', $snapshot['metrics']['ready_job_entries'][0]['server']['name']);
+        $this->assertSame('Refresh Runtime Telemetry', $snapshot['metrics']['failed_job_entries'][0]['job_label']);
+        $this->assertSame('Failed Target', $snapshot['metrics']['failed_job_entries'][0]['server']['name']);
         $this->assertSame('Active Failures', $snapshot['metrics']['failed_jobs_signal']['label']);
         $this->assertSame('Degraded', $snapshot['background_refresh_signal']['label']);
     }
@@ -95,7 +112,11 @@ class ApplicationOperationsMonitorTest extends TestCase
             'uuid' => Uuid::uuid4()->toString(),
             'connection' => 'database',
             'queue' => 'default',
-            'payload' => '{}',
+            'payload' => $this->payloadFor(new RefreshServerStatusJob($this->createServer(
+                name: 'Historical Target',
+                slug: 'historical-target',
+                host: '203.0.113.25',
+            ))),
             'exception' => 'Older refresh failure on record.',
             'failed_at' => now()->subHours(3),
         ]);
@@ -126,7 +147,11 @@ class ApplicationOperationsMonitorTest extends TestCase
 
         DB::table('jobs')->insert([
             'queue' => 'default',
-            'payload' => '{}',
+            'payload' => $this->payloadFor(new RefreshServerStatusJob($this->createServer(
+                name: 'Delayed Target',
+                slug: 'delayed-target',
+                host: '203.0.113.30',
+            ))),
             'attempts' => 1,
             'reserved_at' => null,
             'available_at' => now()->addMinutes(10)->timestamp,
@@ -142,6 +167,31 @@ class ApplicationOperationsMonitorTest extends TestCase
         $this->assertSame(0, $snapshot['metrics']['ready_jobs']);
         $this->assertSame(1, $snapshot['metrics']['delayed_jobs']);
         $this->assertSame(0, $snapshot['metrics']['in_flight_jobs']);
+        $this->assertSame('Delayed Target', $snapshot['metrics']['delayed_job_entries'][0]['server']['name']);
         $this->assertSame('Healthy', $snapshot['background_refresh_signal']['label']);
+    }
+
+    private function payloadFor(object $job): string
+    {
+        return (string) json_encode([
+            'uuid' => Uuid::uuid4()->toString(),
+            'displayName' => $job::class,
+            'job' => 'Illuminate\\Queue\\CallQueuedHandler@call',
+            'data' => [
+                'commandName' => $job::class,
+                'command' => serialize($job),
+            ],
+        ]);
+    }
+
+    private function createServer(string $name, string $slug, string $host): Server
+    {
+        return Server::create([
+            'name' => $name,
+            'slug' => $slug,
+            'host' => $host,
+            'ssh_user' => 'root',
+            'environment' => 'testing',
+        ]);
     }
 }

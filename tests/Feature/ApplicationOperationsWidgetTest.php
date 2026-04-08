@@ -47,11 +47,16 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('Queue Worker')
             ->assertSee('Scheduler')
             ->assertSee('Ready Queue Jobs')
+            ->assertSee('Delayed Queue Jobs')
             ->assertSee('Failed Jobs')
             ->assertSee('Historical Failures')
             ->assertSee('12')
             ->assertSee('Delayed: 3')
             ->assertSee('In-flight: 2')
+            ->assertSee('Queue Target')
+            ->assertSee('203.0.113.10')
+            ->assertSee('Failed Target')
+            ->assertSee('Connection reset by 203.0.113.20 port 22')
             ->assertSee('Manual')
             ->assertSee('Play')
             ->assertSee('Restart');
@@ -210,7 +215,48 @@ class ApplicationOperationsWidgetTest extends TestCase
                 'ready_jobs' => 12,
                 'delayed_jobs' => 3,
                 'in_flight_jobs' => 2,
+                'ready_job_entries' => [
+                    [
+                        'id' => 101,
+                        'status' => 'ready',
+                        'queue' => 'default',
+                        'attempts' => 1,
+                        'job_class' => 'App\\Jobs\\RefreshServerStatusJob',
+                        'job_label' => 'Refresh Server Status',
+                        'server' => ['id' => 2, 'name' => 'Queue Target', 'host' => '203.0.113.10'],
+                        'created_at' => '2026-04-07 13:55:00',
+                        'available_at' => '2026-04-07 13:55:00',
+                        'reserved_at' => null,
+                    ],
+                ],
+                'delayed_job_entries' => [
+                    [
+                        'id' => 102,
+                        'status' => 'delayed',
+                        'queue' => 'default',
+                        'attempts' => 1,
+                        'job_class' => 'App\\Jobs\\RefreshRuntimeTelemetryJob',
+                        'job_label' => 'Refresh Runtime Telemetry',
+                        'server' => ['id' => 3, 'name' => 'Delayed Target', 'host' => '203.0.113.11'],
+                        'created_at' => '2026-04-07 13:58:00',
+                        'available_at' => '2026-04-07 14:10:00',
+                        'reserved_at' => null,
+                    ],
+                ],
+                'in_flight_job_entries' => [],
                 'failed_jobs' => 1,
+                'failed_job_entries' => [
+                    [
+                        'id' => 201,
+                        'uuid' => '3166df34-69be-4f7b-bfe2-7c3de734a112',
+                        'queue' => 'default',
+                        'job_class' => 'App\\Jobs\\RefreshServerStatusJob',
+                        'job_label' => 'Refresh Server Status',
+                        'server' => ['id' => 4, 'name' => 'Failed Target', 'host' => '203.0.113.20'],
+                        'failed_at' => '2026-04-07 13:40:00',
+                        'summary' => 'App\\Domain\\Ssh\\ServerStatusCollectionException: Connection reset by 203.0.113.20 port 22',
+                    ],
+                ],
                 'failed_jobs_signal' => [
                     'label' => 'Historical Failures',
                     'color' => 'warning',

@@ -12,6 +12,10 @@ use Symfony\Component\Process\Process;
 
 class ApplicationOperationsMonitor
 {
+    public function __construct(
+        private readonly QueueJobInspector $queueJobInspector,
+    ) {}
+
     public function snapshot(): array
     {
         $compose = $this->composeSnapshot();
@@ -119,6 +123,10 @@ class ApplicationOperationsMonitor
             'ready_jobs' => $readyJobs,
             'delayed_jobs' => $delayedJobs,
             'in_flight_jobs' => $inFlightJobs,
+            'ready_job_entries' => $this->inspectQueuedJobs('ready', $nowTimestamp),
+            'delayed_job_entries' => $this->inspectQueuedJobs('delayed', $nowTimestamp),
+            'in_flight_job_entries' => $this->inspectQueuedJobs('in_flight', $nowTimestamp),
+            'failed_job_entries' => $this->inspectFailedJobs(),
             'failed_jobs' => $failedJobs,
             'unique_locks' => $uniqueLocks,
             'oldest_queued_at' => is_numeric($oldestQueuedTimestamp)
@@ -134,6 +142,52 @@ class ApplicationOperationsMonitor
                 ? str($latestFailed->exception)->squish()->limit(180)->value()
                 : null,
         ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function inspectQueuedJobs(string $status, int $nowTimestamp): array
+    {
+        $query = DB::table('jobs')
+            ->select(['id', 'queue', 'payload', 'attempts', 'reserved_at', 'available_at', 'created_at']);
+
+        match ($status) {
+            'ready' => $query
+                ->whereNull('reserved_at')
+                ->where('available_at', '<=', $nowTimestamp)
+                ->orderBy('created_at'),
+            'delayed' => $query
+                ->whereNull('reserved_at')
+                ->where('available_at', '>', $nowTimestamp)
+                ->orderBy('available_at'),
+            'in_flight' => $query
+                ->whereNotNull('reserved_at')
+                ->orderByDesc('reserved_at'),
+            default => $query->whereRaw('1 = 0'),
+        };
+
+        return $query
+            ->limit(5)
+            ->get()
+            ->map(fn (object $job): array => $this->queueJobInspector->inspectQueuedJob($job, $status))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function inspectFailedJobs(): array
+    {
+        return DB::table('failed_jobs')
+            ->select(['id', 'uuid', 'queue', 'payload', 'exception', 'failed_at'])
+            ->orderByDesc('failed_at')
+            ->limit(5)
+            ->get()
+            ->map(fn (object $job): array => $this->queueJobInspector->inspectFailedJob($job))
+            ->values()
+            ->all();
     }
 
     /**

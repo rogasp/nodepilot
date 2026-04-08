@@ -125,6 +125,8 @@ Queue metrics also distinguish between:
 - delayed jobs that are intentionally scheduled for a future `available_at`
 - in-flight jobs that are currently reserved by a worker
 
+The operations widget also shows a small live sample of ready jobs, delayed jobs, and failed jobs so operators can see the job type, related server, queue name, and timing metadata without dropping to SQL or the terminal.
+
 This makes it clearer when a simple worker restart is a reasonable first response and when deeper investigation is more appropriate.
 
 That monitor also exposes one-click start, stop, and restart controls for the local `queue` and `scheduler` services when Docker Compose access is available from the app runtime.
