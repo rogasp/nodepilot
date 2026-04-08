@@ -101,6 +101,10 @@ The `Install Push Agent` action on the server view now:
 - uploads the bundled agent files into `/tmp/nodepilot-runtime-telemetry-agent`
 - runs `install.sh` on the monitored server
 
+For newly provisioned provider-backed servers, Nodepilot now treats early SSH unavailability as expected bootstrap behavior for a bounded window.
+When the server is still in `awaiting_ssh`, automatic bootstrap retries the install job up to 5 times before giving up quietly and marking the server as `bootstrap_pending` instead of recording a hard failed job immediately.
+If that retry budget is exhausted, the operator can use the `Install Push Agent` action again once SSH is known to be ready.
+
 This is intended as the temporary first-install path.
 After that, the agent runs locally as the dedicated `nodepilot-agent` user.
 

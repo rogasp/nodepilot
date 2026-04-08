@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentCommand;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
+use App\Domain\Ssh\SshExecutionResult;
 use App\Jobs\InstallRuntimeTelemetryAgentJob;
 use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Models\Server;
@@ -29,7 +30,8 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
             ->withArgs(fn (Server $passedServer, ?User $passedUser, int $intervalSeconds, bool $performPackageUpgrade): bool => $passedServer->is($server)
                 && $passedUser?->is($user)
                 && $intervalSeconds === 60
-                && $performPackageUpgrade === true);
+                && $performPackageUpgrade === true)
+            ->andReturn(new SshExecutionResult(0, 'Installed.', ''));
 
         $job = new InstallRuntimeTelemetryAgentJob($server, $user, true);
 
@@ -44,6 +46,26 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
         $this->assertSame(sprintf('server-runtime-telemetry-install:%d', $server->id), $job->uniqueId());
         $this->assertSame(900, $job->uniqueFor);
         $this->assertTrue($job->deleteWhenMissingModels);
+    }
+
+    public function test_install_job_marks_awaiting_ssh_servers_as_managed_after_success(): void
+    {
+        $server = $this->createServerWithSshKey('install-managed-host');
+        $server->forceFill(['provisioning_state' => 'awaiting_ssh'])->save();
+
+        $service = \Mockery::mock(InstallRuntimeTelemetryAgentService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->andReturn(new SshExecutionResult(0, 'Installed.', ''));
+
+        $job = new InstallRuntimeTelemetryAgentJob($server);
+
+        $job->handle($service);
+
+        $server->refresh();
+
+        $this->assertSame('managed', $server->provisioning_state);
+        $this->assertNotNull($server->managed_at);
     }
 
     public function test_install_job_skips_inactive_servers(): void
@@ -113,6 +135,53 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
 
         $job->assertReleased(120);
         $job->assertNotFailed();
+    }
+
+    public function test_install_job_uses_bootstrap_retry_schedule_while_awaiting_ssh(): void
+    {
+        $server = $this->createServerWithSshKey('install-bootstrap-retry-host');
+        $server->forceFill(['provisioning_state' => 'awaiting_ssh'])->save();
+
+        $service = \Mockery::mock(InstallRuntimeTelemetryAgentService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->andThrow(new InstallRuntimeTelemetryAgentException('ssh: connect to host 203.0.113.10 port 22: Connection timed out'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 2;
+
+        $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $job->assertReleased(60);
+        $job->assertNotFailed();
+        $this->assertSame('awaiting_ssh', $server->fresh()->provisioning_state);
+    }
+
+    public function test_install_job_marks_server_bootstrap_pending_after_exhausting_awaiting_ssh_budget(): void
+    {
+        $server = $this->createServerWithSshKey('install-bootstrap-exhausted-host');
+        $server->forceFill(['provisioning_state' => 'awaiting_ssh'])->save();
+
+        $service = \Mockery::mock(InstallRuntimeTelemetryAgentService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->andThrow(new InstallRuntimeTelemetryAgentException('ssh: connect to host 203.0.113.10 port 22: Connection timed out'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 6;
+
+        $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $server->refresh();
+
+        $job->assertNotReleased();
+        $job->assertNotFailed();
+        $this->assertSame('bootstrap_pending', $server->provisioning_state);
+        $this->assertSame('connection_failed', $server->last_status);
     }
 
     public function test_install_job_fails_after_exhausting_transient_retry_budget(): void

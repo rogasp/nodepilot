@@ -28,6 +28,8 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
 
     public bool $deleteWhenMissingModels = true;
 
+    private const BOOTSTRAP_RETRY_DELAYS = [30, 60, 120, 180, 300];
+
     public function __construct(
         public Server $server,
         public ?User $user = null,
@@ -46,6 +48,8 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
                 $this->user,
                 performPackageUpgrade: $this->performPackageUpgrade,
             );
+
+            $this->markManaged();
         } catch (Throwable $exception) {
             $this->handleInstallFailure($exception);
         } finally {
@@ -94,6 +98,41 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
         return [30, 120, 300];
     }
 
+    /**
+     * @return list<int>
+     */
+    private function bootstrapBackoffSchedule(): array
+    {
+        return self::BOOTSTRAP_RETRY_DELAYS;
+    }
+
+    private function isBootstrapPendingServer(): bool
+    {
+        return Server::query()
+            ->whereKey($this->server->getKey())
+            ->value('provisioning_state') === 'awaiting_ssh';
+    }
+
+    private function markBootstrapPending(): void
+    {
+        Server::query()
+            ->whereKey($this->server->getKey())
+            ->update([
+                'provisioning_state' => 'bootstrap_pending',
+                'last_status' => 'connection_failed',
+            ]);
+    }
+
+    private function markManaged(): void
+    {
+        Server::query()
+            ->whereKey($this->server->getKey())
+            ->update([
+                'provisioning_state' => 'managed',
+                'managed_at' => now(),
+            ]);
+    }
+
     private function handleInstallFailure(Throwable $exception): void
     {
         if ($this->job instanceof SyncJob) {
@@ -101,6 +140,20 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
         }
 
         if (TransientSshFailureDetector::isTransient($exception)) {
+            if ($this->isBootstrapPendingServer()) {
+                $delay = $this->bootstrapBackoffSchedule()[$this->attempts() - 1] ?? null;
+
+                if (is_int($delay)) {
+                    $this->release($delay);
+
+                    return;
+                }
+
+                $this->markBootstrapPending();
+
+                return;
+            }
+
             $delay = $this->transientBackoffSchedule()[$this->attempts() - 1] ?? null;
 
             if (is_int($delay)) {

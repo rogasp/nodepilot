@@ -181,6 +181,12 @@ Follow-up issue note:
 - the first-install or first-refresh path should tolerate early post-provision SSH unavailability without immediately recording a hard failure
 - initial bootstrap should allow several bounded retries before surfacing the problem as operator action
 
+Implementation status:
+
+- implemented after this session for the automatic push-agent bootstrap path
+- newly provisioned `awaiting_ssh` servers now get up to 5 bounded bootstrap retries
+- if that retry budget is exhausted, the server is marked `bootstrap_pending` and the operator is expected to retry manually from the UI once SSH is ready
+
 Suggested first implementation shape:
 
 1. allow up to 5 bootstrap retries for newly provisioned servers while they are still in an `awaiting_ssh` state
