@@ -135,6 +135,43 @@ class ServerResourceTest extends TestCase
             ->assertCanSeeTableRecords($servers);
     }
 
+    public function test_list_page_replaces_ssh_columns_with_provider_and_location_context(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+
+        Server::create([
+            'name' => 'Hetzner Host',
+            'slug' => 'hetzner-host',
+            'host' => 'hetzner.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'provider_metadata_json' => [
+                'datacenter' => [
+                    'location' => [
+                        'name' => 'fsn1',
+                    ],
+                ],
+            ],
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ListServers::class)
+            ->assertSee('Provider')
+            ->assertSee('Location')
+            ->assertSee('Hetzner Cloud')
+            ->assertSee('Falkenstein, Germany (FSN1)')
+            ->assertDontSee('SSH user')
+            ->assertDontSee('SSH key');
+    }
+
     public function test_admin_can_access_the_hetzner_provisioning_page(): void
     {
         $admin = User::factory()->admin()->create();

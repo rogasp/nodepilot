@@ -163,6 +163,50 @@ class ServerResource extends Resource
         return static::provisioningSourceOptions()[$record?->provisioning_source ?? 'manual'] ?? 'Unknown';
     }
 
+    protected static function formattedProviderLocation(?Server $record): string
+    {
+        $locationCode = static::providerLocationCode($record);
+
+        if ($locationCode === null) {
+            return 'Not set';
+        }
+
+        $location = static::hetznerLocationCards()[$locationCode] ?? null;
+
+        if ($location === null) {
+            return strtoupper($locationCode);
+        }
+
+        return sprintf('%s %s (%s)', $location['flag'], $location['label'], strtoupper($locationCode));
+    }
+
+    protected static function providerLocationCode(?Server $record): ?string
+    {
+        if ($record === null) {
+            return null;
+        }
+
+        $locationCode = data_get($record->provider_metadata_json, 'datacenter.location.name')
+            ?? data_get($record->provider_metadata_json, 'location.name')
+            ?? data_get($record->provider_metadata_json, 'region');
+
+        if (! is_string($locationCode) || trim($locationCode) === '') {
+            return null;
+        }
+
+        return strtolower(trim($locationCode));
+    }
+
+    protected static function hetznerLocationCards(): array
+    {
+        return [
+            'nbg1' => ['label' => 'Nuremberg, Germany', 'flag' => '🇩🇪'],
+            'fsn1' => ['label' => 'Falkenstein, Germany', 'flag' => '🇩🇪'],
+            'hel1' => ['label' => 'Helsinki, Finland', 'flag' => '🇫🇮'],
+            'ash' => ['label' => 'Ashburn, VA, United States', 'flag' => '🇺🇸'],
+        ];
+    }
+
     protected static function formattedProvisioningState(?Server $record): string
     {
         if ($record === null || blank($record->provisioning_state)) {
@@ -583,12 +627,15 @@ class ServerResource extends Resource
                 TextColumn::make('environment')
                     ->badge()
                     ->sortable(),
-                TextColumn::make('ssh_user')
-                    ->label('SSH user')
-                    ->toggleable(),
-                TextColumn::make('sshKey.name')
-                    ->label('SSH key')
-                    ->toggleable(),
+                TextColumn::make('provisioning_source')
+                    ->label('Provider')
+                    ->badge()
+                    ->sortable()
+                    ->formatStateUsing(fn (?string $state): string => static::provisioningSourceOptions()[$state ?? 'manual'] ?? 'Unknown')
+                    ->color(fn (?Server $record): string => ($record?->provisioning_source ?? 'manual') === 'manual' ? 'gray' : 'info'),
+                TextColumn::make('provider_location')
+                    ->label('Location')
+                    ->state(fn (Server $record): string => static::formattedProviderLocation($record)),
                 IconColumn::make('has_docker')
                     ->label('Docker')
                     ->boolean(),
