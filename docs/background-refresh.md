@@ -63,6 +63,16 @@ The most likely Nodepilot-side trigger was overlapping SSH connection churn agai
 That does not prove every reset comes from Nodepilot alone, but it does make the application-side failure mode clear enough to address first.
 If resets continue after this serialization, the remaining suspects are remote SSH limits, network behavior, or host-side resource pressure.
 
+Background refresh now also applies bounded retry and backoff for known transient SSH transport failures.
+The current retry policy is:
+
+- retry only when the failure message matches a known transient SSH transport pattern such as connection reset, timeout, broken pipe, or banner exchange churn
+- release the job back to the queue after `30 seconds` on the first transient failure
+- release the job back to the queue after `120 seconds` on the second transient failure
+- fail the job normally after that, or immediately for non-transient errors such as invalid probe output or missing key material
+
+This keeps retry behavior explicit and bounded while still surfacing persistent or structural problems clearly in failed jobs and audit history.
+
 ## Operator-Facing Behavior
 
 Background refresh does not replace manual refresh.

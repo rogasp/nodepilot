@@ -14,6 +14,7 @@ use App\Models\ServerStatus;
 use App\Models\SshKey;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
@@ -210,6 +211,40 @@ class RefreshRuntimeTelemetryTest extends TestCase
 
         $this->assertSame(sprintf('server-runtime-telemetry-refresh:%d', $server->id), $job->uniqueId());
         $this->assertSame(120, $job->uniqueFor);
+    }
+
+    public function test_runtime_refresh_job_releases_transient_ssh_failures_with_bounded_backoff(): void
+    {
+        $server = $this->createServerWithSshKey('runtime-transient-host');
+        $service = \Mockery::mock(RefreshRuntimeTelemetryService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('Connection reset by peer'));
+
+        $job = (new RefreshRuntimeTelemetryJob($server))->withFakeQueueInteractions();
+
+        $job->handle($service);
+
+        $job->assertReleased(30);
+        $job->assertNotFailed();
+    }
+
+    public function test_runtime_refresh_job_fails_non_transient_errors_without_retry(): void
+    {
+        $server = $this->createServerWithSshKey('runtime-permanent-host');
+        $service = \Mockery::mock(RefreshRuntimeTelemetryService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('The runtime telemetry probe returned an invalid disk payload.'));
+
+        $queueJob = new FakeJob();
+
+        $job = (new RefreshRuntimeTelemetryJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $job->assertNotReleased();
+        $job->assertFailedWith(new ServerStatusCollectionException('The runtime telemetry probe returned an invalid disk payload.'));
     }
 
     protected function createServerWithSshKey(string $slug): Server

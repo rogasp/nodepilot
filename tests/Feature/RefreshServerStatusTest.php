@@ -9,6 +9,7 @@ use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\RefreshServerStatusService;
 use App\Domain\Ssh\ServerStatusData;
 use App\Domain\Ssh\ServerStatusSnapshotStore;
+use App\Domain\Ssh\TransientSshFailureDetector;
 use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
@@ -16,8 +17,10 @@ use App\Models\Server;
 use App\Models\SshKey;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Carbon;
+use RuntimeException;
 use Tests\TestCase;
 
 class RefreshServerStatusTest extends TestCase
@@ -193,6 +196,84 @@ class RefreshServerStatusTest extends TestCase
             $statusMiddleware[0]->getLockKey($statusJob),
             $runtimeMiddleware[0]->getLockKey($runtimeJob),
         );
+    }
+
+    public function test_status_refresh_job_releases_transient_ssh_failures_with_bounded_backoff(): void
+    {
+        $server = $this->createServerWithSshKey('transient-status-host');
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('kex_exchange_identification: read: Connection reset by peer'));
+
+        $job = (new RefreshServerStatusJob($server))->withFakeQueueInteractions();
+
+        $job->handle($service);
+
+        $job->assertReleased(30);
+        $job->assertNotFailed();
+    }
+
+    public function test_status_refresh_job_uses_the_second_backoff_delay_on_the_second_attempt(): void
+    {
+        $server = $this->createServerWithSshKey('second-attempt-status-host');
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('Connection timed out during banner exchange'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 2;
+
+        $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $job->assertReleased(120);
+        $job->assertNotFailed();
+    }
+
+    public function test_status_refresh_job_fails_after_exhausting_transient_retry_budget(): void
+    {
+        $server = $this->createServerWithSshKey('exhausted-status-host');
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('client_loop: send disconnect: Broken pipe'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 3;
+
+        $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $job->assertNotReleased();
+        $job->assertFailedWith(new ServerStatusCollectionException('client_loop: send disconnect: Broken pipe'));
+    }
+
+    public function test_status_refresh_job_fails_non_transient_errors_without_retry(): void
+    {
+        $server = $this->createServerWithSshKey('permanent-status-host');
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new RuntimeException('The assigned SSH private key file does not exist.'));
+
+        $job = (new RefreshServerStatusJob($server))->withFakeQueueInteractions();
+
+        $job->handle($service);
+
+        $job->assertNotReleased();
+        $job->assertFailedWith(new RuntimeException('The assigned SSH private key file does not exist.'));
+    }
+
+    public function test_transient_ssh_failure_detector_only_matches_known_transport_failures(): void
+    {
+        $this->assertTrue(TransientSshFailureDetector::isTransient('kex_exchange_identification: read: Connection reset by peer'));
+        $this->assertTrue(TransientSshFailureDetector::isTransient('Connection timed out during banner exchange'));
+        $this->assertFalse(TransientSshFailureDetector::isTransient('The assigned SSH private key file does not exist.'));
+        $this->assertFalse(TransientSshFailureDetector::isTransient('The server status probe returned an invalid disk payload.'));
     }
 
     protected function createServerWithSshKey(string $slug): Server
