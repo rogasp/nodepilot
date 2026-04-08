@@ -12,6 +12,8 @@ use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
@@ -247,8 +249,26 @@ class ViewServer extends ViewRecord
     public function deleteLocalRecord(): void
     {
         $server = $this->getRecord();
+        $user = Filament::auth()->user();
 
         $this->authorize('delete', $server);
+
+        if ($server->runtime_telemetry_transport === 'push') {
+            try {
+                app(UninstallRuntimeTelemetryAgentService::class)->execute(
+                    $server,
+                    $user instanceof User ? $user : null,
+                );
+            } catch (UninstallRuntimeTelemetryAgentException $exception) {
+                Notification::make()
+                    ->title('Push agent uninstall failed')
+                    ->body($exception->getMessage())
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+        }
 
         $serverName = $server->name;
         $providerName = ServerResource::formattedProvisioningSource($server);

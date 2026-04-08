@@ -12,6 +12,8 @@ use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
 use App\Domain\Ssh\ReadOnlyServerStatusCommand;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
@@ -2120,6 +2122,64 @@ class ServerResourceTest extends TestCase
         ]);
 
         Http::assertNothingSent();
+    }
+
+    public function test_local_delete_uninstalls_the_push_agent_before_removing_the_server_record(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('push-uninstall-delete-host');
+        $server->forceFill([
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'push-delete-token',
+            'ssh_user' => 'root',
+        ])->save();
+
+        $service = \Mockery::mock(UninstallRuntimeTelemetryAgentService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($admin))
+            ->andReturn(new SshExecutionResult(0, 'Removed Nodepilot runtime telemetry agent.', ''));
+        $this->app->instance(UninstallRuntimeTelemetryAgentService::class, $service);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteLocalRecord')
+            ->callAction('deleteLocalRecord')
+            ->assertRedirect(ServerResource::getUrl('index'));
+
+        $this->assertDatabaseMissing('servers', [
+            'id' => $server->getKey(),
+        ]);
+    }
+
+    public function test_local_delete_is_blocked_when_push_agent_uninstall_fails(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('push-uninstall-failure-host');
+        $server->forceFill([
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'push-delete-token',
+            'ssh_user' => 'root',
+        ])->save();
+
+        $service = \Mockery::mock(UninstallRuntimeTelemetryAgentService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($admin))
+            ->andThrow(new UninstallRuntimeTelemetryAgentException('Unable to remove the runtime telemetry agent over SSH.'));
+        $this->app->instance(UninstallRuntimeTelemetryAgentService::class, $service);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteLocalRecord')
+            ->callAction('deleteLocalRecord')
+            ->assertNoRedirect();
+
+        $this->assertDatabaseHas('servers', [
+            'id' => $server->getKey(),
+        ]);
     }
 
     public function test_delete_hetzner_server_action_is_hidden_for_non_hetzner_servers(): void
