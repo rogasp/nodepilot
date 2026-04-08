@@ -35,6 +35,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Str;
+use Tapp\FilamentCountryCodeField\Tables\Columns\CountryCodeColumn;
 
 class ServerResource extends Resource
 {
@@ -177,7 +178,18 @@ class ServerResource extends Resource
             return strtoupper($locationCode);
         }
 
-        return sprintf('%s %s (%s)', $location['flag'], $location['label'], strtoupper($locationCode));
+        return sprintf('%s (%s)', $location['label'], strtoupper($locationCode));
+    }
+
+    protected static function providerCountryCode(?Server $record): ?string
+    {
+        $locationCode = static::providerLocationCode($record);
+
+        if ($locationCode === null) {
+            return null;
+        }
+
+        return static::hetznerLocationCards()[$locationCode]['country_code'] ?? null;
     }
 
     protected static function providerLocationCode(?Server $record): ?string
@@ -200,10 +212,10 @@ class ServerResource extends Resource
     protected static function hetznerLocationCards(): array
     {
         return [
-            'nbg1' => ['label' => 'Nuremberg, Germany', 'flag' => '🇩🇪'],
-            'fsn1' => ['label' => 'Falkenstein, Germany', 'flag' => '🇩🇪'],
-            'hel1' => ['label' => 'Helsinki, Finland', 'flag' => '🇫🇮'],
-            'ash' => ['label' => 'Ashburn, VA, United States', 'flag' => '🇺🇸'],
+            'nbg1' => ['label' => 'Nuremberg, Germany', 'country_code' => '+49'],
+            'fsn1' => ['label' => 'Falkenstein, Germany', 'country_code' => '+49'],
+            'hel1' => ['label' => 'Helsinki, Finland', 'country_code' => '+358'],
+            'ash' => ['label' => 'Ashburn, VA, United States', 'country_code' => '+1'],
         ];
     }
 
@@ -633,6 +645,9 @@ class ServerResource extends Resource
                     ->sortable()
                     ->formatStateUsing(fn (?string $state): string => static::provisioningSourceOptions()[$state ?? 'manual'] ?? 'Unknown')
                     ->color(fn (?Server $record): string => ($record?->provisioning_source ?? 'manual') === 'manual' ? 'gray' : 'info'),
+                CountryCodeColumn::make('provider_country_code')
+                    ->label('Country')
+                    ->state(fn (Server $record): ?string => static::providerCountryCode($record)),
                 TextColumn::make('provider_location')
                     ->label('Location')
                     ->state(fn (Server $record): string => static::formattedProviderLocation($record)),
