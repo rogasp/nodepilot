@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fa8a6e970393efb4f0a358564ebd1145",
+    "content-hash": "17bb114b5a946c8f0343edd7989233fc",
     "packages": [
         {
             "name": "blade-ui-kit/blade-heroicons",
@@ -3342,6 +3342,105 @@
                 }
             ],
             "time": "2026-01-02T08:56:05+00:00"
+        },
+        {
+            "name": "nakanakaii/countries",
+            "version": "v1.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/nakanakaii/countries.git",
+                "reference": "1e4c0b3aee3454afb052bd152f264399df450e42"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/nakanakaii/countries/zipball/1e4c0b3aee3454afb052bd152f264399df450e42",
+                "reference": "1e4c0b3aee3454afb052bd152f264399df450e42",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/support": "*",
+                "php": ">=8.0.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Nakanakaii\\Countries\\CountriesServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Nakanakaii\\Countries\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Ahmed D. ALi",
+                    "email": "ahmed.dahan.ali@gmail.com"
+                }
+            ],
+            "description": "This package is a user-friendly Laravel package that provides a list of countries along with their codes, flags, phone number lengths, and shortcodes. It simplifies the process of accessing country-related information, making it easy for developers to integrate into their applications.",
+            "homepage": "https://github.com/nakanakaii/countries",
+            "support": {
+                "issues": "https://github.com/nakanakaii/countries/issues",
+                "source": "https://github.com/nakanakaii/countries/tree/v1.1.0"
+            },
+            "time": "2025-12-06T04:36:54+00:00"
+        },
+        {
+            "name": "nakanakaii/filament-countries",
+            "version": "v1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/nakanakaii/filament-countries.git",
+                "reference": "010ffb27a2eba600e3800e1dc553a5d031616b7d"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/nakanakaii/filament-countries/zipball/010ffb27a2eba600e3800e1dc553a5d031616b7d",
+                "reference": "010ffb27a2eba600e3800e1dc553a5d031616b7d",
+                "shasum": ""
+            },
+            "require": {
+                "filament/filament": "^5.0|^4.0",
+                "nakanakaii/countries": "^1.1",
+                "php": ">=8.0.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Nakanakaii\\FilamentCountries\\FilamentCountriesServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Nakanakaii\\FilamentCountries\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Ahmed Dahan",
+                    "email": "ahmed.dahan.ali@gmail.com"
+                }
+            ],
+            "description": "This Package is a wrapper around `nakanakaii/countries` for filamentPHP",
+            "homepage": "https://github.com/nakanakaii/filament-countries",
+            "support": {
+                "issues": "https://github.com/nakanakaii/filament-countries/issues",
+                "source": "https://github.com/nakanakaii/filament-countries"
+            },
+            "time": "2026-03-02T03:47:42+00:00"
         },
         {
             "name": "nesbot/carbon",
@@ -7656,88 +7755,6 @@
                 }
             ],
             "time": "2026-03-31T07:15:36+00:00"
-        },
-        {
-            "name": "tapp/filament-country-code-field",
-            "version": "v2.0.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/TappNetwork/filament-country-code-field.git",
-                "reference": "2ae3c19a38daf3ae5f493e1e7954c929c13bb466"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/TappNetwork/filament-country-code-field/zipball/2ae3c19a38daf3ae5f493e1e7954c929c13bb466",
-                "reference": "2ae3c19a38daf3ae5f493e1e7954c929c13bb466",
-                "shasum": ""
-            },
-            "require": {
-                "filament/filament": "^5.0|^4.0",
-                "php": "^8.2"
-            },
-            "require-dev": {
-                "larastan/larastan": "^2.9||^3.0",
-                "laravel/pint": "^1.14",
-                "nunomaduro/collision": "^8.1.1||^7.10.0",
-                "orchestra/testbench": "^10.0.0||^9.0.0",
-                "pestphp/pest": "^3.0||^2.34",
-                "pestphp/pest-plugin-arch": "^3.0||^2.7",
-                "pestphp/pest-plugin-laravel": "^3.0||^2.3",
-                "phpstan/extension-installer": "^1.3||^2.0",
-                "phpstan/phpstan-deprecation-rules": "^1.1||^2.0",
-                "phpstan/phpstan-phpunit": "^1.3||^2.0"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "aliases": {
-                        "FilamentCountryCodeField": "Tapp\\FilamentCountryCodeField\\Facades\\FilamentCountryCodeField"
-                    },
-                    "providers": [
-                        "Tapp\\FilamentCountryCodeField\\FilamentCountryCodeFieldServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Tapp\\FilamentCountryCodeField\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Tapp Network",
-                    "email": "steve@tappnetwork.com",
-                    "role": "Developer"
-                },
-                {
-                    "name": "Tapp Network",
-                    "email": "andreia.bohner@tappnetwork.com",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Filament country code field.",
-            "homepage": "https://github.com/TappNetwork/filament-country-code-field",
-            "keywords": [
-                "country code",
-                "filament",
-                "laravel",
-                "tapp network"
-            ],
-            "support": {
-                "issues": "https://github.com/TappNetwork/filament-country-code-field/issues",
-                "source": "https://github.com/TappNetwork/filament-country-code-field"
-            },
-            "funding": [
-                {
-                    "url": "https://github.com/TappNetwork",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-01-22T00:10:18+00:00"
         },
         {
             "name": "tijsverkoyen/css-to-inline-styles",

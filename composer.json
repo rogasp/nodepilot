@@ -10,7 +10,7 @@
         "filament/filament": "^5.4",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
-        "tapp/filament-country-code-field": "^2.0"
+        "nakanakaii/filament-countries": "^1.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

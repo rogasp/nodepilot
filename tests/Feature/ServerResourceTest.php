@@ -168,7 +168,8 @@ class ServerResourceTest extends TestCase
             ->assertSee('Country')
             ->assertSee('Location')
             ->assertSee('Hetzner Cloud')
-            ->assertSee('+49')
+            ->assertDontSee('+49')
+            ->assertDontSee('+358')
             ->assertSee('Falkenstein, Germany (FSN1)')
             ->assertDontSee('SSH user')
             ->assertDontSee('SSH key');
