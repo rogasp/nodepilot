@@ -10,7 +10,12 @@ class InstallRuntimeTelemetryAgentService
 {
     public function __construct(private readonly SshExecutionService $executionService) {}
 
-    public function execute(Server $server, ?User $user = null, int $intervalSeconds = 60): SshExecutionResult
+    public function execute(
+        Server $server,
+        ?User $user = null,
+        int $intervalSeconds = 60,
+        bool $performPackageUpgrade = false,
+    ): SshExecutionResult
     {
         if ($server->runtime_telemetry_transport !== 'push') {
             throw new InstallRuntimeTelemetryAgentException('The runtime telemetry push agent can only be installed for push-enabled servers.');
@@ -40,6 +45,7 @@ class InstallRuntimeTelemetryAgentService
                 nodepilotBaseUrl: $baseUrl,
                 ingestToken: $token,
                 intervalSeconds: $intervalSeconds,
+                performPackageUpgrade: $performPackageUpgrade,
                 agentScript: $this->bundleFile('scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.py'),
                 serviceUnit: $this->bundleFile('scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.service'),
                 installScript: $this->bundleFile('scripts/runtime-telemetry-agent/install.sh'),

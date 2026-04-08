@@ -26,6 +26,8 @@ class RefreshRuntimeTelemetryJob implements ShouldQueue, ShouldBeUnique
 
     public int $uniqueFor = 120;
 
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(
         public Server $server,
         public ?User $user = null,
@@ -33,6 +35,10 @@ class RefreshRuntimeTelemetryJob implements ShouldQueue, ShouldBeUnique
 
     public function handle(RefreshRuntimeTelemetryService $refreshRuntimeTelemetry): void
     {
+        if (! $this->server->is_active) {
+            return;
+        }
+
         try {
             $refreshRuntimeTelemetry->refresh($this->server, $this->user);
         } catch (Throwable $exception) {

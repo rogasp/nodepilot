@@ -9,10 +9,13 @@ use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\HetznerServerLabelBuilder;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Filament\Resources\Servers\ServerResource;
+use App\Jobs\InstallRuntimeTelemetryAgentJob;
+use App\Models\User;
 use App\Models\Server;
 use App\Models\SshKey;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
@@ -61,6 +64,10 @@ class ProvisionHetznerServer extends Page implements HasForms
 
     public string $runtimeTelemetryToken = '';
 
+    public bool $autoInstallPushAgent = true;
+
+    public bool $autoInstallPushAgentPackageUpgrade = true;
+
     public string $description = '';
 
     public string $cpuTypeFilter = '';
@@ -98,6 +105,7 @@ class ProvisionHetznerServer extends Page implements HasForms
         return [
             'form',
             'detailsForm',
+            'automationForm',
         ];
     }
 
@@ -163,6 +171,23 @@ class ProvisionHetznerServer extends Page implements HasForms
                 Textarea::make('description')
                     ->rows(4)
                     ->columnSpanFull(),
+            ]);
+    }
+
+    public function automationForm(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(1)
+            ->components([
+                Checkbox::make('autoInstallPushAgent')
+                    ->label('Install push agent automatically after provisioning')
+                    ->live()
+                    ->visible(fn (): bool => $this->shouldOfferAutomaticPushAgentInstall())
+                    ->helperText('Nodepilot queues the SSH-based push-agent install as soon as the new server record is created.'),
+                Checkbox::make('autoInstallPushAgentPackageUpgrade')
+                    ->label('Run system package update and upgrade first')
+                    ->visible(fn (): bool => $this->shouldOfferAutomaticPushAgentInstall() && $this->autoInstallPushAgent)
+                    ->helperText('Uses apt-get update followed by a non-interactive apt-get upgrade before installing the push agent.'),
             ]);
     }
 
@@ -811,7 +836,8 @@ class ProvisionHetznerServer extends Page implements HasForms
 
         Notification::make()
             ->title('Hetzner server provisioned')
-            ->body('Registered in Nodepilot. Next step: wait for SSH to come up, then open the server and run Test connection.')
+            ->body($this->dispatchAutomaticPushAgentInstall($server)
+                ?? 'Registered in Nodepilot. Next step: wait for SSH to come up, then open the server and run Test connection.')
             ->success()
             ->send();
 
@@ -827,6 +853,38 @@ class ProvisionHetznerServer extends Page implements HasForms
             slug: $this->inventorySlug,
             environment: $this->environment,
         );
+    }
+
+    public function shouldOfferAutomaticPushAgentInstall(): bool
+    {
+        return $this->runtimeTelemetryTransport === 'push';
+    }
+
+    protected function dispatchAutomaticPushAgentInstall(Server $server): ?string
+    {
+        if (! $this->autoInstallPushAgent || $server->runtime_telemetry_transport !== 'push') {
+            return null;
+        }
+
+        if ($server->ssh_user !== 'root') {
+            return 'Registered in Nodepilot. Push-agent auto-install was not queued because the SSH user must be root.';
+        }
+
+        if (blank($server->runtime_telemetry_token)) {
+            return 'Registered in Nodepilot. Push-agent auto-install was not queued because the ingest token is missing.';
+        }
+
+        $user = Filament::auth()->user();
+
+        InstallRuntimeTelemetryAgentJob::dispatch(
+            $server,
+            $user instanceof User ? $user : null,
+            $this->autoInstallPushAgentPackageUpgrade,
+        );
+
+        return $this->autoInstallPushAgentPackageUpgrade
+            ? 'Registered in Nodepilot. Nodepilot queued the push-agent install with system package updates. SSH still needs to come up before the job can complete.'
+            : 'Registered in Nodepilot. Nodepilot queued the push-agent install. SSH still needs to come up before the job can complete.';
     }
 
     protected function normalizeFilters(): void

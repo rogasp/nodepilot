@@ -135,6 +135,52 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSet('selectedJobSection', null);
     }
 
+    public function test_admin_can_clear_failed_jobs_from_the_widget(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('queue:flush')
+            ->andReturn(0);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->twice()
+            ->andReturn($this->snapshot(), $this->snapshotWithoutFailures());
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->call('clearFailedJobs')
+            ->assertSee('No failed jobs are currently recorded.');
+    }
+
+    public function test_admin_can_clear_failed_jobs_from_the_modal_and_close_it(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('queue:flush')
+            ->andReturn(0);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->twice()
+            ->andReturn($this->snapshot(), $this->snapshotWithoutFailures());
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->call('openJobDetail', 'failed', 201)
+            ->call('clearFailedJobs')
+            ->assertSet('selectedJobDetail', null)
+            ->assertSet('selectedJobSection', null);
+    }
+
     public function test_admin_can_refresh_service_logs_from_the_modal(): void
     {
         $admin = User::factory()->admin()->create();
@@ -408,6 +454,25 @@ class ApplicationOperationsWidgetTest extends TestCase
             'color' => 'warning',
             'message' => 'Background refresh is still running, but collection is degraded. A restart may help, but repeated failures need investigation.',
         ];
+
+        return $snapshot;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshotWithoutFailures(): array
+    {
+        $snapshot = $this->snapshot();
+        $snapshot['metrics']['failed_jobs'] = 0;
+        $snapshot['metrics']['failed_job_entries'] = [];
+        $snapshot['metrics']['failed_jobs_signal'] = [
+            'label' => 'Clean',
+            'color' => 'success',
+            'message' => 'No failed jobs are currently recorded.',
+        ];
+        $snapshot['metrics']['latest_failed_at'] = null;
+        $snapshot['metrics']['latest_failed_summary'] = null;
 
         return $snapshot;
     }

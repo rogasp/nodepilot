@@ -345,6 +345,51 @@ class ApplicationOperationsWidget extends Widget
             ->send();
     }
 
+    public function clearFailedJobs(): void
+    {
+        $this->authorizeAdmin();
+
+        $failedJobs = (int) ($this->metrics['failed_jobs'] ?? 0);
+
+        if ($failedJobs === 0) {
+            Notification::make()
+                ->title('No failed jobs to clear')
+                ->body('The failed jobs history is already empty.')
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        try {
+            $exitCode = Artisan::call('queue:flush');
+
+            if ($exitCode !== 0) {
+                throw new RuntimeException(trim(Artisan::output()) !== '' ? trim(Artisan::output()) : 'Failed jobs flush command failed.');
+            }
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title('Failed job cleanup failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->reloadSnapshot();
+
+        if ($this->selectedJobSection === 'failed') {
+            $this->closeJobDetail();
+        }
+
+        Notification::make()
+            ->title('Failed jobs cleared')
+            ->body(sprintf('Removed %d failed job%s from history.', $failedJobs, $failedJobs === 1 ? '' : 's'))
+            ->success()
+            ->send();
+    }
+
     private function reloadSnapshot(): void
     {
         $snapshot = app(ApplicationOperationsMonitor::class)->snapshot();

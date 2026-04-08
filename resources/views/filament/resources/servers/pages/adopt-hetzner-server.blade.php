@@ -159,6 +159,12 @@
                     </div>
                 @endif
 
+                @if ($this->shouldOfferAutomaticPushAgentInstall())
+                    <div>
+                        {{ $this->automationForm }}
+                    </div>
+                @endif
+
                 <div class="flex justify-end">
                     <button
                         type="button"

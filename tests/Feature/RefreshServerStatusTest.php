@@ -264,6 +264,20 @@ class RefreshServerStatusTest extends TestCase
 
         $this->assertSame(sprintf('server-status-refresh:%d', $server->id), $job->uniqueId());
         $this->assertSame(600, $job->uniqueFor);
+        $this->assertTrue($job->deleteWhenMissingModels);
+    }
+
+    public function test_status_refresh_job_skips_inactive_servers(): void
+    {
+        $server = $this->createServerWithSshKey('inactive-status-host');
+        $server->forceFill(['is_active' => false])->save();
+
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldNotReceive('refresh');
+
+        $job = new RefreshServerStatusJob($server);
+
+        $job->handle($service);
     }
 
     public function test_status_and_runtime_refresh_jobs_share_a_server_scoped_overlap_lock(): void

@@ -187,7 +187,7 @@ Artisan::command('nodepilot:measure-probes {server : Server id or slug} {--itera
 })->purpose('Measure SSH-backed probe duration against a real server');
 
 Schedule::command('nodepilot:dispatch-background-refresh')
-    ->everyThirtySeconds()
+    ->everyFifteenMinutes()
     ->withoutOverlapping();
 
 Schedule::command('nodepilot:dispatch-runtime-telemetry-refresh')

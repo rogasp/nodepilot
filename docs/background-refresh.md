@@ -28,12 +28,12 @@ This means Nodepilot now has an implemented fast runtime lane while broader inve
 The current scheduler cadence is:
 
 - every `1 minute` for lightweight runtime telemetry
-- every `30 seconds` for the broader SSH-backed status refresh lane during the current stress test
+- every `15 minutes` for the broader SSH-backed status refresh lane
 
 That is a deliberate split:
 
 - frequent enough to keep CPU, memory, uptime, and disk feeling alive
-- intentionally aggressive enough to stress the broader full refresh path and queue behavior right now
+- conservative enough to avoid unnecessary SSH churn on hosts that already push lightweight runtime data
 - simple to reason about while the slower inventory and capability paths are still being split further
 
 ## Why The Cadence Is Split
@@ -41,7 +41,7 @@ That is a deliberate split:
 The profile design work recommends separate runtime, inventory, and capability refresh paths.
 That split has now started, but only the runtime lane has been separated so far.
 
-Until the remaining command boundaries are split further, the broader `5 minute` cadence is still the safer longer-term default for non-runtime data. The current `30 second` setting is a deliberate temporary stress profile.
+Until the remaining command boundaries are split further, the broader SSH-backed lane is intentionally slower than the lightweight runtime lane. Operators can still use `Test Connection` whenever they need an immediate full refresh outside the scheduled cadence.
 
 ## Queue Safety
 

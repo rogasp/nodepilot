@@ -6,6 +6,7 @@ use App\Domain\Actions\AuditLogService;
 use App\Domain\Ssh\CommandTransportDriver;
 use App\Domain\Ssh\CommandTransportResolver;
 use App\Domain\Ssh\HybridSshCommandRunner;
+use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\ProcessSshCommandRunner;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
@@ -260,6 +261,76 @@ class SshExecutionAbstractionTest extends TestCase
             $privateKeyPath,
             $runner->resolveReference('/var/www/html/storage/app/private/managed-ssh-keys/legacy-key'),
         );
+    }
+
+    public function test_managed_known_hosts_service_removes_a_host_entry_with_ssh_keygen(): void
+    {
+        $temporaryDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nodepilot-known-hosts-tests';
+
+        if (! is_dir($temporaryDirectory)) {
+            mkdir($temporaryDirectory, 0700, true);
+        }
+
+        $knownHostsPath = $temporaryDirectory.DIRECTORY_SEPARATOR.'known_hosts';
+        $argumentsPath = $temporaryDirectory.DIRECTORY_SEPARATOR.'ssh-keygen-args';
+        $fakeSshKeygenBinary = $temporaryDirectory.DIRECTORY_SEPARATOR.'fake-ssh-keygen.sh';
+
+        file_put_contents($knownHostsPath, "198.51.100.20 ssh-ed25519 AAAATEST\n");
+        chmod($knownHostsPath, 0600);
+
+        file_put_contents($fakeSshKeygenBinary, sprintf("#!/bin/sh\nprintf '%%s\\n' \"$@\" > %s\nexit 0\n", escapeshellarg($argumentsPath)));
+        chmod($fakeSshKeygenBinary, 0700);
+
+        $service = new class($knownHostsPath, $temporaryDirectory, $fakeSshKeygenBinary) extends ManagedKnownHostsService {
+            public function __construct(
+                private readonly string $knownHostsPath,
+                private readonly string $workingDirectory,
+                private readonly string $sshKeygenBinary,
+            ) {}
+
+            protected function knownHostsPath(): string
+            {
+                return $this->knownHostsPath;
+            }
+
+            protected function basePath(): string
+            {
+                return $this->workingDirectory;
+            }
+
+            protected function sshKeygenBinary(): string
+            {
+                return $this->sshKeygenBinary;
+            }
+        };
+
+        $service->removeHost('198.51.100.20');
+
+        $arguments = file($argumentsPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+
+        $this->assertSame(['-f', $knownHostsPath, '-R', '198.51.100.20'], $arguments);
+    }
+
+    public function test_managed_known_hosts_service_ignores_missing_known_hosts_files(): void
+    {
+        $temporaryDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nodepilot-known-hosts-missing-tests';
+
+        if (! is_dir($temporaryDirectory)) {
+            mkdir($temporaryDirectory, 0700, true);
+        }
+
+        $service = new class($temporaryDirectory.DIRECTORY_SEPARATOR.'missing-known_hosts') extends ManagedKnownHostsService {
+            public function __construct(private readonly string $knownHostsPath) {}
+
+            protected function knownHostsPath(): string
+            {
+                return $this->knownHostsPath;
+            }
+        };
+
+        $service->removeHost('198.51.100.21');
+
+        $this->assertFileDoesNotExist($temporaryDirectory.DIRECTORY_SEPARATOR.'missing-known_hosts');
     }
 
     public function test_process_runner_rejects_non_system_path_storage_drivers(): void

@@ -10,6 +10,7 @@ use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
+use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
@@ -87,10 +89,17 @@ class ViewServer extends ViewRecord
                 ->requiresConfirmation()
                 ->modalHeading('Delete local Nodepilot record')
                 ->modalDescription(fn (): string => $this->getRecord()->provisioning_source === 'hetzner_cloud'
-                    ? 'Remove only the Nodepilot inventory record. The Hetzner server will not be changed.'
-                    : 'Delete this server from the Nodepilot inventory. This does not affect any external provider resources.')
+                    ? sprintf('Remove only the Nodepilot inventory record. The Hetzner server will not be changed. Type %s to confirm.', $this->deleteConfirmationPhrase())
+                    : sprintf('Delete this server from the Nodepilot inventory. This does not affect any external provider resources. Type %s to confirm.', $this->deleteConfirmationPhrase()))
+                ->form([
+                    $this->deleteConfirmationInput(),
+                ])
                 ->visible(fn (): bool => Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
-                ->action(function (): void {
+                ->action(function (array $data): void {
+                    if (! $this->hasValidDeleteConfirmation($data)) {
+                        return;
+                    }
+
                     $this->deleteLocalRecord();
                 }),
             Action::make('deleteHetznerServer')
@@ -99,11 +108,18 @@ class ViewServer extends ViewRecord
                 ->color('danger')
                 ->requiresConfirmation()
                 ->modalHeading('Delete Hetzner server')
-                ->modalDescription('Delete the linked server in Hetzner and remove this Nodepilot record. This action cannot be undone.')
+                ->modalDescription(fn (): string => sprintf('Delete the linked server in Hetzner and remove this Nodepilot record. This action cannot be undone. Type %s to confirm.', $this->deleteConfirmationPhrase()))
+                ->form([
+                    $this->deleteConfirmationInput(),
+                ])
                 ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
                     && $this->getRecord()->provisioning_source === 'hetzner_cloud'
                     && filled($this->getRecord()->provider_server_id))
-                ->action(function (): void {
+                ->action(function (array $data): void {
+                    if (! $this->hasValidDeleteConfirmation($data)) {
+                        return;
+                    }
+
                     $this->deleteHetznerServer();
                 }),
             Action::make('viewContainerLogs')
@@ -278,6 +294,7 @@ class ViewServer extends ViewRecord
         }
 
         $serverName = $server->name;
+        $this->cleanupManagedKnownHosts($server);
         $server->delete();
 
         Notification::make()
@@ -338,6 +355,7 @@ class ViewServer extends ViewRecord
         $providerName = ServerResource::formattedProvisioningSource($server);
         $isProviderBacked = ($server->provisioning_source ?? 'manual') !== 'manual';
 
+        $this->cleanupManagedKnownHosts($server);
         $server->delete();
 
         Notification::make()
@@ -349,6 +367,57 @@ class ViewServer extends ViewRecord
             ->send();
 
         $this->redirect(ServerResource::getUrl('index'));
+    }
+
+    protected function deleteConfirmationPhrase(): string
+    {
+        return $this->getRecord()->name;
+    }
+
+    protected function deleteConfirmationInput(): TextInput
+    {
+        return TextInput::make('confirmation')
+            ->label('Confirmation text')
+            ->required()
+            ->placeholder($this->deleteConfirmationPhrase())
+            ->helperText(sprintf('Type the exact server name: %s', $this->deleteConfirmationPhrase()))
+            ->extraInputAttributes([
+                'autocapitalize' => 'off',
+                'spellcheck' => 'false',
+            ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function hasValidDeleteConfirmation(array $data): bool
+    {
+        $confirmation = trim((string) ($data['confirmation'] ?? ''));
+
+        if ($confirmation === $this->deleteConfirmationPhrase()) {
+            return true;
+        }
+
+        Notification::make()
+            ->title('Confirmation text mismatch')
+            ->body(sprintf('Type the exact server name to continue: %s', $this->deleteConfirmationPhrase()))
+            ->danger()
+            ->send();
+
+        return false;
+    }
+
+    protected function cleanupManagedKnownHosts(Server $server): void
+    {
+        try {
+            app(ManagedKnownHostsService::class)->removeHost($server->host);
+        } catch (\RuntimeException $exception) {
+            Log::warning('Managed SSH known_hosts cleanup failed during server delete.', [
+                'server_id' => $server->getKey(),
+                'server_host' => $server->host,
+                'exception_message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     /**

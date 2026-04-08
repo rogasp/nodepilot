@@ -326,6 +326,12 @@
                     <div class="lg:col-span-2">
                         {{ $this->detailsForm }}
                     </div>
+
+                    @if ($this->shouldOfferAutomaticPushAgentInstall())
+                        <div class="lg:col-span-2">
+                            {{ $this->automationForm }}
+                        </div>
+                    @endif
                 </div>
 
                 <div class="flex justify-end">

@@ -115,14 +115,24 @@
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
                     <div class="flex items-center justify-between gap-3">
                         <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Failed Jobs</div>
-                        <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($metrics['failed_jobs_signal']['color'] ?? 'gray') {
-                            'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-                            'danger' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
-                            'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-                            default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
-                        } }}">
-                            {{ $metrics['failed_jobs_signal']['label'] ?? 'Unknown' }}
-                        </span>
+                        <div class="flex items-center gap-2">
+                            @if (($metrics['failed_jobs'] ?? 0) > 0)
+                                <button
+                                    type="button"
+                                    wire:click="clearFailedJobs"
+                                    class="inline-flex min-h-9 items-center justify-center rounded-full border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20"
+                                >Clear Failed</button>
+                            @endif
+
+                            <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($metrics['failed_jobs_signal']['color'] ?? 'gray') {
+                                'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                                'danger' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+                                'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+                                default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
+                            } }}">
+                                {{ $metrics['failed_jobs_signal']['label'] ?? 'Unknown' }}
+                            </span>
+                        </div>
                     </div>
                     <div class="mt-2 text-2xl font-semibold {{ ($metrics['failed_jobs'] ?? 0) > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-gray-950 dark:text-white' }}">{{ $metrics['failed_jobs'] ?? 0 }}</div>
                     <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ $metrics['failed_jobs_signal']['message'] ?? 'Latest failed: '.($metrics['latest_failed_at'] ?? 'None') }}</div>
@@ -311,7 +321,17 @@
                             <h3 class="text-base font-semibold text-gray-950 dark:text-white">Failed Jobs</h3>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Recent failures available for triage.</p>
                         </div>
-                        <span class="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{{ count($metrics['failed_job_entries'] ?? []) }}</span>
+                        <div class="flex items-center gap-2">
+                            @if (($metrics['failed_jobs'] ?? 0) > 0)
+                                <button
+                                    type="button"
+                                    wire:click="clearFailedJobs"
+                                    class="inline-flex min-h-9 items-center justify-center rounded-full border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20"
+                                >Clear Failed</button>
+                            @endif
+
+                            <span class="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{{ count($metrics['failed_job_entries'] ?? []) }}</span>
+                        </div>
                     </div>
 
                     <div class="mt-4 max-h-[20rem] space-y-3 overflow-y-auto overflow-x-hidden pr-1">
@@ -445,6 +465,12 @@
                                 >Close</button>
 
                                 @if (($selectedJobSection ?? null) === 'failed' && ($selectedJobDetail['uuid'] ?? null) !== null)
+                                    <button
+                                        type="button"
+                                        wire:click="clearFailedJobs"
+                                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 transition hover:bg-rose-50 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20"
+                                    >Clear Failed Jobs</button>
+
                                     <button
                                         type="button"
                                         wire:click="retryFailedJob('{{ $selectedJobDetail['uuid'] }}')"

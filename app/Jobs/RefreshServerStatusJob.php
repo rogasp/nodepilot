@@ -26,6 +26,8 @@ class RefreshServerStatusJob implements ShouldQueue, ShouldBeUnique
 
     public int $uniqueFor = 600;
 
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(
         public Server $server,
         public ?User $user = null,
@@ -33,6 +35,10 @@ class RefreshServerStatusJob implements ShouldQueue, ShouldBeUnique
 
     public function handle(RefreshServerStatusService $refreshServerStatus): void
     {
+        if (! $this->server->is_active) {
+            return;
+        }
+
         try {
             $refreshServerStatus->refresh($this->server, $this->user);
         } catch (Throwable $exception) {

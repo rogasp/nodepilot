@@ -15,6 +15,7 @@ SERVER_SLUG=""
 TOKEN=""
 INTERVAL_SECONDS="60"
 TIMEOUT_SECONDS="5"
+RUN_APT_UPGRADE="0"
 
 usage() {
     cat <<'USAGE'
@@ -50,6 +51,10 @@ while [[ $# -gt 0 ]]; do
             TIMEOUT_SECONDS="$2"
             shift 2
             ;;
+        --apt-upgrade)
+            RUN_APT_UPGRADE="1"
+            shift
+            ;;
         --help|-h)
             usage
             exit 0
@@ -76,6 +81,17 @@ fi
 if ! command -v python3 >/dev/null 2>&1; then
     echo "python3 is required on the monitored server." >&2
     exit 1
+fi
+
+if [[ "$RUN_APT_UPGRADE" == "1" ]]; then
+    if ! command -v apt-get >/dev/null 2>&1; then
+        echo "apt-get is required to run package upgrades on the monitored server." >&2
+        exit 1
+    fi
+
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get upgrade -y
 fi
 
 if ! id "$AGENT_USER" >/dev/null 2>&1; then

@@ -8,10 +8,13 @@ use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\HetznerServerLabelBuilder;
 use App\Filament\Resources\Servers\ServerResource;
+use App\Jobs\InstallRuntimeTelemetryAgentJob;
 use App\Models\Server;
 use App\Models\SshKey;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
@@ -61,6 +64,10 @@ class AdoptHetznerServer extends Page implements HasForms
 
     public string $runtimeTelemetryToken = '';
 
+    public bool $autoInstallPushAgent = true;
+
+    public bool $autoInstallPushAgentPackageUpgrade = true;
+
     public string $description = '';
 
     public static function canAccess(array $parameters = []): bool
@@ -84,6 +91,7 @@ class AdoptHetznerServer extends Page implements HasForms
         return [
             'form',
             'detailsForm',
+            'automationForm',
         ];
     }
 
@@ -149,6 +157,23 @@ class AdoptHetznerServer extends Page implements HasForms
                 Textarea::make('description')
                     ->rows(4)
                     ->columnSpanFull(),
+            ]);
+    }
+
+    public function automationForm(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(1)
+            ->components([
+                Checkbox::make('autoInstallPushAgent')
+                    ->label('Install push agent automatically after adoption')
+                    ->live()
+                    ->visible(fn (): bool => $this->shouldOfferAutomaticPushAgentInstall())
+                    ->helperText('Nodepilot queues the SSH-based push-agent install immediately after the Hetzner link is saved.'),
+                Checkbox::make('autoInstallPushAgentPackageUpgrade')
+                    ->label('Run system package update and upgrade first')
+                    ->visible(fn (): bool => $this->shouldOfferAutomaticPushAgentInstall() && $this->autoInstallPushAgent)
+                    ->helperText('Uses apt-get update followed by a non-interactive apt-get upgrade before installing the push agent.'),
             ]);
     }
 
@@ -538,9 +563,10 @@ class AdoptHetznerServer extends Page implements HasForms
 
         Notification::make()
             ->title('Hetzner server linked')
-            ->body($validated['inventoryMode'] === 'existing'
-                ? 'The existing Nodepilot server is now linked to Hetzner. Next step: open the server and run Test connection if needed.'
-                : 'Registered in Nodepilot. Next step: open the server and run Test connection.')
+            ->body($this->dispatchAutomaticPushAgentInstall($server)
+                ?? ($validated['inventoryMode'] === 'existing'
+                    ? 'The existing Nodepilot server is now linked to Hetzner. Next step: open the server and run Test connection if needed.'
+                    : 'Registered in Nodepilot. Next step: open the server and run Test connection.'))
             ->success()
             ->send();
 
@@ -575,6 +601,56 @@ class AdoptHetznerServer extends Page implements HasForms
         $this->runtimeTelemetryTransport = 'ssh';
         $this->runtimeTelemetryToken = Str::random(64);
         $this->description = '';
+    }
+
+    public function shouldOfferAutomaticPushAgentInstall(): bool
+    {
+        if ($this->inventoryMode === 'new') {
+            return $this->runtimeTelemetryTransport === 'push';
+        }
+
+        $server = $this->existingInventoryServerId !== null
+            ? ($this->existingInventoryServerCards()[$this->existingInventoryServerId] ?? null)
+            : null;
+
+        return is_array($server) && ($server['runtime_telemetry_transport'] ?? null) === 'push';
+    }
+
+    protected function dispatchAutomaticPushAgentInstall(Server $server): ?string
+    {
+        if (! $this->autoInstallPushAgent || $server->runtime_telemetry_transport !== 'push') {
+            return null;
+        }
+
+        if ($server->ssh_user !== 'root') {
+            return $this->inventoryMode === 'existing'
+                ? 'The server is linked to Hetzner, but push-agent auto-install was not queued because the current SSH user is not root.'
+                : 'Registered in Nodepilot. Push-agent auto-install was not queued because the SSH user must be root.';
+        }
+
+        if (blank($server->runtime_telemetry_token)) {
+            return $this->inventoryMode === 'existing'
+                ? 'The server is linked to Hetzner, but push-agent auto-install was not queued because the ingest token is missing.'
+                : 'Registered in Nodepilot. Push-agent auto-install was not queued because the ingest token is missing.';
+        }
+
+        $user = Filament::auth()->user();
+
+        InstallRuntimeTelemetryAgentJob::dispatch(
+            $server,
+            $user instanceof User ? $user : null,
+            $this->autoInstallPushAgentPackageUpgrade,
+        );
+
+        if ($this->inventoryMode === 'existing') {
+            return $this->autoInstallPushAgentPackageUpgrade
+                ? 'The existing Nodepilot server is now linked to Hetzner. Nodepilot also queued push-agent installation with system package updates.'
+                : 'The existing Nodepilot server is now linked to Hetzner. Nodepilot also queued push-agent installation.';
+        }
+
+        return $this->autoInstallPushAgentPackageUpgrade
+            ? 'Registered in Nodepilot. Nodepilot queued the push-agent install with system package updates. SSH still needs to come up before the job can complete.'
+            : 'Registered in Nodepilot. Nodepilot queued the push-agent install. SSH still needs to come up before the job can complete.';
     }
 
     protected function suggestExistingInventoryServerMatch(): void

@@ -11,6 +11,7 @@ final readonly class InstallRuntimeTelemetryAgentCommand implements SshCommand
         private string $nodepilotBaseUrl,
         private string $ingestToken,
         private int $intervalSeconds,
+        private bool $performPackageUpgrade,
         private string $agentScript,
         private string $serviceUnit,
         private string $installScript,
@@ -52,6 +53,7 @@ final readonly class InstallRuntimeTelemetryAgentCommand implements SshCommand
             'nodepilot_base_url' => $this->nodepilotBaseUrl,
             'server_slug' => $this->server->slug,
             'interval_seconds' => $this->intervalSeconds,
+            'perform_package_upgrade' => $this->performPackageUpgrade,
             'ssh_user' => $this->server->ssh_user,
         ];
     }
@@ -83,6 +85,7 @@ final readonly class InstallRuntimeTelemetryAgentCommand implements SshCommand
                 '--server-slug '.escapeshellarg($this->server->slug),
                 '--token '.escapeshellarg($this->ingestToken),
                 '--interval '.escapeshellarg((string) $this->intervalSeconds),
+                $this->performPackageUpgrade ? '--apt-upgrade' : null,
             ]),
         ]);
     }

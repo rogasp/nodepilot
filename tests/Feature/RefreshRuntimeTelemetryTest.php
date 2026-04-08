@@ -211,6 +211,20 @@ class RefreshRuntimeTelemetryTest extends TestCase
 
         $this->assertSame(sprintf('server-runtime-telemetry-refresh:%d', $server->id), $job->uniqueId());
         $this->assertSame(120, $job->uniqueFor);
+        $this->assertTrue($job->deleteWhenMissingModels);
+    }
+
+    public function test_runtime_refresh_job_skips_inactive_servers(): void
+    {
+        $server = $this->createServerWithSshKey('runtime-inactive-host');
+        $server->forceFill(['is_active' => false])->save();
+
+        $service = \Mockery::mock(RefreshRuntimeTelemetryService::class);
+        $service->shouldNotReceive('refresh');
+
+        $job = new RefreshRuntimeTelemetryJob($server);
+
+        $job->handle($service);
     }
 
     public function test_runtime_refresh_job_releases_transient_ssh_failures_with_bounded_backoff(): void

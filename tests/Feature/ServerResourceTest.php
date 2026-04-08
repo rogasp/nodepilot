@@ -8,6 +8,7 @@ use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
+use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
 use App\Domain\Ssh\ReadOnlyServerStatusCommand;
@@ -27,6 +28,7 @@ use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
+use App\Jobs\InstallRuntimeTelemetryAgentJob;
 use App\Models\ProviderCredential;
 use App\Models\ContainerSnapshot;
 use App\Models\DockerProject;
@@ -39,6 +41,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
@@ -646,6 +649,7 @@ class ServerResourceTest extends TestCase
     public function test_admin_can_provision_a_hetzner_server_from_the_full_page(): void
     {
         $admin = User::factory()->admin()->create();
+        Queue::fake();
         $sshKey = SshKey::create([
             'name' => 'Hetzner bootstrap key',
             'slug' => 'hetzner-bootstrap-key',
@@ -792,6 +796,12 @@ class ServerResourceTest extends TestCase
             'status' => ServerAction::STATUS_SUCCEEDED,
         ]);
 
+        Queue::assertPushed(InstallRuntimeTelemetryAgentJob::class, function (InstallRuntimeTelemetryAgentJob $job) use ($server, $admin): bool {
+            return $job->server->is($server)
+                && $job->user?->is($admin)
+                && $job->performPackageUpgrade === true;
+        });
+
         Http::assertSent(function ($request): bool {
             return $request->url() === 'https://api.hetzner.cloud/v1/servers'
                 && $request->hasHeader('Authorization', 'Bearer hcloud-secret-token')
@@ -904,6 +914,7 @@ class ServerResourceTest extends TestCase
     public function test_admin_can_adopt_an_existing_hetzner_server_from_the_full_page(): void
     {
         $admin = User::factory()->admin()->create();
+        Queue::fake();
         $sshKey = SshKey::create([
             'name' => 'Hetzner adopt key',
             'slug' => 'hetzner-adopt-key',
@@ -1011,6 +1022,7 @@ class ServerResourceTest extends TestCase
             ->call('selectExistingServer', '123456')
             ->assertSet('name', 'existing-web-01')
             ->assertSet('inventorySlug', 'existing-web-01')
+            ->set('autoInstallPushAgentPackageUpgrade', false)
             ->set('environment', 'prod')
             ->set('sshKeyId', (string) $sshKey->getKey())
             ->set('sshUser', 'root')
@@ -1041,6 +1053,12 @@ class ServerResourceTest extends TestCase
             'action_type' => 'server.adopt',
             'status' => ServerAction::STATUS_SUCCEEDED,
         ]);
+
+        Queue::assertPushed(InstallRuntimeTelemetryAgentJob::class, function (InstallRuntimeTelemetryAgentJob $job) use ($server, $admin): bool {
+            return $job->server->is($server)
+                && $job->user?->is($admin)
+                && $job->performPackageUpgrade === false;
+        });
 
         Http::assertSent(fn ($request): bool => str_contains($request->url(), '/servers/123456')
             && $request->method() === 'PUT'
@@ -1201,6 +1219,7 @@ class ServerResourceTest extends TestCase
     public function test_admin_can_link_a_hetzner_server_to_an_existing_manual_nodepilot_server(): void
     {
         $admin = User::factory()->admin()->create();
+        Queue::fake();
 
         $manualServer = Server::create([
             'name' => 'Manual Existing Host',
@@ -1339,6 +1358,8 @@ class ServerResourceTest extends TestCase
             'action_type' => 'server.adopt',
             'status' => ServerAction::STATUS_SUCCEEDED,
         ]);
+
+        Queue::assertNotPushed(InstallRuntimeTelemetryAgentJob::class);
 
         Http::assertSent(fn ($request): bool => str_contains($request->url(), '/servers/123456')
             && $request->method() === 'PUT'
@@ -2096,11 +2117,25 @@ class ServerResourceTest extends TestCase
             'https://api.hetzner.cloud/v1/servers/123456' => Http::response([], 204),
         ]);
 
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with('203.0.113.50');
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
+
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteHetznerServer')
-            ->callAction('deleteHetznerServer')
+            ->callAction('deleteHetznerServer', data: ['confirmation' => 'wrong-name'])
+            ->assertNoRedirect();
+
+        $this->assertDatabaseHas('servers', [
+            'id' => $server->getKey(),
+        ]);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->callAction('deleteHetznerServer', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
@@ -2131,9 +2166,15 @@ class ServerResourceTest extends TestCase
 
         $this->signInToPanel($admin);
 
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with('manual-delete.example.internal');
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
+
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteLocalRecord')
-            ->callAction('deleteLocalRecord')
+            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
@@ -2209,10 +2250,16 @@ class ServerResourceTest extends TestCase
 
         $this->signInToPanel($admin);
 
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with('203.0.113.51');
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
+
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteLocalRecord')
             ->assertActionExists('deleteHetznerServer')
-            ->callAction('deleteLocalRecord')
+            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
@@ -2243,11 +2290,17 @@ class ServerResourceTest extends TestCase
             ->andReturn(new SshExecutionResult(0, 'Removed Nodepilot runtime telemetry agent.', ''));
         $this->app->instance(UninstallRuntimeTelemetryAgentService::class, $service);
 
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with($server->host);
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
+
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteLocalRecord')
-            ->callAction('deleteLocalRecord')
+            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
@@ -2276,10 +2329,47 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteLocalRecord')
-            ->callAction('deleteLocalRecord')
+            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
             ->assertNoRedirect();
 
         $this->assertDatabaseHas('servers', [
+            'id' => $server->getKey(),
+        ]);
+    }
+
+    public function test_local_delete_still_succeeds_when_known_hosts_cleanup_fails(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $server = Server::create([
+            'name' => 'Known Hosts Failure Host',
+            'slug' => 'known-hosts-failure-host',
+            'host' => '198.51.100.66',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'manual',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with('198.51.100.66')
+            ->andThrow(new \RuntimeException('The SSH known_hosts file is not writable.'));
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteLocalRecord')
+            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
+            ->assertRedirect(ServerResource::getUrl('index'));
+
+        $this->assertDatabaseMissing('servers', [
             'id' => $server->getKey(),
         ]);
     }
@@ -2325,7 +2415,7 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteLocalRecord')
-            ->callAction('deleteLocalRecord')
+            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
             ->assertNoRedirect();
 
         $this->assertDatabaseHas('servers', [
