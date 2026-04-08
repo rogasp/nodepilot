@@ -72,6 +72,7 @@ Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (Cache
 
     $servers = Server::query()
         ->where('is_active', true)
+        ->where('runtime_telemetry_transport', '!=', 'push')
         ->orderBy('id')
         ->get();
 

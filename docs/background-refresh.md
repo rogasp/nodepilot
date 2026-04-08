@@ -18,6 +18,9 @@ It works like this:
 5. If Docker is detected during the broader refresh, the latest `container_snapshots` set is also refreshed.
 6. The jobs are system-initiated, so resulting `server_actions` rows keep `user_id = null`.
 
+Push-enabled runtime telemetry servers are excluded from the SSH-backed runtime telemetry scheduler lane.
+Those servers are expected to keep lightweight runtime fields fresh through the push ingest path instead of an extra SSH runtime probe.
+
 This means Nodepilot now has an implemented fast runtime lane while broader inventory and capability fields still ride on the existing full refresh flow.
 
 ## Current Cadence

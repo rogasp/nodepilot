@@ -106,6 +106,7 @@ class BackgroundRefreshCommandTest extends TestCase
             'connection_type' => 'ssh',
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
+            'runtime_telemetry_transport' => 'ssh',
             'environment' => 'lab',
             'has_docker' => true,
             'is_active' => true,
@@ -119,6 +120,7 @@ class BackgroundRefreshCommandTest extends TestCase
             'connection_type' => 'ssh',
             'ssh_user' => 'nodepilot',
             'auth_method' => 'ssh_key',
+            'runtime_telemetry_transport' => 'ssh',
             'environment' => 'lab',
             'has_docker' => true,
             'is_active' => false,
@@ -131,6 +133,32 @@ class BackgroundRefreshCommandTest extends TestCase
         Queue::assertPushed(RefreshRuntimeTelemetryJob::class, function (RefreshRuntimeTelemetryJob $job) use ($activeServer): bool {
             return $job->server->is($activeServer) && $job->user === null;
         });
+    }
+
+    public function test_runtime_telemetry_command_skips_push_enabled_servers(): void
+    {
+        Queue::fake();
+
+        Server::create([
+            'name' => 'Push Runtime Host',
+            'slug' => 'push-runtime-host',
+            'host' => 'push-runtime.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'push-runtime-token',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        $this->artisan('nodepilot:dispatch-runtime-telemetry-refresh')
+            ->expectsOutputToContain('Dispatched runtime telemetry refresh jobs for 0 active servers.')
+            ->assertExitCode(0);
+
+        Queue::assertNothingPushed();
     }
 
     public function test_runtime_telemetry_command_reports_servers_skipped_by_existing_unique_job_locks(): void
