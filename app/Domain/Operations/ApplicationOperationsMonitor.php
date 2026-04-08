@@ -333,6 +333,13 @@ class ApplicationOperationsMonitor
             return sprintf('Heartbeat %ds ago', $age);
         }
 
+        if ($serviceKey === 'queue'
+            && (int) ($metrics['ready_jobs'] ?? 0) === 0
+            && (int) ($metrics['delayed_jobs'] ?? 0) === 0
+            && (int) ($metrics['in_flight_jobs'] ?? 0) === 0) {
+            return sprintf('Idle for %ds with no queued jobs', $age);
+        }
+
         if ($serviceKey === 'queue' && ($metrics['ready_jobs'] ?? 0) > 0) {
             return sprintf('No queue heartbeat for %ds while jobs are queued', $age);
         }

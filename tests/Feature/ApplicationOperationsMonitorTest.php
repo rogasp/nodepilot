@@ -171,6 +171,37 @@ class ApplicationOperationsMonitorTest extends TestCase
         $this->assertSame('Healthy', $snapshot['background_refresh_signal']['label']);
     }
 
+    public function test_snapshot_reports_an_idle_queue_without_implying_a_backlog(): void
+    {
+        Carbon::setTestNow('2026-04-08 12:00:00');
+        config()->set('nodepilot.operations.services.queue.heartbeat_key', 'testing:operations:queue:heartbeat:idle');
+        config()->set('nodepilot.operations.services.scheduler.heartbeat_key', 'testing:operations:scheduler:heartbeat:idle');
+
+        Cache::put(
+            (string) config('nodepilot.operations.services.queue.heartbeat_key'),
+            now()->subMinutes(5)->toIso8601String(),
+            now()->addDay(),
+        );
+
+        Cache::put(
+            (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
+            now()->subSeconds(20)->toIso8601String(),
+            now()->addDay(),
+        );
+
+        $snapshot = app(ApplicationOperationsMonitor::class)->snapshot();
+
+        $queueService = collect($snapshot['services'])->firstWhere('key', 'queue');
+
+        $this->assertIsArray($queueService);
+        $this->assertSame('Idle', $queueService['health']['label']);
+        $this->assertSame('Idle for 300s with no queued jobs', $queueService['heartbeat_freshness']);
+        $this->assertSame(0, $snapshot['metrics']['ready_jobs']);
+        $this->assertSame(0, $snapshot['metrics']['delayed_jobs']);
+        $this->assertSame(0, $snapshot['metrics']['in_flight_jobs']);
+        $this->assertSame('Healthy', $snapshot['background_refresh_signal']['label']);
+    }
+
     public function test_snapshot_includes_all_visible_ready_and_failed_jobs_not_just_five(): void
     {
         Carbon::setTestNow('2026-04-08 12:00:00');
