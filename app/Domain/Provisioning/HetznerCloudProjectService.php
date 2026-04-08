@@ -51,12 +51,14 @@ class HetznerCloudProjectService
      */
     public function syncServerLabels(string $serverId, array $labels): array
     {
+        $serializedLabels = $labels === [] ? new \stdClass() : $labels;
+
         $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
             ->acceptJson()
             ->withToken($this->apiToken())
             ->asJson()
             ->put(sprintf('/servers/%s', rawurlencode($serverId)), [
-                'labels' => $labels,
+                'labels' => $serializedLabels,
             ]);
 
         if ($response->failed()) {

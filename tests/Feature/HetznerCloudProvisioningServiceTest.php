@@ -469,6 +469,49 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             ]);
     }
 
+    public function test_project_service_sends_an_empty_object_when_clearing_the_last_nodepilot_labels(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => function ($request) {
+                if ($request->method() === 'GET') {
+                    return Http::response([
+                        'server' => [
+                            'id' => 123456,
+                            'name' => 'existing-web-01',
+                            'labels' => [
+                                'managed-by' => 'nodepilot',
+                                'nodepilot-slug' => 'existing-web-01',
+                                'nodepilot-environment' => 'prod',
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response('', 200);
+            },
+        ]);
+
+        app(HetznerCloudProjectService::class)->clearNodepilotLabels('123456');
+
+        Http::assertSent(function ($request): bool {
+            if ($request->url() !== 'https://api.hetzner.cloud/v1/servers/123456' || $request->method() !== 'PUT') {
+                return false;
+            }
+
+            return trim($request->body()) === '{"labels":{}}';
+        });
+    }
+
     public function test_project_service_surfaces_a_clear_message_when_label_cleanup_returns_non_json_error(): void
     {
         ProviderCredential::create([
