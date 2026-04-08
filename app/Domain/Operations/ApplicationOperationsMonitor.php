@@ -80,13 +80,32 @@ class ApplicationOperationsMonitor
 
     private function queueMetrics(): array
     {
+        $nowTimestamp = now()->timestamp;
         $queuedJobs = (int) DB::table('jobs')->count();
+        $readyJobs = (int) DB::table('jobs')
+            ->whereNull('reserved_at')
+            ->where('available_at', '<=', $nowTimestamp)
+            ->count();
+        $delayedJobs = (int) DB::table('jobs')
+            ->whereNull('reserved_at')
+            ->where('available_at', '>', $nowTimestamp)
+            ->count();
+        $inFlightJobs = (int) DB::table('jobs')
+            ->whereNotNull('reserved_at')
+            ->count();
         $failedJobs = (int) DB::table('failed_jobs')->count();
         $uniqueLocks = (int) DB::table('cache_locks')
             ->where('key', 'like', 'laravel-cache-laravel_unique_job:%')
             ->count();
 
-        $oldestQueuedTimestamp = DB::table('jobs')->min('created_at');
+        $oldestQueuedTimestamp = DB::table('jobs')
+            ->whereNull('reserved_at')
+            ->where('available_at', '<=', $nowTimestamp)
+            ->min('created_at');
+        $nextDelayedTimestamp = DB::table('jobs')
+            ->whereNull('reserved_at')
+            ->where('available_at', '>', $nowTimestamp)
+            ->min('available_at');
         $latestFailed = DB::table('failed_jobs')
             ->select(['uuid', 'failed_at', 'exception'])
             ->orderByDesc('failed_at')
@@ -97,10 +116,16 @@ class ApplicationOperationsMonitor
 
         return [
             'queued_jobs' => $queuedJobs,
+            'ready_jobs' => $readyJobs,
+            'delayed_jobs' => $delayedJobs,
+            'in_flight_jobs' => $inFlightJobs,
             'failed_jobs' => $failedJobs,
             'unique_locks' => $uniqueLocks,
             'oldest_queued_at' => is_numeric($oldestQueuedTimestamp)
                 ? Carbon::createFromTimestamp((int) $oldestQueuedTimestamp)->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s')
+                : null,
+            'next_delayed_at' => is_numeric($nextDelayedTimestamp)
+                ? Carbon::createFromTimestamp((int) $nextDelayedTimestamp)->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s')
                 : null,
             'queue_last_job_type' => Cache::get((string) config('nodepilot.operations.services.queue.heartbeat_job_key')),
             'latest_failed_at' => $latestFailedAt?->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s'),
@@ -220,8 +245,12 @@ class ApplicationOperationsMonitor
             return sprintf('Heartbeat %ds ago', $age);
         }
 
-        if ($serviceKey === 'queue' && ($metrics['queued_jobs'] ?? 0) > 0) {
+        if ($serviceKey === 'queue' && ($metrics['ready_jobs'] ?? 0) > 0) {
             return sprintf('No queue heartbeat for %ds while jobs are queued', $age);
+        }
+
+        if ($serviceKey === 'queue' && ($metrics['delayed_jobs'] ?? 0) > 0) {
+            return sprintf('No fresh queue heartbeat, but %d delayed job%s are scheduled for future execution', (int) $metrics['delayed_jobs'], (int) $metrics['delayed_jobs'] === 1 ? '' : 's');
         }
 
         return sprintf('Last heartbeat %ds ago', $age);
@@ -246,7 +275,7 @@ class ApplicationOperationsMonitor
             return ['label' => 'Healthy', 'color' => 'success'];
         }
 
-        if ($serviceKey === 'queue' && ($metrics['queued_jobs'] ?? 0) > 0) {
+        if ($serviceKey === 'queue' && ($metrics['ready_jobs'] ?? 0) > 0) {
             return ['label' => 'Degraded', 'color' => 'danger'];
         }
 
@@ -325,10 +354,17 @@ class ApplicationOperationsMonitor
             ];
         }
 
-        if (($metrics['queued_jobs'] ?? 0) > 0) {
+        if (($metrics['ready_jobs'] ?? 0) > 0) {
             $alerts[] = [
-                'message' => sprintf('There are %d queued jobs waiting to be processed.', (int) $metrics['queued_jobs']),
-                'color' => ((int) $metrics['queued_jobs']) > 50 ? 'danger' : 'warning',
+                'message' => sprintf('There are %d ready queue job%s waiting to be processed.', (int) $metrics['ready_jobs'], (int) $metrics['ready_jobs'] === 1 ? '' : 's'),
+                'color' => ((int) $metrics['ready_jobs']) > 50 ? 'danger' : 'warning',
+            ];
+        }
+
+        if (($metrics['delayed_jobs'] ?? 0) > 0) {
+            $alerts[] = [
+                'message' => sprintf('There are %d delayed job%s scheduled for future execution.', (int) $metrics['delayed_jobs'], (int) $metrics['delayed_jobs'] === 1 ? '' : 's'),
+                'color' => 'warning',
             ];
         }
 

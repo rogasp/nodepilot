@@ -84,9 +84,13 @@
                 </div>
 
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
-                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Queued Jobs</div>
-                    <div class="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">{{ $metrics['queued_jobs'] ?? 0 }}</div>
-                    <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Oldest queued: {{ $metrics['oldest_queued_at'] ?? 'None' }}</div>
+                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Ready Queue Jobs</div>
+                    <div class="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">{{ $metrics['ready_jobs'] ?? 0 }}</div>
+                    <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Oldest ready: {{ $metrics['oldest_queued_at'] ?? 'None' }}</div>
+                    <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Delayed: {{ $metrics['delayed_jobs'] ?? 0 }} · In-flight: {{ $metrics['in_flight_jobs'] ?? 0 }} · Total rows: {{ $metrics['queued_jobs'] ?? 0 }}</div>
+                    @if (($metrics['next_delayed_at'] ?? null) !== null)
+                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Next delayed run: {{ $metrics['next_delayed_at'] }}</div>
+                    @endif
                 </div>
 
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">

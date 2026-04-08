@@ -66,6 +66,9 @@ class ApplicationOperationsMonitorTest extends TestCase
         $this->assertIsArray($schedulerService);
         $this->assertSame('Degraded', $queueService['health']['label']);
         $this->assertSame('Healthy', $schedulerService['health']['label']);
+        $this->assertSame(1, $snapshot['metrics']['ready_jobs']);
+        $this->assertSame(0, $snapshot['metrics']['delayed_jobs']);
+        $this->assertSame(0, $snapshot['metrics']['in_flight_jobs']);
         $this->assertSame('Active Failures', $snapshot['metrics']['failed_jobs_signal']['label']);
         $this->assertSame('Degraded', $snapshot['background_refresh_signal']['label']);
     }
@@ -100,6 +103,45 @@ class ApplicationOperationsMonitorTest extends TestCase
         $snapshot = app(ApplicationOperationsMonitor::class)->snapshot();
 
         $this->assertSame('Historical Failures', $snapshot['metrics']['failed_jobs_signal']['label']);
+        $this->assertSame('Healthy', $snapshot['background_refresh_signal']['label']);
+    }
+
+    public function test_snapshot_does_not_treat_delayed_jobs_as_immediate_backlog(): void
+    {
+        Carbon::setTestNow('2026-04-08 12:00:00');
+        config()->set('nodepilot.operations.services.queue.heartbeat_key', 'testing:operations:queue:heartbeat:delayed');
+        config()->set('nodepilot.operations.services.scheduler.heartbeat_key', 'testing:operations:scheduler:heartbeat:delayed');
+
+        Cache::put(
+            (string) config('nodepilot.operations.services.queue.heartbeat_key'),
+            now()->subMinutes(4)->toIso8601String(),
+            now()->addDay(),
+        );
+
+        Cache::put(
+            (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
+            now()->subSeconds(20)->toIso8601String(),
+            now()->addDay(),
+        );
+
+        DB::table('jobs')->insert([
+            'queue' => 'default',
+            'payload' => '{}',
+            'attempts' => 1,
+            'reserved_at' => null,
+            'available_at' => now()->addMinutes(10)->timestamp,
+            'created_at' => now()->timestamp,
+        ]);
+
+        $snapshot = app(ApplicationOperationsMonitor::class)->snapshot();
+
+        $queueService = collect($snapshot['services'])->firstWhere('key', 'queue');
+
+        $this->assertIsArray($queueService);
+        $this->assertSame('Idle', $queueService['health']['label']);
+        $this->assertSame(0, $snapshot['metrics']['ready_jobs']);
+        $this->assertSame(1, $snapshot['metrics']['delayed_jobs']);
+        $this->assertSame(0, $snapshot['metrics']['in_flight_jobs']);
         $this->assertSame('Healthy', $snapshot['background_refresh_signal']['label']);
     }
 }

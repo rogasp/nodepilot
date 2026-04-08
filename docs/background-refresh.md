@@ -119,6 +119,12 @@ That monitor now also derives two higher-level operator signals from those raw m
 - a `Background Refresh` state that distinguishes `Healthy`, `Degraded`, and `Stopped`
 - a failed-job signal that distinguishes recent active failures from older historical residue
 
+Queue metrics also distinguish between:
+
+- ready jobs that can run immediately
+- delayed jobs that are intentionally scheduled for a future `available_at`
+- in-flight jobs that are currently reserved by a worker
+
 This makes it clearer when a simple worker restart is a reasonable first response and when deeper investigation is more appropriate.
 
 That monitor also exposes one-click start, stop, and restart controls for the local `queue` and `scheduler` services when Docker Compose access is available from the app runtime.

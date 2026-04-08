@@ -46,10 +46,12 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('Healthy')
             ->assertSee('Queue Worker')
             ->assertSee('Scheduler')
-            ->assertSee('Queued Jobs')
+            ->assertSee('Ready Queue Jobs')
             ->assertSee('Failed Jobs')
             ->assertSee('Historical Failures')
             ->assertSee('12')
+            ->assertSee('Delayed: 3')
+            ->assertSee('In-flight: 2')
             ->assertSee('Manual')
             ->assertSee('Play')
             ->assertSee('Restart');
@@ -205,6 +207,9 @@ class ApplicationOperationsWidgetTest extends TestCase
             ],
             'metrics' => [
                 'queued_jobs' => 12,
+                'ready_jobs' => 12,
+                'delayed_jobs' => 3,
+                'in_flight_jobs' => 2,
                 'failed_jobs' => 1,
                 'failed_jobs_signal' => [
                     'label' => 'Historical Failures',
@@ -213,12 +218,14 @@ class ApplicationOperationsWidgetTest extends TestCase
                 ],
                 'unique_locks' => 0,
                 'oldest_queued_at' => '2026-04-07 13:55:00',
+                'next_delayed_at' => '2026-04-07 14:10:00',
                 'queue_last_job_type' => 'App\\Jobs\\RefreshServerStatusJob',
                 'latest_failed_at' => '2026-04-07 13:40:00',
                 'latest_failed_summary' => 'App\\Jobs\\RefreshServerStatusJob failed with a transient SSH error.',
             ],
             'alerts' => [
-                ['message' => 'There are 12 queued jobs waiting to be processed.', 'color' => 'warning'],
+                ['message' => 'There are 12 ready queue jobs waiting to be processed.', 'color' => 'warning'],
+                ['message' => 'There are 3 delayed jobs scheduled for future execution.', 'color' => 'warning'],
             ],
             'background_refresh_signal' => [
                 'label' => 'Healthy',
@@ -239,6 +246,9 @@ class ApplicationOperationsWidgetTest extends TestCase
         $snapshot = $this->snapshot();
         $snapshot['services'][0]['health'] = ['label' => 'Degraded', 'color' => 'danger'];
         $snapshot['services'][0]['heartbeat_freshness'] = 'No queue heartbeat for 240s while jobs are queued';
+        $snapshot['metrics']['ready_jobs'] = 4;
+        $snapshot['metrics']['delayed_jobs'] = 0;
+        $snapshot['metrics']['in_flight_jobs'] = 0;
         $snapshot['metrics']['failed_jobs'] = 4;
         $snapshot['metrics']['failed_jobs_signal'] = [
             'label' => 'Growing Failures',
