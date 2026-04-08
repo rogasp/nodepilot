@@ -11,6 +11,18 @@ class HetznerCloudProjectService
 {
     public function __construct(private ProviderCredentialResolver $credentialResolver) {}
 
+    public function deleteServer(string $serverId): void
+    {
+        $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
+            ->acceptJson()
+            ->withToken($this->apiToken())
+            ->delete(sprintf('/servers/%s', rawurlencode($serverId)));
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'server deletion'));
+        }
+    }
+
     /**
      * @param  array<string, string>  $labels
      * @return array<string, mixed>

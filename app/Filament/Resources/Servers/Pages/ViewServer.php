@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Servers\Pages;
 
+use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Ssh\Exceptions\DockerContainerActionException;
 use App\Domain\Ssh\Exceptions\DockerContainerLogException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
@@ -73,6 +75,19 @@ class ViewServer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('deleteHetznerServer')
+                ->label('Delete Hetzner Server')
+                ->icon(Heroicon::OutlinedTrash)
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading('Delete Hetzner server')
+                ->modalDescription('Delete the linked server in Hetzner and remove this Nodepilot record. This action cannot be undone.')
+                ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
+                    && $this->getRecord()->provisioning_source === 'hetzner_cloud'
+                    && filled($this->getRecord()->provider_server_id))
+                ->action(function (): void {
+                    $this->deleteHetznerServer();
+                }),
             Action::make('viewContainerLogs')
                 ->label('Container Logs')
                 ->icon(Heroicon::OutlinedDocumentText)
@@ -172,6 +187,48 @@ class ViewServer extends ViewRecord
             ->body(trim($result->output) !== '' ? trim($result->output) : 'The runtime telemetry push agent was installed successfully.')
             ->success()
             ->send();
+    }
+
+    public function deleteHetznerServer(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('delete', $server);
+
+        $providerServerId = trim((string) $server->provider_server_id);
+
+        if (($server->provisioning_source ?? null) !== 'hetzner_cloud' || $providerServerId === '') {
+            Notification::make()
+                ->title('Delete unavailable')
+                ->body('Only Hetzner-linked servers can be deleted through this action.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        try {
+            app(HetznerCloudProjectService::class)->deleteServer($providerServerId);
+        } catch (ProvisioningException $exception) {
+            Notification::make()
+                ->title('Hetzner deletion failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $serverName = $server->name;
+        $server->delete();
+
+        Notification::make()
+            ->title('Hetzner server deleted')
+            ->body(sprintf('Deleted %s in Hetzner and removed the local Nodepilot record.', $serverName))
+            ->success()
+            ->send();
+
+        $this->redirect(ServerResource::getUrl('index'));
     }
 
     /**

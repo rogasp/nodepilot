@@ -394,6 +394,28 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             ]);
     }
 
+    public function test_project_service_can_delete_an_existing_server(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => Http::response([], 204),
+        ]);
+
+        app(HetznerCloudProjectService::class)->deleteServer('123456');
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/123456'
+            && $request->method() === 'DELETE');
+    }
+
     public function test_project_service_treats_uniqueness_conflict_as_success_when_a_refetch_finds_the_same_key(): void
     {
         ProviderCredential::create([
