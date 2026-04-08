@@ -55,8 +55,11 @@ This starts the web app together with dedicated `queue` and `scheduler` containe
 Run the test suite with Sail:
 
 ```bash
-./vendor/bin/sail artisan test
+./vendor/bin/sail artisan test --env=testing
 ```
+
+Do not omit `--env=testing` in this repository.
+That flag is required to force Laravel into the isolated testing environment instead of the local runtime configuration.
 
 ## Current Delivery Model
 

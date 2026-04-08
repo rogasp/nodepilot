@@ -50,10 +50,15 @@ Common commands:
 
 ```bash
 ./vendor/bin/sail up -d
-./vendor/bin/sail artisan test
+./vendor/bin/sail artisan test --env=testing
 ./vendor/bin/sail composer test
 ./vendor/bin/sail artisan migrate
 ```
+
+Critical rule:
+
+- always pass `--env=testing` when running `artisan test` through Sail in this repository
+- in this workspace, `./vendor/bin/sail artisan test` can still boot the local application environment, which is not acceptable for routine test runs
 
 Testing expectations:
 
