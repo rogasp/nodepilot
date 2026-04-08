@@ -517,7 +517,7 @@ class ViewServer extends ViewRecord
         $record = $this->recordWithRelations();
         $tags = is_array($record->tags) ? $record->tags : [];
 
-        return [
+        $items = [
             ['label' => 'Environment', 'value' => (string) $record->environment],
             ['label' => 'Host', 'value' => (string) $record->host],
             ['label' => 'SSH user', 'value' => (string) $record->ssh_user],
@@ -525,6 +525,24 @@ class ViewServer extends ViewRecord
             ['label' => 'Tags', 'value' => $tags !== [] ? implode(', ', $tags) : 'No tags assigned'],
             ['label' => 'Active', 'value' => $record->is_active ? 'Active' : 'Inactive'],
         ];
+
+        if ($record->provisioning_source !== 'manual') {
+            $items = [
+                ...$items,
+                ['label' => 'Provisioning source', 'value' => ServerResource::formattedProvisioningSource($record)],
+                ['label' => 'Provisioning state', 'value' => ServerResource::formattedProvisioningState($record)],
+                ['label' => 'Provider server ID', 'value' => filled($record->provider_server_id) ? (string) $record->provider_server_id : 'Not set'],
+                ['label' => 'Provider location', 'value' => ServerResource::formattedProviderLocation($record)],
+                ['label' => 'Provider status', 'value' => ServerResource::formattedProviderStatus($record)],
+                ['label' => 'Provider server type', 'value' => ServerResource::formattedProviderInstanceType($record)],
+                ['label' => 'Provider image', 'value' => ServerResource::formattedProviderImage($record)],
+                ['label' => 'Provider public IPv4', 'value' => ServerResource::formattedProviderPublicIpv4($record)],
+                ['label' => 'Provider public IPv6', 'value' => ServerResource::formattedProviderPublicIpv6($record)],
+                ['label' => 'Provider labels', 'value' => ServerResource::formattedProviderLabels($record)],
+            ];
+        }
+
+        return $items;
     }
 
     public function getLatestStatusPanel(): array

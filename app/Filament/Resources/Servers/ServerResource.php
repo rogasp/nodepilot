@@ -160,12 +160,12 @@ class ServerResource extends Resource
         ];
     }
 
-    protected static function formattedProvisioningSource(?Server $record): string
+    public static function formattedProvisioningSource(?Server $record): string
     {
         return static::provisioningSourceOptions()[$record?->provisioning_source ?? 'manual'] ?? 'Unknown';
     }
 
-    protected static function formattedProviderLocation(?Server $record): string
+    public static function formattedProviderLocation(?Server $record): string
     {
         $locationCode = static::providerLocationCode($record);
 
@@ -238,7 +238,7 @@ class ServerResource extends Resource
         ];
     }
 
-    protected static function formattedProvisioningState(?Server $record): string
+    public static function formattedProvisioningState(?Server $record): string
     {
         if ($record === null || blank($record->provisioning_state)) {
             return 'Not set';
@@ -254,6 +254,76 @@ class ServerResource extends Resource
         }
 
         return json_encode($record->provider_metadata_json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: 'No provider metadata stored.';
+    }
+
+    public static function formattedProviderStatus(?Server $record): string
+    {
+        $status = data_get($record?->provider_metadata_json, 'status');
+
+        if (! is_string($status) || trim($status) === '') {
+            return 'Not available';
+        }
+
+        return str($status)->replace('_', ' ')->title()->value();
+    }
+
+    public static function formattedProviderInstanceType(?Server $record): string
+    {
+        $instanceType = data_get($record?->provider_metadata_json, 'server_type.name');
+
+        if (! is_string($instanceType) || trim($instanceType) === '') {
+            return 'Not available';
+        }
+
+        return strtoupper(trim($instanceType));
+    }
+
+    public static function formattedProviderImage(?Server $record): string
+    {
+        $imageDescription = data_get($record?->provider_metadata_json, 'image.description');
+        $imageName = data_get($record?->provider_metadata_json, 'image.name');
+
+        if (is_string($imageDescription) && trim($imageDescription) !== '') {
+            return trim($imageDescription);
+        }
+
+        if (is_string($imageName) && trim($imageName) !== '') {
+            return trim($imageName);
+        }
+
+        return 'Not available';
+    }
+
+    public static function formattedProviderPublicIpv4(?Server $record): string
+    {
+        $ipv4 = data_get($record?->provider_metadata_json, 'public_net.ipv4.ip');
+
+        return is_string($ipv4) && trim($ipv4) !== '' ? trim($ipv4) : 'Not available';
+    }
+
+    public static function formattedProviderPublicIpv6(?Server $record): string
+    {
+        $ipv6 = data_get($record?->provider_metadata_json, 'public_net.ipv6.ip');
+
+        return is_string($ipv6) && trim($ipv6) !== '' ? trim($ipv6) : 'Not available';
+    }
+
+    public static function formattedProviderLabels(?Server $record): string
+    {
+        $labels = data_get($record?->provider_metadata_json, 'labels');
+
+        if (! is_array($labels) || $labels === []) {
+            return 'No provider labels stored.';
+        }
+
+        $formatted = collect($labels)
+            ->filter(fn (mixed $value, mixed $key): bool => is_string($key) && trim($key) !== '' && is_string($value) && trim($value) !== '')
+            ->map(fn (string $value, string $key): string => sprintf('%s=%s', $key, $value))
+            ->sort()
+            ->values()
+            ->all();
+
+        return $formatted === [] ? 'No provider labels stored.' : implode(', ', $formatted);
     }
 
     protected static function runtimeTelemetryIngestUrl(?Server $record): string
@@ -572,6 +642,28 @@ class ServerResource extends Resource
                         TextEntry::make('provider_server_id')
                             ->label('Provider server ID')
                             ->placeholder('No provider server ID stored.'),
+                        TextEntry::make('provider_location')
+                            ->label('Provider location')
+                            ->state(fn (?Server $record): string => static::formattedProviderLocation($record)),
+                        TextEntry::make('provider_status')
+                            ->label('Provider status')
+                            ->state(fn (?Server $record): string => static::formattedProviderStatus($record)),
+                        TextEntry::make('provider_instance_type')
+                            ->label('Provider server type')
+                            ->state(fn (?Server $record): string => static::formattedProviderInstanceType($record)),
+                        TextEntry::make('provider_image')
+                            ->label('Provider image')
+                            ->state(fn (?Server $record): string => static::formattedProviderImage($record)),
+                        TextEntry::make('provider_public_ipv4')
+                            ->label('Provider public IPv4')
+                            ->state(fn (?Server $record): string => static::formattedProviderPublicIpv4($record)),
+                        TextEntry::make('provider_public_ipv6')
+                            ->label('Provider public IPv6')
+                            ->state(fn (?Server $record): string => static::formattedProviderPublicIpv6($record)),
+                        TextEntry::make('provider_labels')
+                            ->label('Provider labels')
+                            ->state(fn (?Server $record): string => static::formattedProviderLabels($record))
+                            ->columnSpanFull(),
                         TextEntry::make('provisioned_at')
                             ->label('Provisioned at')
                             ->placeholder('Not recorded.'),

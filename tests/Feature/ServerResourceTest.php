@@ -1677,6 +1677,62 @@ class ServerResourceTest extends TestCase
             ->assertSee('/: 25.0% used');
     }
 
+    public function test_view_page_surfaces_key_provider_metadata_for_hetzner_servers(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = Server::create([
+            'name' => 'Provider Metadata Host',
+            'slug' => 'provider-metadata-host',
+            'host' => '203.0.113.21',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'provider_metadata_json' => [
+                'status' => 'running',
+                'labels' => [
+                    'managed-by' => 'nodepilot',
+                    'nodepilot-slug' => 'provider-metadata-host',
+                    'nodepilot-environment' => 'prod',
+                ],
+                'server_type' => [
+                    'name' => 'cx22',
+                ],
+                'image' => [
+                    'name' => 'ubuntu-24.04',
+                    'description' => 'Ubuntu 24.04',
+                ],
+                'public_net' => [
+                    'ipv4' => ['ip' => '203.0.113.21'],
+                    'ipv6' => ['ip' => '2001:db8::21'],
+                ],
+                'datacenter' => [
+                    'location' => [
+                        'name' => 'fsn1',
+                    ],
+                ],
+            ],
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Falkenstein, Germany (FSN1)')
+            ->assertSee('Running')
+            ->assertSee('CX22')
+            ->assertSee('Ubuntu 24.04')
+            ->assertSee('203.0.113.21')
+            ->assertSee('2001:db8::21')
+            ->assertSee('managed-by=nodepilot')
+            ->assertSee('nodepilot-environment=prod')
+            ->assertSee('nodepilot-slug=provider-metadata-host');
+    }
+
     public function test_view_page_formats_display_times_using_the_configured_app_timezone(): void
     {
         config()->set('app.timezone', 'Europe/Stockholm');
