@@ -127,6 +127,8 @@ Queue metrics also distinguish between:
 
 The operations widget also shows a small live sample of ready jobs, delayed jobs, and failed jobs so operators can see the job type, related server, queue name, and timing metadata without dropping to SQL or the terminal.
 
+Each list is height-limited and scrollable, and clicking a job opens a detail modal. Failed-job details include a one-click retry action that re-queues the failed job by UUID.
+
 This makes it clearer when a simple worker restart is a reasonable first response and when deeper investigation is more appropriate.
 
 That monitor also exposes one-click start, stop, and restart controls for the local `queue` and `scheduler` services when Docker Compose access is available from the app runtime.

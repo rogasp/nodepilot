@@ -6,8 +6,10 @@ use App\Domain\Operations\ApplicationOperationsMonitor;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Widgets\Widget;
+use Illuminate\Support\Facades\Artisan;
 use Livewire\Attributes\Session;
 use RuntimeException;
+use Throwable;
 
 class ApplicationOperationsWidget extends Widget
 {
@@ -34,6 +36,10 @@ class ApplicationOperationsWidget extends Widget
     public ?string $composeError = null;
 
     public ?string $updatedAt = null;
+
+    public ?array $selectedJobDetail = null;
+
+    public ?string $selectedJobSection = null;
 
     public function mount(): void
     {
@@ -205,6 +211,57 @@ class ApplicationOperationsWidget extends Widget
             ->send();
     }
 
+    public function openJobDetail(string $section, int $jobId): void
+    {
+        $this->authorizeAdmin();
+
+        $entry = $this->jobEntry($section, $jobId);
+
+        abort_unless($entry !== null, 404);
+
+        $this->selectedJobSection = $section;
+        $this->selectedJobDetail = $entry;
+    }
+
+    public function closeJobDetail(): void
+    {
+        $this->selectedJobSection = null;
+        $this->selectedJobDetail = null;
+    }
+
+    public function retryFailedJob(string $uuid): void
+    {
+        $this->authorizeAdmin();
+
+        try {
+            $exitCode = Artisan::call('queue:retry', ['id' => [$uuid]]);
+
+            if ($exitCode !== 0) {
+                throw new RuntimeException(trim(Artisan::output()) !== '' ? trim(Artisan::output()) : 'Retry command failed.');
+            }
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title('Failed job retry failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->reloadSnapshot();
+
+        if (($this->selectedJobDetail['uuid'] ?? null) === $uuid) {
+            $this->closeJobDetail();
+        }
+
+        Notification::make()
+            ->title('Failed job re-queued')
+            ->body(sprintf('Queued failed job [%s] for another attempt.', $uuid))
+            ->success()
+            ->send();
+    }
+
     private function reloadSnapshot(): void
     {
         $snapshot = app(ApplicationOperationsMonitor::class)->snapshot();
@@ -216,6 +273,39 @@ class ApplicationOperationsWidget extends Widget
         $this->composeControlAvailable = $snapshot['compose_control_available'];
         $this->composeError = $snapshot['compose_error'];
         $this->updatedAt = $snapshot['updated_at'];
+
+        if ($this->selectedJobSection !== null && ($this->selectedJobDetail['id'] ?? null) !== null) {
+            $this->selectedJobDetail = $this->jobEntry($this->selectedJobSection, (int) $this->selectedJobDetail['id']);
+
+            if ($this->selectedJobDetail === null) {
+                $this->selectedJobSection = null;
+            }
+        }
+    }
+
+    private function jobEntry(string $section, int $jobId): ?array
+    {
+        $metricKey = match ($section) {
+            'ready' => 'ready_job_entries',
+            'delayed' => 'delayed_job_entries',
+            'in_flight' => 'in_flight_job_entries',
+            'failed' => 'failed_job_entries',
+            default => null,
+        };
+
+        if ($metricKey === null) {
+            return null;
+        }
+
+        $entries = $this->metrics[$metricKey] ?? [];
+
+        foreach ($entries as $entry) {
+            if ((int) ($entry['id'] ?? 0) === $jobId) {
+                return $entry;
+            }
+        }
+
+        return null;
     }
 
     private function authorizeAdmin(): void

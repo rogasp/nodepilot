@@ -7,6 +7,7 @@ use App\Filament\Widgets\ApplicationOperationsWidget;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Livewire\Livewire;
 use Mockery;
 use Tests\TestCase;
@@ -56,10 +57,52 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('Queue Target')
             ->assertSee('203.0.113.10')
             ->assertSee('Failed Target')
-            ->assertSee('Connection reset by 203.0.113.20 port 22')
             ->assertSee('Manual')
             ->assertSee('Play')
             ->assertSee('Restart');
+    }
+
+    public function test_admin_can_open_job_details_modal_for_failed_jobs(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->once()
+            ->andReturn($this->snapshot());
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->call('openJobDetail', 'failed', 201)
+            ->assertSet('selectedJobSection', 'failed')
+            ->assertSee('Retry Failed Job')
+            ->assertSee('App\\Domain\\Ssh\\ServerStatusCollectionException: Connection reset by 203.0.113.20 port 22');
+    }
+
+    public function test_admin_can_retry_failed_job_from_the_modal(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('queue:retry', ['id' => ['3166df34-69be-4f7b-bfe2-7c3de734a112']])
+            ->andReturn(0);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->twice()
+            ->andReturn($this->snapshot(), $this->snapshot());
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->call('openJobDetail', 'failed', 201)
+            ->call('retryFailedJob', '3166df34-69be-4f7b-bfe2-7c3de734a112')
+            ->assertSet('selectedJobDetail', null)
+            ->assertSet('selectedJobSection', null);
     }
 
     public function test_admin_can_configure_manual_and_auto_refresh_for_the_widget(): void
@@ -255,6 +298,8 @@ class ApplicationOperationsWidgetTest extends TestCase
                         'server' => ['id' => 4, 'name' => 'Failed Target', 'host' => '203.0.113.20'],
                         'failed_at' => '2026-04-07 13:40:00',
                         'summary' => 'App\\Domain\\Ssh\\ServerStatusCollectionException: Connection reset by 203.0.113.20 port 22',
+                        'exception' => "Illuminate\\Queue\\MaxAttemptsExceededException: App\\Jobs\\RefreshServerStatusJob has been attempted too many times.\nApp\\Domain\\Ssh\\ServerStatusCollectionException: Connection reset by 203.0.113.20 port 22",
+                        'payload' => "{\n    \"displayName\": \"App\\\\Jobs\\\\RefreshServerStatusJob\"\n}",
                     ],
                 ],
                 'failed_jobs_signal' => [

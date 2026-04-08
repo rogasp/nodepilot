@@ -29,6 +29,7 @@ class QueueJobInspector
             'created_at' => $this->formatUnixTimestamp($jobRow->created_at ?? null),
             'available_at' => $this->formatUnixTimestamp($jobRow->available_at ?? null),
             'reserved_at' => $this->formatUnixTimestamp($jobRow->reserved_at ?? null),
+            'payload' => $this->prettyPayload($payload),
         ];
     }
 
@@ -51,6 +52,8 @@ class QueueJobInspector
             'server' => $serverReference,
             'failed_at' => $this->formatDateTime($jobRow->failed_at ?? null),
             'summary' => $this->summarizeException($jobRow->exception ?? null),
+            'exception' => is_string($jobRow->exception ?? null) ? trim((string) $jobRow->exception) : null,
+            'payload' => $this->prettyPayload($payload),
         ];
     }
 
@@ -162,5 +165,19 @@ class QueueJobInspector
             ->squish()
             ->limit(220)
             ->value();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function prettyPayload(array $payload): ?string
+    {
+        if ($payload === []) {
+            return null;
+        }
+
+        $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+        return is_string($encoded) ? $encoded : null;
     }
 }
