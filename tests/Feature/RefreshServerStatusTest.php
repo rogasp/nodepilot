@@ -9,12 +9,14 @@ use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\RefreshServerStatusService;
 use App\Domain\Ssh\ServerStatusData;
 use App\Domain\Ssh\ServerStatusSnapshotStore;
+use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
 use App\Models\Server;
 use App\Models\SshKey;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
@@ -166,6 +168,31 @@ class RefreshServerStatusTest extends TestCase
 
         $this->assertSame(sprintf('server-status-refresh:%d', $server->id), $job->uniqueId());
         $this->assertSame(600, $job->uniqueFor);
+    }
+
+    public function test_status_and_runtime_refresh_jobs_share_a_server_scoped_overlap_lock(): void
+    {
+        $server = $this->createServerWithSshKey('shared-refresh-lock-host');
+        $statusJob = new RefreshServerStatusJob($server);
+        $runtimeJob = new RefreshRuntimeTelemetryJob($server);
+
+        $statusMiddleware = $statusJob->middleware();
+        $runtimeMiddleware = $runtimeJob->middleware();
+
+        $this->assertCount(1, $statusMiddleware);
+        $this->assertCount(1, $runtimeMiddleware);
+        $this->assertInstanceOf(WithoutOverlapping::class, $statusMiddleware[0]);
+        $this->assertInstanceOf(WithoutOverlapping::class, $runtimeMiddleware[0]);
+        $this->assertTrue($statusMiddleware[0]->shareKey);
+        $this->assertTrue($runtimeMiddleware[0]->shareKey);
+        $this->assertSame(15, $statusMiddleware[0]->releaseAfter);
+        $this->assertSame(15, $runtimeMiddleware[0]->releaseAfter);
+        $this->assertSame(120, $statusMiddleware[0]->expiresAfter);
+        $this->assertSame(120, $runtimeMiddleware[0]->expiresAfter);
+        $this->assertSame(
+            $statusMiddleware[0]->getLockKey($statusJob),
+            $runtimeMiddleware[0]->getLockKey($runtimeJob),
+        );
     }
 
     protected function createServerWithSshKey(string $slug): Server

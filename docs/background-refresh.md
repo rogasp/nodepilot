@@ -50,6 +50,19 @@ The current uniqueness scope is:
 - one queued or running `RefreshServerStatusJob` per server at a time
 - one queued or running `RefreshRuntimeTelemetryJob` per server at a time
 
+Background refresh now also adds a shared execution lock per server across both job classes.
+That means a runtime telemetry probe and a broader status probe can no longer open overlapping SSH sessions against the same host at the same time.
+
+This change was added after investigating intermittent `kex_exchange_identification: read: Connection reset by peer` failures during background collection.
+The most likely Nodepilot-side trigger was overlapping SSH connection churn against the same server:
+
+- the runtime telemetry lane and the broader status lane run on overlapping cadences
+- uniqueness was previously enforced only per job class, not across all SSH-backed refresh work for a server
+- the broader status lane can also trigger a follow-up Docker inventory probe after the initial status probe succeeds
+
+That does not prove every reset comes from Nodepilot alone, but it does make the application-side failure mode clear enough to address first.
+If resets continue after this serialization, the remaining suspects are remote SSH limits, network behavior, or host-side resource pressure.
+
 ## Operator-Facing Behavior
 
 Background refresh does not replace manual refresh.

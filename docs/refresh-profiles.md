@@ -135,10 +135,11 @@ The reasons are simple:
 When the scheduler work is implemented, it should follow these rules:
 
 1. Do not allow overlapping refreshes for the same `server + profile` pair.
-2. Stagger runs across servers so the fleet does not spike at the same second.
-3. Record system-initiated background refreshes in `server_actions` with `user_id = null`.
-4. Keep manual operator refresh available even when scheduled refresh exists.
-5. Revisit cadences using the measurement command whenever the fleet shape changes.
+2. Do not allow different SSH-backed background profiles to execute concurrently against the same server unless the transport has been proven safe for that concurrency.
+3. Stagger runs across servers so the fleet does not spike at the same second.
+4. Record system-initiated background refreshes in `server_actions` with `user_id = null`.
+5. Keep manual operator refresh available even when scheduled refresh exists.
+6. Revisit cadences using the measurement command whenever the fleet shape changes.
 
 ## Mapping From Current Code
 
