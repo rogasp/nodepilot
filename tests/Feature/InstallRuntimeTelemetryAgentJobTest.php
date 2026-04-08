@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\InstallRuntimeTelemetryAgentCommand;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Jobs\InstallRuntimeTelemetryAgentJob;
 use App\Jobs\RefreshRuntimeTelemetryJob;
@@ -147,6 +148,42 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
 
         $job->assertNotReleased();
         $job->assertFailedWith(new InstallRuntimeTelemetryAgentException('The runtime telemetry public URL is not configured.'));
+    }
+
+    public function test_install_command_uses_a_longer_timeout_when_package_upgrade_is_enabled(): void
+    {
+        $server = $this->createServerWithSshKey('install-timeout-upgrade-host');
+
+        $command = new InstallRuntimeTelemetryAgentCommand(
+            server: $server,
+            nodepilotBaseUrl: 'https://nodepilot.example.com',
+            ingestToken: 'test-token',
+            intervalSeconds: 60,
+            performPackageUpgrade: true,
+            agentScript: '#!/usr/bin/env python3',
+            serviceUnit: '[Unit]',
+            installScript: '#!/bin/sh',
+        );
+
+        $this->assertSame(900, $command->timeoutSeconds());
+    }
+
+    public function test_install_command_uses_the_default_timeout_without_package_upgrade(): void
+    {
+        $server = $this->createServerWithSshKey('install-timeout-default-host');
+
+        $command = new InstallRuntimeTelemetryAgentCommand(
+            server: $server,
+            nodepilotBaseUrl: 'https://nodepilot.example.com',
+            ingestToken: 'test-token',
+            intervalSeconds: 60,
+            performPackageUpgrade: false,
+            agentScript: '#!/usr/bin/env python3',
+            serviceUnit: '[Unit]',
+            installScript: '#!/bin/sh',
+        );
+
+        $this->assertSame(180, $command->timeoutSeconds());
     }
 
     protected function createServerWithSshKey(string $slug): Server

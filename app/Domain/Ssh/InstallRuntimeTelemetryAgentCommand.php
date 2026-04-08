@@ -60,7 +60,7 @@ final readonly class InstallRuntimeTelemetryAgentCommand implements SshCommand
 
     public function timeoutSeconds(): int
     {
-        return 120;
+        return $this->performPackageUpgrade ? 900 : 180;
     }
 
     private function script(): string
