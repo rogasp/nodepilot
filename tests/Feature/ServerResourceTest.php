@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Provisioning\AdoptableServerData;
 use App\Domain\Provisioning\HetznerCloudCatalogService;
 use App\Domain\Provisioning\HetznerCloudProjectService;
+use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
@@ -16,6 +18,7 @@ use App\Domain\Ssh\SshCommandRunner;
 use App\Domain\Ssh\SshExecutionResult;
 use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
+use App\Filament\Resources\Servers\Pages\AdoptHetznerServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
@@ -263,6 +266,42 @@ class ServerResourceTest extends TestCase
             ->assertSee('CPX21')
             ->assertSee('EUR 0,008')
             ->assertSee('Choose a server type to see CPU, memory, storage, traffic, and pricing details.');
+    }
+
+    public function test_admin_can_access_the_hetzner_adoption_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $adoption = \Mockery::mock(ServerAdoptionManager::class);
+        $adoption->shouldReceive('listServers')
+            ->zeroOrMoreTimes()
+            ->with('hetzner_cloud')
+            ->andReturn([
+                new AdoptableServerData(
+                    providerKey: 'hetzner_cloud',
+                    providerServerId: '123456',
+                    serverName: 'existing-web-01',
+                    preferredHost: '203.0.113.21',
+                    publicIpv4: '203.0.113.21',
+                    publicIpv6: '2001:db8::21',
+                    privateNetworks: ['10.0.0.5'],
+                    region: 'fsn1',
+                    image: 'ubuntu-24.04',
+                    instanceType: 'cx22',
+                    status: 'running',
+                    providerMetadata: ['id' => 123456],
+                ),
+            ]);
+        $this->app->instance(ServerAdoptionManager::class, $adoption);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AdoptHetznerServer::class)
+            ->assertStatus(200)
+            ->assertSee('Existing Hetzner server')
+            ->assertSee('existing-web-01')
+            ->assertSee('203.0.113.21')
+            ->assertSee('Adopt Hetzner server');
     }
 
     public function test_admin_can_switch_to_app_images_on_the_provisioning_page(): void
@@ -590,6 +629,16 @@ class ServerResourceTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_viewer_cannot_access_the_hetzner_adoption_page(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(AdoptHetznerServer::class)
+            ->assertStatus(403);
+    }
+
     public function test_admin_can_provision_a_hetzner_server_from_the_full_page(): void
     {
         $admin = User::factory()->admin()->create();
@@ -846,6 +895,206 @@ class ServerResourceTest extends TestCase
         $this->assertDatabaseMissing('servers', [
             'slug' => 'np-failed-01',
         ]);
+    }
+
+    public function test_admin_can_adopt_an_existing_hetzner_server_from_the_full_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Hetzner adopt key',
+            'slug' => 'hetzner-adopt-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:hetzner-adopt-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaHetznerAdopt adopt@example',
+            'private_key_reference' => '/secure/keys/hetzner-adopt',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers*' => function ($request) {
+                if (str_contains($request->url(), '/servers/123456')) {
+                    return Http::response([
+                        'server' => [
+                            'id' => 123456,
+                            'name' => 'existing-web-01',
+                            'status' => 'running',
+                            'created' => '2026-04-08T10:30:00+00:00',
+                            'server_type' => ['name' => 'cx22'],
+                            'image' => ['name' => 'ubuntu-24.04'],
+                            'public_net' => [
+                                'ipv4' => ['ip' => '203.0.113.21'],
+                                'ipv6' => ['ip' => '2001:db8::21'],
+                            ],
+                            'private_net' => [
+                                ['ip' => '10.0.0.5'],
+                            ],
+                            'datacenter' => [
+                                'location' => ['name' => 'fsn1'],
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'servers' => [
+                        [
+                            'id' => 123456,
+                            'name' => 'existing-web-01',
+                            'status' => 'running',
+                            'created' => '2026-04-08T10:30:00+00:00',
+                            'server_type' => ['name' => 'cx22'],
+                            'image' => ['name' => 'ubuntu-24.04'],
+                            'public_net' => [
+                                'ipv4' => ['ip' => '203.0.113.21'],
+                                'ipv6' => ['ip' => '2001:db8::21'],
+                            ],
+                            'private_net' => [
+                                ['ip' => '10.0.0.5'],
+                            ],
+                            'datacenter' => [
+                                'location' => ['name' => 'fsn1'],
+                            ],
+                        ],
+                    ],
+                    'meta' => [
+                        'pagination' => [
+                            'next_page' => null,
+                        ],
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AdoptHetznerServer::class)
+            ->call('selectExistingServer', '123456')
+            ->assertSet('name', 'existing-web-01')
+            ->assertSet('inventorySlug', 'existing-web-01')
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('sshUser', 'root')
+            ->set('runtimeTelemetryTransport', 'push')
+            ->set('runtimeTelemetryToken', 'adopt-token')
+            ->call('adopt')
+            ->assertHasNoErrors();
+
+        $server = Server::query()->where('slug', 'existing-web-01')->firstOrFail();
+
+        $this->assertSame('hetzner_cloud', $server->provisioning_source);
+        $this->assertSame('123456', $server->provider_server_id);
+        $this->assertSame('awaiting_ssh', $server->provisioning_state);
+        $this->assertSame('203.0.113.21', $server->host);
+        $this->assertSame('root', $server->ssh_user);
+        $this->assertSame($sshKey->getKey(), $server->ssh_key_id);
+        $this->assertSame('push', $server->runtime_telemetry_transport);
+        $this->assertSame('adopt-token', $server->runtime_telemetry_token);
+        $this->assertSame('2026-04-08 10:30:00', $server->provisioned_at?->utc()->format('Y-m-d H:i:s'));
+        $this->assertSame('ubuntu-24.04', $server->provider_metadata_json['image']['name'] ?? null);
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->getKey(),
+            'user_id' => $admin->getKey(),
+            'action_type' => 'server.adopt',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+        ]);
+
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/servers/123456'));
+    }
+
+    public function test_adoption_blocks_a_hetzner_server_that_is_already_linked_in_nodepilot(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Hetzner adopt key',
+            'slug' => 'hetzner-adopt-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:hetzner-adopt-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaHetznerAdopt adopt@example',
+            'private_key_reference' => '/secure/keys/hetzner-adopt',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        Server::create([
+            'name' => 'Linked Host',
+            'slug' => 'linked-host',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'host' => '203.0.113.21',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->getKey(),
+            'environment' => 'prod',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers*' => Http::response([
+                'servers' => [
+                    [
+                        'id' => 123456,
+                        'name' => 'existing-web-01',
+                        'status' => 'running',
+                        'server_type' => ['name' => 'cx22'],
+                        'image' => ['name' => 'ubuntu-24.04'],
+                        'public_net' => [
+                            'ipv4' => ['ip' => '203.0.113.21'],
+                        ],
+                        'datacenter' => [
+                            'location' => ['name' => 'fsn1'],
+                        ],
+                    ],
+                ],
+                'meta' => [
+                    'pagination' => [
+                        'next_page' => null,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AdoptHetznerServer::class)
+            ->assertSee('Already linked to Linked Host.')
+            ->set('selectedServerId', '123456')
+            ->set('name', 'duplicate-link')
+            ->set('inventorySlug', 'duplicate-link')
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('sshUser', 'root')
+            ->set('runtimeTelemetryTransport', 'ssh')
+            ->call('adopt')
+            ->assertHasErrors(['selectedServerId']);
+
+        $this->assertSame(1, Server::query()->count());
     }
 
     public function test_provision_is_blocked_when_fresh_availability_no_longer_allows_the_selected_server_type(): void

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Provisioning\HetznerCloudCatalogService;
 use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\Drivers\HetznerCloudProvisioningDriver;
@@ -23,6 +24,110 @@ class HetznerCloudProvisioningServiceTest extends TestCase
 
         $this->assertInstanceOf(HetznerCloudProvisioningDriver::class, $driver);
         $this->assertContains('create_server', $driver->capabilities());
+        $this->assertContains('adopt_existing_server', $driver->capabilities());
+    }
+
+    public function test_adoption_manager_can_list_existing_hetzner_servers_and_normalize_the_result(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers*' => Http::response([
+                'servers' => [
+                    [
+                        'id' => 123456,
+                        'name' => 'existing-web-01',
+                        'status' => 'running',
+                        'server_type' => ['name' => 'cx22'],
+                        'image' => ['name' => 'ubuntu-24.04'],
+                        'public_net' => [
+                            'ipv4' => ['ip' => '203.0.113.21'],
+                            'ipv6' => ['ip' => '2001:db8::21'],
+                        ],
+                        'private_net' => [
+                            ['ip' => '10.0.0.5'],
+                        ],
+                        'datacenter' => [
+                            'location' => ['name' => 'fsn1'],
+                        ],
+                    ],
+                ],
+                'meta' => [
+                    'pagination' => [
+                        'next_page' => null,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $servers = app(ServerAdoptionManager::class)->listServers('hetzner_cloud');
+
+        $this->assertCount(1, $servers);
+        $this->assertSame('hetzner_cloud', $servers[0]->providerKey);
+        $this->assertSame('123456', $servers[0]->providerServerId);
+        $this->assertSame('existing-web-01', $servers[0]->serverName);
+        $this->assertSame('203.0.113.21', $servers[0]->preferredHost);
+        $this->assertSame('running', $servers[0]->status);
+        $this->assertSame('fsn1', $servers[0]->region);
+        $this->assertSame('ubuntu-24.04', $servers[0]->image);
+        $this->assertSame('cx22', $servers[0]->instanceType);
+    }
+
+    public function test_adoption_manager_can_fetch_an_existing_hetzner_server_for_adoption(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => Http::response([
+                'server' => [
+                    'id' => 123456,
+                    'name' => 'existing-web-01',
+                    'status' => 'running',
+                    'server_type' => ['name' => 'cx22'],
+                    'image' => ['name' => 'ubuntu-24.04'],
+                    'public_net' => [
+                        'ipv4' => ['ip' => '203.0.113.21'],
+                        'ipv6' => ['ip' => '2001:db8::21'],
+                    ],
+                    'private_net' => [
+                        ['ip' => '10.0.0.5'],
+                    ],
+                    'datacenter' => [
+                        'location' => ['name' => 'fsn1'],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $result = app(ServerAdoptionManager::class)->adoptServer('hetzner_cloud', '123456');
+
+        $this->assertSame('hetzner_cloud', $result->providerKey);
+        $this->assertSame('123456', $result->providerServerId);
+        $this->assertSame('existing-web-01', $result->serverName);
+        $this->assertSame('203.0.113.21', $result->preferredHost);
+        $this->assertSame('203.0.113.21', $result->publicIpv4);
+        $this->assertSame('2001:db8::21', $result->publicIpv6);
+        $this->assertSame(['10.0.0.5'], $result->privateNetworks);
+        $this->assertSame('fsn1', $result->region);
+        $this->assertSame('ubuntu-24.04', $result->image);
+        $this->assertSame('cx22', $result->instanceType);
+        $this->assertSame('existing', $result->provisioningState);
     }
 
     public function test_manager_can_provision_a_hetzner_server_and_normalize_the_result(): void

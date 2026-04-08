@@ -22,6 +22,12 @@ class ListServers extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('adoptHetznerServer')
+                ->label('Adopt Hetzner server')
+                ->icon(Heroicon::OutlinedLink)
+                ->color('gray')
+                ->visible(fn (): bool => Filament::auth()->user()?->can('create', Server::class) ?? false)
+                ->url(ServerResource::getUrl('adopt-hetzner')),
             Action::make('provisionHetznerServer')
                 ->label('Provision Hetzner server')
                 ->icon(Heroicon::OutlinedCloud)

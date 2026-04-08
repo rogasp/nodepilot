@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Domain\Provisioning\Drivers\HetznerCloudProvisioningDriver;
 use App\Domain\Provisioning\ProviderRegistry;
 use App\Domain\Provisioning\ProvisioningManager;
+use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Ssh\CommandTransportResolver;
 use App\Domain\Ssh\HybridSshCommandRunner;
 use App\Domain\Ssh\ProcessSshCommandRunner;
@@ -49,6 +50,10 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->singleton(ProvisioningManager::class, function ($app): ProvisioningManager {
             return new ProvisioningManager($app->make(ProviderRegistry::class));
+        });
+
+        $this->app->singleton(ServerAdoptionManager::class, function ($app): ServerAdoptionManager {
+            return new ServerAdoptionManager($app->make(ProviderRegistry::class));
         });
 
         $this->app->bind(SshCommandRunner::class, function ($app): SshCommandRunner {
