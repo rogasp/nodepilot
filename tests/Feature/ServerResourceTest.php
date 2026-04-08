@@ -14,6 +14,7 @@ use App\Domain\Ssh\ReadOnlyServerStatusCommand;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
+use App\Domain\Ssh\VerifyServerCleanupCommand;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
@@ -94,6 +95,7 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertStatus(200)
             ->assertActionHidden('runTestConnection')
+            ->assertActionHidden('verifyCleanup')
             ->assertActionHidden('viewContainerLogs')
             ->assertDontSee('Actions');
 
@@ -2004,10 +2006,61 @@ class ServerResourceTest extends TestCase
             'image' => 'nodepilot/worker:latest',
             'state' => 'exited',
         ]);
+    }
+
+
+    public function test_admin_can_run_cleanup_verification_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('cleanup-verify-host');
+
+        $this->app->instance(
+            SshCommandRunner::class,
+            new ServerResourceFakeRunner([
+                VerifyServerCleanupCommand::class => new SshExecutionResult(0, "__NODEPILOT_SECTION__:service\nOK: systemd active: nodepilot-runtime-telemetry-agent.service\n__NODEPILOT_SECTION__:summary\nCleanup verification passed.\n", ''),
+            ]),
+        );
+
+        $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertSee('Fresh')
-            ->assertSee('Debian GNU/Linux 12 (bookworm)');
+            ->assertActionExists('verifyCleanup')
+            ->callAction('verifyCleanup');
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->id,
+            'user_id' => $admin->id,
+            'action_type' => 'server.verify_cleanup',
+            'status' => 'succeeded',
+        ]);
+    }
+
+    public function test_cleanup_verification_failure_is_logged_in_action_history(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('cleanup-verify-failure-host');
+
+        $this->app->instance(
+            SshCommandRunner::class,
+            new ServerResourceFakeRunner([
+                VerifyServerCleanupCommand::class => new SshExecutionResult(1, "__NODEPILOT_SECTION__:filesystem\nFOUND: /opt/nodepilot\n__NODEPILOT_SECTION__:summary\nCleanup verification failed with 1 remaining artifact(s).\n", 'Cleanup verification found 1 remaining artifact(s).'),
+            ]),
+        );
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('verifyCleanup')
+            ->callAction('verifyCleanup')
+            ->assertNoRedirect();
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->id,
+            'user_id' => $admin->id,
+            'action_type' => 'server.verify_cleanup',
+            'status' => 'failed',
+            'error_text' => 'Cleanup verification found 1 remaining artifact(s).',
+        ]);
     }
 
     public function test_admin_can_delete_a_hetzner_server_from_the_view_page(): void

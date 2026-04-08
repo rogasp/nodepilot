@@ -14,6 +14,8 @@ use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
+use App\Domain\Ssh\VerifyServerCleanupException;
+use App\Domain\Ssh\VerifyServerCleanupService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
@@ -121,6 +123,17 @@ class ViewServer extends ViewRecord
                 ->action(function (): void {
                     $this->runTestConnection();
                 }),
+            Action::make('verifyCleanup')
+                ->label('Verify Cleanup')
+                ->icon(Heroicon::OutlinedArrowPath)
+                ->color('gray')
+                ->requiresConfirmation()
+                ->modalHeading('Verify server cleanup')
+                ->modalDescription('Run a read-only SSH cleanup verification script and log the result in action history.')
+                ->visible(fn (): bool => Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false)
+                ->action(function (): void {
+                    $this->verifyCleanup();
+                }),
             Action::make('installPushAgent')
                 ->label('Install Push Agent')
                 ->icon(Heroicon::OutlinedArrowDownTray)
@@ -173,6 +186,35 @@ class ViewServer extends ViewRecord
             ->send();
 
         $this->redirect(static::getResource()::getUrl('view', ['record' => $server]));
+    }
+
+    public function verifyCleanup(): void
+    {
+        $server = $this->getRecord();
+        $user = Filament::auth()->user();
+
+        $this->authorize('manageActions', $server);
+
+        try {
+            $result = app(VerifyServerCleanupService::class)->execute(
+                $server,
+                $user instanceof User ? $user : null,
+            );
+        } catch (VerifyServerCleanupException $exception) {
+            Notification::make()
+                ->title('Cleanup verification failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('Cleanup verification passed')
+            ->body(trim($result->output) !== '' ? 'The server cleanup check passed. Review the latest action history entry for the full report.' : 'The server cleanup check passed.')
+            ->success()
+            ->send();
     }
 
     public function installPushAgent(): void

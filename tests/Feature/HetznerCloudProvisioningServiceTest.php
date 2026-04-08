@@ -469,6 +469,54 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             ]);
     }
 
+    public function test_project_service_surfaces_a_clear_message_when_label_cleanup_returns_non_json_error(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => Http::response('upstream exploded', 500),
+        ]);
+
+        $this->expectException(ProvisioningException::class);
+        $this->expectExceptionMessage('Hetzner server label sync failed with HTTP 500. Response body: upstream exploded');
+
+        app(HetznerCloudProjectService::class)->syncServerLabels('123456', [
+            'team' => 'ops',
+        ]);
+    }
+
+    public function test_project_service_accepts_successful_label_sync_without_a_json_payload(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => Http::response('', 200),
+        ]);
+
+        $server = app(HetznerCloudProjectService::class)->syncServerLabels('123456', [
+            'team' => 'ops',
+        ]);
+
+        $this->assertSame('123456', $server['id']);
+        $this->assertSame(['team' => 'ops'], $server['labels']);
+    }
+
     public function test_project_service_treats_uniqueness_conflict_as_success_when_a_refetch_finds_the_same_key(): void
     {
         ProviderCredential::create([

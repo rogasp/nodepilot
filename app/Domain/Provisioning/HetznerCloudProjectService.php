@@ -6,6 +6,7 @@ use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Models\SshKey;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 class HetznerCloudProjectService
 {
@@ -62,10 +63,13 @@ class HetznerCloudProjectService
             throw new ProvisioningException($this->failureMessage($response, 'server label sync'));
         }
 
-        $server = $response->json('server');
+        $server = Arr::get($this->payload($response), 'server');
 
         if (! is_array($server)) {
-            throw new ProvisioningException('Hetzner server label sync did not return a valid server payload.');
+            return [
+                'id' => $serverId,
+                'labels' => $labels,
+            ];
         }
 
         return $server;
@@ -140,7 +144,12 @@ class HetznerCloudProjectService
                 throw new ProvisioningException($this->failureMessage($response, 'SSH key lookup'));
             }
 
-            $payload = $response->json();
+            $payload = $this->payload($response);
+
+            if ($payload === []) {
+                throw new ProvisioningException('Hetzner SSH key lookup returned an invalid response payload.');
+            }
+
             $sshKeys = [
                 ...$sshKeys,
                 ...array_values(array_filter(Arr::get($payload, 'ssh_keys', []), 'is_array')),
@@ -166,7 +175,7 @@ class HetznerCloudProjectService
             throw new ProvisioningException($this->failureMessage($response, 'server lookup'));
         }
 
-        $server = $response->json('server');
+        $server = Arr::get($this->payload($response), 'server');
 
         if (! is_array($server)) {
             throw new ProvisioningException('Hetzner server lookup did not return a valid server payload.');
@@ -215,7 +224,7 @@ class HetznerCloudProjectService
 
     protected function isUniquenessConflict($response): bool
     {
-        $message = strtolower(trim((string) Arr::get($response->json(), 'error.message')));
+        $message = strtolower(trim((string) Arr::get($this->payload($response), 'error.message')));
 
         return $message !== '' && str_contains($message, 'not unique');
     }
@@ -244,12 +253,36 @@ class HetznerCloudProjectService
 
     protected function failureMessage($response, string $action): string
     {
-        $message = Arr::get($response->json(), 'error.message');
+        $payload = $this->payload($response);
+        $message = Arr::get($payload, 'error.message');
 
         if (is_string($message) && trim($message) !== '') {
             return sprintf('Hetzner %s failed: %s', $action, trim($message));
         }
 
+        $body = trim((string) $response->body());
+
+        if ($body !== '') {
+            $body = preg_replace('/\s+/', ' ', $body) ?? $body;
+            $body = mb_substr($body, 0, 200);
+
+            return sprintf('Hetzner %s failed with HTTP %d. Response body: %s', $action, $response->status(), $body);
+        }
+
         return sprintf('Hetzner %s failed with HTTP %d.', $action, $response->status());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function payload($response): array
+    {
+        try {
+            $payload = $response->json();
+        } catch (Throwable) {
+            return [];
+        }
+
+        return is_array($payload) ? $payload : [];
     }
 }
