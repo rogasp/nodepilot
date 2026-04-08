@@ -9,7 +9,10 @@ use Illuminate\Support\Facades\Http;
 
 class HetznerCloudProjectService
 {
-    public function __construct(private ProviderCredentialResolver $credentialResolver) {}
+    public function __construct(
+        private ProviderCredentialResolver $credentialResolver,
+        private readonly HetznerServerLabelBuilder $labelBuilder,
+    ) {}
 
     public function deleteServer(string $serverId): void
     {
@@ -21,6 +24,24 @@ class HetznerCloudProjectService
         if ($response->failed()) {
             throw new ProvisioningException($this->failureMessage($response, 'server deletion'));
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function clearNodepilotLabels(string $serverId): array
+    {
+        $server = $this->server($serverId);
+        $labels = $server['labels'] ?? [];
+
+        if (! is_array($labels)) {
+            $labels = [];
+        }
+
+        return $this->syncServerLabels(
+            $serverId,
+            $this->labelBuilder->removeNodepilotLabels($labels),
+        );
     }
 
     /**
@@ -129,6 +150,29 @@ class HetznerCloudProjectService
         } while (is_int($page));
 
         return $sshKeys;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function server(string $serverId): array
+    {
+        $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
+            ->acceptJson()
+            ->withToken($this->apiToken())
+            ->get(sprintf('/servers/%s', rawurlencode($serverId)));
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'server lookup'));
+        }
+
+        $server = $response->json('server');
+
+        if (! is_array($server)) {
+            throw new ProvisioningException('Hetzner server lookup did not return a valid server payload.');
+        }
+
+        return $server;
     }
 
     /**

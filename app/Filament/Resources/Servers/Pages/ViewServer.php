@@ -270,6 +270,20 @@ class ViewServer extends ViewRecord
             }
         }
 
+        if (($server->provisioning_source ?? null) === 'hetzner_cloud' && filled($server->provider_server_id)) {
+            try {
+                app(HetznerCloudProjectService::class)->clearNodepilotLabels((string) $server->provider_server_id);
+            } catch (ProvisioningException $exception) {
+                Notification::make()
+                    ->title('Hetzner label cleanup failed')
+                    ->body($exception->getMessage())
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+        }
+
         $serverName = $server->name;
         $providerName = ServerResource::formattedProvisioningSource($server);
         $isProviderBacked = ($server->provisioning_source ?? 'manual') !== 'manual';

@@ -55,6 +55,7 @@ final readonly class UninstallRuntimeTelemetryAgentCommand implements SshCommand
     {
         return implode("\n", [
             'set -eu',
+            'AGENT_USER=nodepilot-agent',
             'SERVICE_NAME=nodepilot-runtime-telemetry-agent.service',
             'SERVICE_PATH=/etc/systemd/system/nodepilot-runtime-telemetry-agent.service',
             'ENV_PATH=/etc/nodepilot/runtime-telemetry-agent.env',
@@ -67,8 +68,16 @@ final readonly class UninstallRuntimeTelemetryAgentCommand implements SshCommand
             '  systemctl daemon-reload || true',
             '  systemctl reset-failed "$SERVICE_NAME" >/dev/null 2>&1 || true',
             'fi',
+            'rm -rf /tmp/nodepilot-runtime-telemetry-agent',
             'rmdir /opt/nodepilot/bin >/dev/null 2>&1 || true',
+            'rmdir /opt/nodepilot >/dev/null 2>&1 || true',
             'rmdir /etc/nodepilot >/dev/null 2>&1 || true',
+            'if command -v userdel >/dev/null 2>&1; then',
+            '  userdel "$AGENT_USER" >/dev/null 2>&1 || true',
+            'fi',
+            'if command -v groupdel >/dev/null 2>&1; then',
+            '  groupdel "$AGENT_USER" >/dev/null 2>&1 || true',
+            'fi',
             'echo "Removed Nodepilot runtime telemetry agent."',
         ]);
     }

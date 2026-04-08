@@ -2092,6 +2092,16 @@ class ServerResourceTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
 
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
         $server = Server::create([
             'name' => 'Hetzner Local Delete Host',
             'slug' => 'hetzner-local-delete-host',
@@ -2103,11 +2113,46 @@ class ServerResourceTest extends TestCase
             'environment' => 'prod',
             'provisioning_source' => 'hetzner_cloud',
             'provider_server_id' => '654321',
+            'provider_metadata_json' => [
+                'labels' => [
+                    'team' => 'ops',
+                    'managed-by' => 'nodepilot',
+                    'nodepilot-slug' => 'hetzner-local-delete-host',
+                    'nodepilot-environment' => 'prod',
+                ],
+            ],
             'has_docker' => false,
             'is_active' => true,
         ]);
 
-        Http::fake();
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/654321' => function ($request) {
+                if ($request->method() === 'GET') {
+                    return Http::response([
+                        'server' => [
+                            'id' => 654321,
+                            'name' => 'Hetzner Local Delete Host',
+                            'labels' => [
+                                'team' => 'ops',
+                                'managed-by' => 'nodepilot',
+                                'nodepilot-slug' => 'hetzner-local-delete-host',
+                                'nodepilot-environment' => 'prod',
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'server' => [
+                        'id' => 654321,
+                        'name' => 'Hetzner Local Delete Host',
+                        'labels' => [
+                            'team' => 'ops',
+                        ],
+                    ],
+                ], 200);
+            },
+        ]);
 
         $this->signInToPanel($admin);
 
@@ -2121,7 +2166,11 @@ class ServerResourceTest extends TestCase
             'id' => $server->getKey(),
         ]);
 
-        Http::assertNothingSent();
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/654321'
+            && $request->method() === 'PUT'
+            && $request['labels'] === [
+                'team' => 'ops',
+            ]);
     }
 
     public function test_local_delete_uninstalls_the_push_agent_before_removing_the_server_record(): void
@@ -2169,6 +2218,55 @@ class ServerResourceTest extends TestCase
             ->withArgs(fn (Server $passedServer, ?User $passedUser): bool => $passedServer->is($server) && $passedUser?->is($admin))
             ->andThrow(new UninstallRuntimeTelemetryAgentException('Unable to remove the runtime telemetry agent over SSH.'));
         $this->app->instance(UninstallRuntimeTelemetryAgentService::class, $service);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteLocalRecord')
+            ->callAction('deleteLocalRecord')
+            ->assertNoRedirect();
+
+        $this->assertDatabaseHas('servers', [
+            'id' => $server->getKey(),
+        ]);
+    }
+
+    public function test_local_delete_is_blocked_when_hetzner_label_cleanup_fails(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        $server = Server::create([
+            'name' => 'Hetzner Label Cleanup Failure Host',
+            'slug' => 'hetzner-label-cleanup-failure-host',
+            'host' => '203.0.113.52',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '999999',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/999999' => Http::response([
+                'error' => [
+                    'message' => 'cleanup failed',
+                ],
+            ], 500),
+        ]);
 
         $this->signInToPanel($admin);
 

@@ -416,6 +416,59 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             && $request->method() === 'DELETE');
     }
 
+    public function test_project_service_can_clear_only_nodepilot_labels_from_an_existing_server(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => function ($request) {
+                if ($request->method() === 'GET') {
+                    return Http::response([
+                        'server' => [
+                            'id' => 123456,
+                            'name' => 'existing-web-01',
+                            'labels' => [
+                                'team' => 'ops',
+                                'managed-by' => 'nodepilot',
+                                'nodepilot-slug' => 'existing-web-01',
+                                'nodepilot-environment' => 'prod',
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'server' => [
+                        'id' => 123456,
+                        'name' => 'existing-web-01',
+                        'labels' => [
+                            'team' => 'ops',
+                        ],
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $server = app(HetznerCloudProjectService::class)->clearNodepilotLabels('123456');
+
+        $this->assertSame('existing-web-01', $server['name']);
+        $this->assertSame(['team' => 'ops'], $server['labels']);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/123456'
+            && $request->method() === 'PUT'
+            && $request['labels'] === [
+                'team' => 'ops',
+            ]);
+    }
+
     public function test_project_service_treats_uniqueness_conflict_as_success_when_a_refetch_finds_the_same_key(): void
     {
         ProviderCredential::create([
