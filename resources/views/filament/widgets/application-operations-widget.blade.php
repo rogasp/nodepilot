@@ -160,6 +160,12 @@
                             <div class="flex flex-wrap gap-2">
                                 <button
                                     type="button"
+                                    wire:click="openServiceLogs('{{ $service['key'] }}')"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-700 transition hover:bg-sky-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-200 dark:hover:bg-sky-500/20"
+                                >Logs</button>
+
+                                <button
+                                    type="button"
                                     wire:click="startService('{{ $service['key'] }}')"
                                     class="inline-flex min-h-11 items-center justify-center rounded-full border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20"
                                 >Start</button>
@@ -426,6 +432,84 @@
                                         class="inline-flex min-h-11 items-center justify-center rounded-full border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20"
                                     >Retry Failed Job</button>
                                 @endif
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
+            @if ($selectedServiceLogs !== null)
+                <div class="fixed inset-0 z-40 flex items-center justify-center bg-gray-950/60 px-4 py-6" wire:key="service-logs-modal">
+                    <div class="flex h-[calc(100vh-3rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                        <div class="shrink-0 border-b border-gray-200 px-6 py-5 dark:border-white/10">
+                            <div class="flex items-start justify-between gap-4">
+                                <div>
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Service Logs</div>
+                                    <h3 class="mt-2 text-lg font-semibold text-gray-950 dark:text-white">{{ $selectedServiceLogs['label'] ?? 'Service logs' }}</h3>
+                                    <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">Compose service: {{ $selectedServiceLogs['compose_service'] ?? 'Unknown' }}</div>
+                                    <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                                        <div>Fetched: {{ $selectedServiceLogs['fetched_at'] ?? 'Unknown' }}</div>
+                                        <div>Lines: {{ count($selectedServiceLogs['lines'] ?? []) }}</div>
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    wire:click="closeServiceLogs"
+                                    aria-label="Close service logs"
+                                    class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-lg font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                >&times;</button>
+                            </div>
+                        </div>
+
+                        <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+                            @if (($selectedServiceLogs['lines'] ?? []) !== [])
+                                <div class="rounded-xl bg-gray-950 p-4">
+                                    <pre class="overflow-x-hidden whitespace-pre-wrap break-words text-xs leading-6 text-gray-100"><code>{{ implode("\n", $selectedServiceLogs['lines']) }}</code></pre>
+                                </div>
+                            @else
+                                <div class="rounded-xl bg-gray-50 p-4 text-sm text-gray-500 dark:bg-white/5 dark:text-gray-400">No recent log lines were returned for this service.</div>
+                            @endif
+
+                            <div class="mt-4 rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                                <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Manual Logs Command</div>
+                                <pre class="mt-3 overflow-x-hidden whitespace-pre-wrap break-all text-xs leading-6 text-gray-700 dark:text-gray-300"><code>{{ $selectedServiceLogs['manual_logs_command'] ?? 'docker compose logs' }}</code></pre>
+                            </div>
+                        </div>
+
+                        <div class="shrink-0 border-t border-gray-200 px-6 py-4 dark:border-white/10">
+                            <div class="flex flex-wrap justify-end gap-3">
+                                <button
+                                    type="button"
+                                    wire:click="refreshServiceLogs"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-700 transition hover:bg-sky-50 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-200 dark:hover:bg-sky-500/20"
+                                >Refresh Logs</button>
+
+                                @if (($selectedServiceLogs['service_key'] ?? null) !== null)
+                                    <button
+                                        type="button"
+                                        wire:click="startService('{{ $selectedServiceLogs['service_key'] }}')"
+                                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20"
+                                    >Start</button>
+
+                                    <button
+                                        type="button"
+                                        wire:click="stopService('{{ $selectedServiceLogs['service_key'] }}')"
+                                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 transition hover:bg-rose-50 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20"
+                                    >Stop</button>
+
+                                    <button
+                                        type="button"
+                                        wire:click="restartService('{{ $selectedServiceLogs['service_key'] }}')"
+                                        class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                    >Restart</button>
+                                @endif
+
+                                <button
+                                    type="button"
+                                    wire:click="closeServiceLogs"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                >Close</button>
                             </div>
                         </div>
                     </div>

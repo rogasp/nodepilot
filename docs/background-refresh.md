@@ -129,6 +129,8 @@ The operations widget also shows a small live sample of ready jobs, delayed jobs
 
 Each list is height-limited and scrollable, and clicking a job opens a detail modal. Failed-job details include a one-click retry action that re-queues the failed job by UUID.
 
+Queue and scheduler service cards also expose on-demand log visibility from `docker compose logs`, shown in a modal with fixed header/footer controls and a scrollable log body.
+
 This makes it clearer when a simple worker restart is a reasonable first response and when deeper investigation is more appropriate.
 
 That monitor also exposes one-click start, stop, and restart controls for the local `queue` and `scheduler` services when Docker Compose access is available from the app runtime.

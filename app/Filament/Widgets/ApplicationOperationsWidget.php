@@ -41,6 +41,8 @@ class ApplicationOperationsWidget extends Widget
 
     public ?string $selectedJobSection = null;
 
+    public ?array $selectedServiceLogs = null;
+
     public function mount(): void
     {
         $this->normalizeRefreshControls();
@@ -155,6 +157,8 @@ class ApplicationOperationsWidget extends Widget
             ->body(sprintf('Started [%s].', $serviceKey))
             ->success()
             ->send();
+
+        $this->refreshOpenServiceLogs($serviceKey);
     }
 
     public function restartService(string $serviceKey): void
@@ -182,6 +186,8 @@ class ApplicationOperationsWidget extends Widget
             ->body(sprintf('Restarted [%s].', $serviceKey))
             ->success()
             ->send();
+
+        $this->refreshOpenServiceLogs($serviceKey);
     }
 
     public function stopService(string $serviceKey): void
@@ -209,6 +215,39 @@ class ApplicationOperationsWidget extends Widget
             ->body(sprintf('Stopped [%s].', $serviceKey))
             ->success()
             ->send();
+
+        $this->refreshOpenServiceLogs($serviceKey);
+    }
+
+    public function openServiceLogs(string $serviceKey): void
+    {
+        $this->authorizeAdmin();
+
+        try {
+            $this->selectedServiceLogs = app(ApplicationOperationsMonitor::class)->serviceLogs($serviceKey);
+        } catch (RuntimeException $exception) {
+            Notification::make()
+                ->title('Service logs unavailable')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+        }
+    }
+
+    public function refreshServiceLogs(): void
+    {
+        $serviceKey = $this->selectedServiceLogs['service_key'] ?? null;
+
+        if (! is_string($serviceKey) || $serviceKey === '') {
+            return;
+        }
+
+        $this->openServiceLogs($serviceKey);
+    }
+
+    public function closeServiceLogs(): void
+    {
+        $this->selectedServiceLogs = null;
     }
 
     public function openJobDetail(string $section, int $jobId): void
@@ -306,6 +345,19 @@ class ApplicationOperationsWidget extends Widget
         }
 
         return null;
+    }
+
+    private function refreshOpenServiceLogs(string $serviceKey): void
+    {
+        if (($this->selectedServiceLogs['service_key'] ?? null) !== $serviceKey) {
+            return;
+        }
+
+        try {
+            $this->selectedServiceLogs = app(ApplicationOperationsMonitor::class)->serviceLogs($serviceKey);
+        } catch (RuntimeException) {
+            $this->selectedServiceLogs = null;
+        }
     }
 
     private function authorizeAdmin(): void

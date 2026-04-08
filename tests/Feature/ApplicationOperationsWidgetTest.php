@@ -47,6 +47,7 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('Healthy')
             ->assertSee('Queue Worker')
             ->assertSee('Scheduler')
+            ->assertSee('Logs')
             ->assertSee('Ready Queue Jobs')
             ->assertSee('Delayed Queue Jobs')
             ->assertSee('Failed Jobs')
@@ -83,6 +84,30 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->assertSee('App\\Domain\\Ssh\\ServerStatusCollectionException: Connection reset by 203.0.113.20 port 22');
     }
 
+    public function test_admin_can_open_service_logs_modal(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->once()
+            ->andReturn($this->snapshot());
+        $monitor->shouldReceive('serviceLogs')
+            ->once()
+            ->with('queue')
+            ->andReturn($this->serviceLogs('queue'));
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->call('openServiceLogs', 'queue')
+            ->assertSee('Service Logs')
+            ->assertSee('worker started')
+            ->assertSee('Refresh Logs')
+            ->assertSee('Close service logs');
+    }
+
     public function test_admin_can_retry_failed_job_from_the_modal(): void
     {
         $admin = User::factory()->admin()->create();
@@ -105,6 +130,28 @@ class ApplicationOperationsWidgetTest extends TestCase
             ->call('retryFailedJob', '3166df34-69be-4f7b-bfe2-7c3de734a112')
             ->assertSet('selectedJobDetail', null)
             ->assertSet('selectedJobSection', null);
+    }
+
+    public function test_admin_can_refresh_service_logs_from_the_modal(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->signIn($admin);
+
+        $monitor = Mockery::mock(ApplicationOperationsMonitor::class);
+        $monitor->shouldReceive('snapshot')
+            ->once()
+            ->andReturn($this->snapshot());
+        $monitor->shouldReceive('serviceLogs')
+            ->twice()
+            ->with('scheduler')
+            ->andReturn($this->serviceLogs('scheduler'), $this->serviceLogs('scheduler', ['2026-04-08T15:00:00Z tick 1', '2026-04-08T15:00:01Z tick 2']));
+
+        $this->app->instance(ApplicationOperationsMonitor::class, $monitor);
+
+        Livewire::test(ApplicationOperationsWidget::class)
+            ->call('openServiceLogs', 'scheduler')
+            ->call('refreshServiceLogs')
+            ->assertSee('tick 2');
     }
 
     public function test_admin_can_configure_manual_and_auto_refresh_for_the_widget(): void
@@ -242,6 +289,7 @@ class ApplicationOperationsWidgetTest extends TestCase
                     'manual_start_command' => 'docker compose up -d queue',
                     'manual_restart_command' => 'docker compose restart queue',
                     'manual_stop_command' => 'docker compose stop queue',
+                    'manual_logs_command' => 'docker compose logs --timestamps --tail 200 queue',
                 ],
                 [
                     'key' => 'scheduler',
@@ -253,6 +301,7 @@ class ApplicationOperationsWidgetTest extends TestCase
                     'manual_start_command' => 'docker compose up -d scheduler',
                     'manual_restart_command' => 'docker compose restart scheduler',
                     'manual_stop_command' => 'docker compose stop scheduler',
+                    'manual_logs_command' => 'docker compose logs --timestamps --tail 200 scheduler',
                 ],
             ],
             'metrics' => [
@@ -355,5 +404,21 @@ class ApplicationOperationsWidgetTest extends TestCase
         ];
 
         return $snapshot;
+    }
+
+    /**
+     * @param  array<int, string>  $lines
+     * @return array<string, mixed>
+     */
+    private function serviceLogs(string $serviceKey, array $lines = ['2026-04-08T15:00:00Z worker started', '2026-04-08T15:00:01Z processing next tick']): array
+    {
+        return [
+            'service_key' => $serviceKey,
+            'label' => $serviceKey === 'queue' ? 'Queue Worker' : 'Scheduler',
+            'compose_service' => $serviceKey,
+            'lines' => $lines,
+            'fetched_at' => '2026-04-08 15:05:00',
+            'manual_logs_command' => sprintf('docker compose logs --timestamps --tail 200 %s', $serviceKey),
+        ];
     }
 }

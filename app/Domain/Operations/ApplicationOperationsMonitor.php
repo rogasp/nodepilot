@@ -40,6 +40,7 @@ class ApplicationOperationsMonitor
                     'manual_start_command' => sprintf('docker compose up -d %s', $composeService),
                     'manual_restart_command' => sprintf('docker compose restart %s', $composeService),
                     'manual_stop_command' => sprintf('docker compose stop %s', $composeService),
+                    'manual_logs_command' => sprintf('docker compose logs --timestamps --tail %d %s', max(10, (int) config('nodepilot.operations.log_tail_lines', 200)), $composeService),
                 ];
             })
             ->values()
@@ -80,6 +81,41 @@ class ApplicationOperationsMonitor
         $composeService = $this->composeServiceName($serviceKey);
 
         $this->runComposeCommand(['stop', $composeService]);
+    }
+
+    /**
+     * @return array{service_key:string,label:string,compose_service:string,lines:array<int, string>,fetched_at:string,manual_logs_command:string}
+     */
+    public function serviceLogs(string $serviceKey): array
+    {
+        $config = config(sprintf('nodepilot.operations.services.%s', $serviceKey));
+
+        if (! is_array($config)) {
+            throw new RuntimeException(sprintf('Unknown managed application service [%s].', $serviceKey));
+        }
+
+        $composeService = $this->composeServiceName($serviceKey);
+        $tailLines = max(10, (int) config('nodepilot.operations.log_tail_lines', 200));
+        $output = $this->runComposeCommand([
+            'logs',
+            '--timestamps',
+            '--no-color',
+            '--tail',
+            (string) $tailLines,
+            $composeService,
+        ]);
+
+        return [
+            'service_key' => $serviceKey,
+            'label' => (string) ($config['label'] ?? str($serviceKey)->replace('_', ' ')->title()->value()),
+            'compose_service' => $composeService,
+            'lines' => collect(preg_split('/\r?\n/', trim($output)) ?: [])
+                ->filter(fn (string $line): bool => trim($line) !== '')
+                ->values()
+                ->all(),
+            'fetched_at' => now()->timezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s'),
+            'manual_logs_command' => sprintf('docker compose logs --timestamps --tail %d %s', $tailLines, $composeService),
+        ];
     }
 
     private function queueMetrics(): array
@@ -168,7 +204,6 @@ class ApplicationOperationsMonitor
         };
 
         return $query
-            ->limit(5)
             ->get()
             ->map(fn (object $job): array => $this->queueJobInspector->inspectQueuedJob($job, $status))
             ->values()
@@ -183,7 +218,6 @@ class ApplicationOperationsMonitor
         return DB::table('failed_jobs')
             ->select(['id', 'uuid', 'queue', 'payload', 'exception', 'failed_at'])
             ->orderByDesc('failed_at')
-            ->limit(5)
             ->get()
             ->map(fn (object $job): array => $this->queueJobInspector->inspectFailedJob($job))
             ->values()

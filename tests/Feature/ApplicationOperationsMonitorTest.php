@@ -171,6 +171,62 @@ class ApplicationOperationsMonitorTest extends TestCase
         $this->assertSame('Healthy', $snapshot['background_refresh_signal']['label']);
     }
 
+    public function test_snapshot_includes_all_visible_ready_and_failed_jobs_not_just_five(): void
+    {
+        Carbon::setTestNow('2026-04-08 12:00:00');
+        config()->set('nodepilot.operations.services.queue.heartbeat_key', 'testing:operations:queue:heartbeat:full-list');
+        config()->set('nodepilot.operations.services.scheduler.heartbeat_key', 'testing:operations:scheduler:heartbeat:full-list');
+
+        Cache::put(
+            (string) config('nodepilot.operations.services.queue.heartbeat_key'),
+            now()->subSeconds(20)->toIso8601String(),
+            now()->addDay(),
+        );
+
+        Cache::put(
+            (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
+            now()->subSeconds(15)->toIso8601String(),
+            now()->addDay(),
+        );
+
+        for ($index = 1; $index <= 13; $index++) {
+            DB::table('jobs')->insert([
+                'queue' => 'default',
+                'payload' => $this->payloadFor(new RefreshServerStatusJob($this->createServer(
+                    name: sprintf('Ready Target %d', $index),
+                    slug: sprintf('ready-target-%d', $index),
+                    host: sprintf('203.0.113.%d', $index),
+                ))),
+                'attempts' => 1,
+                'reserved_at' => null,
+                'available_at' => now()->timestamp,
+                'created_at' => now()->subMinutes($index)->timestamp,
+            ]);
+        }
+
+        for ($index = 1; $index <= 7; $index++) {
+            DB::table('failed_jobs')->insert([
+                'uuid' => Uuid::uuid4()->toString(),
+                'connection' => 'database',
+                'queue' => 'default',
+                'payload' => $this->payloadFor(new RefreshServerStatusJob($this->createServer(
+                    name: sprintf('Failed Target %d', $index),
+                    slug: sprintf('failed-target-%d', $index),
+                    host: sprintf('198.51.100.%d', $index),
+                ))),
+                'exception' => sprintf('Failure %d', $index),
+                'failed_at' => now()->subMinutes($index),
+            ]);
+        }
+
+        $snapshot = app(ApplicationOperationsMonitor::class)->snapshot();
+
+        $this->assertCount(13, $snapshot['metrics']['ready_job_entries']);
+        $this->assertCount(7, $snapshot['metrics']['failed_job_entries']);
+        $this->assertSame('Ready Target 13', $snapshot['metrics']['ready_job_entries'][0]['server']['name']);
+        $this->assertSame('Ready Target 1', $snapshot['metrics']['ready_job_entries'][12]['server']['name']);
+    }
+
     private function payloadFor(object $job): string
     {
         return (string) json_encode([
