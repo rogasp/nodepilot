@@ -217,23 +217,23 @@
                         <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">{{ count($metrics['ready_job_entries'] ?? []) }}</span>
                     </div>
 
-                    <div class="mt-4 max-h-[24rem] space-y-3 overflow-y-auto pr-1">
+                    <div class="mt-4 max-h-[20rem] space-y-3 overflow-y-auto overflow-x-hidden pr-1">
                         @forelse (($metrics['ready_job_entries'] ?? []) as $job)
                             <button
                                 type="button"
                                 wire:click="openJobDetail('ready', {{ $job['id'] }})"
-                                class="block w-full rounded-xl bg-gray-50 p-4 text-left transition hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10"
+                                class="block w-full overflow-hidden rounded-xl bg-gray-50 p-4 text-left transition hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10"
                             >
                                 <div class="flex items-start justify-between gap-3">
                                     <div>
                                         <div class="text-sm font-semibold text-gray-950 dark:text-white">{{ $job['job_label'] }}</div>
-                                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Queue: {{ $job['queue'] }} · Attempts: {{ $job['attempts'] }}</div>
+                                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Queue: {{ $job['queue'] }}</div>
                                     </div>
                                     <div class="text-xs text-gray-500 dark:text-gray-400">#{{ $job['id'] }}</div>
                                 </div>
 
                                 @if (($job['server']['id'] ?? null) !== null)
-                                    <div class="mt-2 text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
+                                    <div class="mt-2 truncate text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
                                 @endif
 
                                 <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Queued: {{ $job['created_at'] ?? 'Unknown' }}</div>
@@ -253,23 +253,23 @@
                         <span class="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-700 dark:bg-white/5 dark:text-gray-300">{{ count($metrics['delayed_job_entries'] ?? []) }}</span>
                     </div>
 
-                    <div class="mt-4 max-h-[24rem] space-y-3 overflow-y-auto pr-1">
+                    <div class="mt-4 max-h-[20rem] space-y-3 overflow-y-auto overflow-x-hidden pr-1">
                         @forelse (($metrics['delayed_job_entries'] ?? []) as $job)
                             <button
                                 type="button"
                                 wire:click="openJobDetail('delayed', {{ $job['id'] }})"
-                                class="block w-full rounded-xl bg-gray-50 p-4 text-left transition hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10"
+                                class="block w-full overflow-hidden rounded-xl bg-gray-50 p-4 text-left transition hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10"
                             >
                                 <div class="flex items-start justify-between gap-3">
                                     <div>
                                         <div class="text-sm font-semibold text-gray-950 dark:text-white">{{ $job['job_label'] }}</div>
-                                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Queue: {{ $job['queue'] }} · Attempts: {{ $job['attempts'] }}</div>
+                                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Queue: {{ $job['queue'] }}</div>
                                     </div>
                                     <div class="text-xs text-gray-500 dark:text-gray-400">#{{ $job['id'] }}</div>
                                 </div>
 
                                 @if (($job['server']['id'] ?? null) !== null)
-                                    <div class="mt-2 text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
+                                    <div class="mt-2 truncate text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
                                 @endif
 
                                 <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Runs at: {{ $job['available_at'] ?? 'Unknown' }}</div>
@@ -289,12 +289,12 @@
                         <span class="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{{ count($metrics['failed_job_entries'] ?? []) }}</span>
                     </div>
 
-                    <div class="mt-4 max-h-[24rem] space-y-3 overflow-y-auto pr-1">
+                    <div class="mt-4 max-h-[20rem] space-y-3 overflow-y-auto overflow-x-hidden pr-1">
                         @forelse (($metrics['failed_job_entries'] ?? []) as $job)
                             <button
                                 type="button"
                                 wire:click="openJobDetail('failed', {{ $job['id'] }})"
-                                class="block w-full rounded-xl bg-gray-50 p-4 text-left transition hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10"
+                                class="block w-full overflow-hidden rounded-xl bg-gray-50 p-4 text-left transition hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10"
                             >
                                 <div class="flex items-start justify-between gap-3">
                                     <div>
@@ -305,10 +305,8 @@
                                 </div>
 
                                 @if (($job['server']['id'] ?? null) !== null)
-                                    <div class="mt-2 text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
+                                    <div class="mt-2 truncate text-xs text-gray-600 dark:text-gray-300">Server: {{ $job['server']['name'] ?? 'Unknown server' }} @if(($job['server']['host'] ?? null) !== null)· {{ $job['server']['host'] }} @endif · #{{ $job['server']['id'] }}</div>
                                 @endif
-
-                                <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ $job['summary'] ?? 'Open to inspect the full failure.' }}</div>
                             </button>
                         @empty
                             <div class="rounded-xl bg-gray-50 p-4 text-sm text-gray-500 dark:bg-white/5 dark:text-gray-400">No failed jobs are currently recorded.</div>
@@ -319,22 +317,25 @@
 
             @if ($selectedJobDetail !== null)
                 <div class="fixed inset-0 z-40 flex items-center justify-center bg-gray-950/60 px-4 py-6" wire:key="job-detail-modal">
-                    <div class="max-h-[90vh] w-full max-w-3xl overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
-                        <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-white/10">
-                            <div>
-                                <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ strtoupper(str_replace('_', ' ', $selectedJobSection ?? 'job')) }}</div>
-                                <h3 class="mt-2 text-lg font-semibold text-gray-950 dark:text-white">{{ $selectedJobDetail['job_label'] ?? 'Job details' }}</h3>
-                                <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $selectedJobDetail['job_class'] ?? 'Unknown job class' }}</div>
-                            </div>
+                    <div class="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                        <div class="shrink-0 border-b border-gray-200 px-6 py-5 dark:border-white/10">
+                            <div class="flex items-start justify-between gap-4">
+                                <div>
+                                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ strtoupper(str_replace('_', ' ', $selectedJobSection ?? 'job')) }}</div>
+                                    <h3 class="mt-2 text-lg font-semibold text-gray-950 dark:text-white">{{ $selectedJobDetail['job_label'] ?? 'Job details' }}</h3>
+                                    <div class="mt-1 break-all text-sm text-gray-500 dark:text-gray-400">{{ $selectedJobDetail['job_class'] ?? 'Unknown job class' }}</div>
+                                </div>
 
-                            <button
-                                type="button"
-                                wire:click="closeJobDetail"
-                                class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
-                            >Close</button>
+                                <button
+                                    type="button"
+                                    wire:click="closeJobDetail"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                >Close</button>
+                            </div>
                         </div>
 
-                        <div class="max-h-[calc(90vh-5.5rem)] overflow-y-auto px-6 py-5">
+                        <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+                            <div>
                             <div class="grid gap-4 md:grid-cols-2">
                                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Metadata</div>
@@ -379,26 +380,34 @@
                             @if (($selectedJobDetail['exception'] ?? null) !== null)
                                 <div class="mt-4 rounded-xl bg-gray-50 p-4 dark:bg-white/5">
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Exception</div>
-                                    <pre class="mt-3 overflow-x-auto whitespace-pre-wrap text-xs leading-6 text-gray-700 dark:text-gray-300"><code>{{ $selectedJobDetail['exception'] }}</code></pre>
+                                    <pre class="mt-3 overflow-x-hidden whitespace-pre-wrap break-words text-xs leading-6 text-gray-700 dark:text-gray-300"><code>{{ $selectedJobDetail['exception'] }}</code></pre>
                                 </div>
                             @endif
 
                             @if (($selectedJobDetail['payload'] ?? null) !== null)
                                 <div class="mt-4 rounded-xl bg-gray-50 p-4 dark:bg-white/5">
                                     <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Payload</div>
-                                    <pre class="mt-3 overflow-x-auto whitespace-pre-wrap text-xs leading-6 text-gray-700 dark:text-gray-300"><code>{{ $selectedJobDetail['payload'] }}</code></pre>
+                                    <pre class="mt-3 overflow-x-hidden whitespace-pre-wrap break-all text-xs leading-6 text-gray-700 dark:text-gray-300"><code>{{ $selectedJobDetail['payload'] }}</code></pre>
                                 </div>
                             @endif
+                        </div>
 
-                            @if (($selectedJobSection ?? null) === 'failed' && ($selectedJobDetail['uuid'] ?? null) !== null)
-                                <div class="mt-5 flex justify-end">
+                        <div class="shrink-0 border-t border-gray-200 px-6 py-4 dark:border-white/10">
+                            <div class="flex flex-wrap justify-end gap-3">
+                                <button
+                                    type="button"
+                                    wire:click="closeJobDetail"
+                                    class="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                                >Close</button>
+
+                                @if (($selectedJobSection ?? null) === 'failed' && ($selectedJobDetail['uuid'] ?? null) !== null)
                                     <button
                                         type="button"
                                         wire:click="retryFailedJob('{{ $selectedJobDetail['uuid'] }}')"
                                         class="inline-flex min-h-11 items-center justify-center rounded-full border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20"
                                     >Retry Failed Job</button>
-                                </div>
-                            @endif
+                                @endif
+                            </div>
                         </div>
                     </div>
                 </div>
