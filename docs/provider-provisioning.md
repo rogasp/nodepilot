@@ -3,7 +3,7 @@
 ## Summary
 
 Nodepilot should support provider-backed server creation without becoming tied to a single cloud vendor.
-Hetzner Cloud is the first target implementation, but the design must allow additional providers with different APIs, workflows, and capability boundaries.
+Hetzner Cloud is the first target implementation, and UpCloud is now the second concrete provider, but the design must allow additional providers with different APIs, workflows, and capability boundaries.
 
 The key rule is that provider-backed provisioning extends the existing inventory and SSH-based management model.
 It does not replace it.
@@ -192,6 +192,22 @@ Current responsibilities include:
 - clearing Nodepilot-managed labels from a linked remote server during local-only record deletion
 
 This keeps generic server actions provider-driven instead of hard-coding Hetzner service calls into shared views.
+
+## Current Provider Status
+
+Implemented today:
+
+- Hetzner Cloud: create, adopt, delete, shared metadata rendering, project label cleanup
+- UpCloud: create, delete, shared metadata rendering, project label cleanup
+
+Not yet implemented:
+
+- UpCloud adoption and existing-server discovery
+- Linode provider flows
+- Contabo manage-only linking flows
+
+The important rule is that implemented providers must expose only the capabilities that are actually wired end to end.
+UpCloud therefore exposes provisioning and delete flows, but not adoption yet.
 
 ## Lifecycle Model
 

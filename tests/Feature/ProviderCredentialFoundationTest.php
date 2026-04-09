@@ -60,8 +60,9 @@ class ProviderCredentialFoundationTest extends TestCase
         $this->assertSame('UpCloud', $catalog->providerLabel('upcloud'));
         $this->assertSame('Linode', $catalog->providerLabel('linode'));
         $this->assertSame('Contabo', $catalog->providerLabel('contabo'));
-        $this->assertFalse($catalog->isImplemented('upcloud'));
+        $this->assertTrue($catalog->isImplemented('upcloud'));
         $this->assertTrue($catalog->supports('upcloud', ProviderCapability::CAN_CREATE));
+        $this->assertFalse($catalog->supports('upcloud', ProviderCapability::CAN_ADOPT));
         $this->assertTrue($catalog->supports('linode', ProviderCapability::SUPPORTS_HOURLY_BILLING));
         $this->assertTrue($catalog->isManageOnly('contabo'));
         $this->assertFalse($catalog->supportsHourlyBilling('contabo'));
@@ -71,15 +72,19 @@ class ProviderCredentialFoundationTest extends TestCase
     {
         $catalog = app(ProviderCredentialCatalog::class);
 
-        $this->assertSame(['hetzner_cloud' => 'Hetzner Cloud'], $catalog->providerOptions());
+        $this->assertSame([
+            'hetzner_cloud' => 'Hetzner Cloud',
+            'upcloud' => 'UpCloud',
+        ], $catalog->providerOptions());
         $this->assertSame([
             'hetzner_cloud' => 'Hetzner Cloud',
             'upcloud' => 'UpCloud',
             'linode' => 'Linode',
             'contabo' => 'Contabo',
         ], $catalog->providerOptions(includeUnimplemented: true));
-        $this->assertSame('api_access', $catalog->defaultCredentialType('upcloud'));
-        $this->assertSame('UpCloud API access secret', $catalog->secretFieldLabel('upcloud', 'api_access'));
+        $this->assertSame('api_token', $catalog->defaultCredentialType('upcloud'));
+        $this->assertSame('UpCloud API token', $catalog->secretFieldLabel('upcloud', 'api_token'));
+        $this->assertSame(['token' => 'upcloud-secret'], $catalog->payloadForSecret('upcloud', 'api_token', 'upcloud-secret'));
         $this->assertSame(['token' => 'linode-secret'], $catalog->payloadForSecret('linode', 'api_token', 'linode-secret'));
         $this->assertSame(['secret' => 'contabo-secret'], $catalog->payloadForSecret('contabo', 'api_access', 'contabo-secret'));
     }

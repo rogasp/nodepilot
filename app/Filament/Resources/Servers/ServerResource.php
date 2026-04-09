@@ -10,6 +10,7 @@ use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\AdoptHetznerServer;
 use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
+use App\Filament\Resources\Servers\Pages\ProvisionUpcloudServer;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Models\Server;
@@ -811,6 +812,7 @@ class ServerResource extends Resource
             'create' => CreateServer::route('/create'),
             'adopt-hetzner' => AdoptHetznerServer::route('/adopt/hetzner'),
             'provision-hetzner' => ProvisionHetznerServer::route('/provision/hetzner'),
+            'provision-upcloud' => ProvisionUpcloudServer::route('/provision/upcloud'),
             'view' => ViewServer::route('/{record}'),
             'logs' => ViewContainerLogs::route('/{record}/container-logs'),
             'edit' => EditServer::route('/{record}/edit'),

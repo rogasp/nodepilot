@@ -3,12 +3,14 @@
 namespace App\Providers;
 
 use App\Domain\Provisioning\Drivers\HetznerCloudProvisioningDriver;
+use App\Domain\Provisioning\Drivers\UpCloudProvisioningDriver;
 use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\ProviderRegistry;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Provisioning\HetznerCloudProjectService;
+use App\Domain\Provisioning\UpCloudProjectService;
 use App\Domain\Ssh\CommandTransportResolver;
 use App\Domain\Ssh\HybridSshCommandRunner;
 use App\Domain\Ssh\ProcessSshCommandRunner;
@@ -46,8 +48,12 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->singleton(HetznerCloudProvisioningDriver::class);
         $this->app->tag([HetznerCloudProvisioningDriver::class], 'nodepilot.provider_drivers');
+        $this->app->singleton(UpCloudProvisioningDriver::class);
+        $this->app->tag([UpCloudProvisioningDriver::class], 'nodepilot.provider_drivers');
         $this->app->singleton(HetznerCloudProjectService::class);
         $this->app->tag([HetznerCloudProjectService::class], 'nodepilot.provider_project_services');
+        $this->app->singleton(UpCloudProjectService::class);
+        $this->app->tag([UpCloudProjectService::class], 'nodepilot.provider_project_services');
 
         $this->app->singleton(ProviderRegistry::class, function ($app): ProviderRegistry {
             return new ProviderRegistry($app->tagged('nodepilot.provider_drivers'));

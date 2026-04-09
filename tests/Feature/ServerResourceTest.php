@@ -197,6 +197,7 @@ class ServerResourceTest extends TestCase
         Livewire::test(ListServers::class)
             ->assertSee('Adopt Hetzner Cloud server')
             ->assertSee('Provision Hetzner Cloud server')
+            ->assertSee('Provision UpCloud server')
             ->assertDontSee('Adopt UpCloud server')
             ->assertDontSee('Provision Linode server');
     }

@@ -37,15 +37,17 @@ After creation, the stored secret is represented by a masked summary instead of 
 
 The application resolves decrypted provider secrets through `ProviderCredentialResolver`, not by scattering direct queries throughout provider code.
 
-## Current First Provider
+## Current Implemented Providers
 
-The first supported provider credential shape is:
+Supported credential shapes right now are:
 
 - provider: `hetzner_cloud`
 - credential type: `api_token`
+- provider: `upcloud`
+- credential type: `api_token`
 
-That scope is intentionally small.
-The table and resolver are generic enough for later providers, but the first implementation only needs the Hetzner token path.
+That scope is still intentionally small.
+The table and resolver are generic enough for later providers, but the current implementation only needs bearer-style API token paths.
 
 ## Why This Is Separate From Server Inventory
 
@@ -75,7 +77,7 @@ Current candidate providers:
 
 Expected direction:
 
-- UpCloud should likely be modeled as a full provisioning provider with API-backed credentials and the same general bootstrap handoff shape as Hetzner.
+- UpCloud is now modeled as a full provisioning provider with an API token credential and the same general bootstrap handoff shape as Hetzner.
 - Linode should likely follow the same general credential pattern as other hourly cloud providers: API-backed credentials resolved through the provider credential service.
 - Contabo may need either API-backed credentials for inventory linking or a lighter manage-only model if full remote provisioning is not a good fit.
 
@@ -95,6 +97,6 @@ That means adding the next provider credential shape should begin in the catalog
 
 Current prioritization:
 
-- first non-Hetzner provider candidate: UpCloud
+- first non-Hetzner provider candidate: UpCloud, now implemented for create/delete provisioning flows
 - second full provisioning candidate: Linode
 - separate manage-only candidate: Contabo

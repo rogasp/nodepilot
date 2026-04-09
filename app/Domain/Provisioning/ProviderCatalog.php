@@ -58,20 +58,44 @@ class ProviderCatalog
             ],
             'upcloud' => [
                 'label' => 'UpCloud',
-                'implemented' => false,
+                'implemented' => true,
                 'capabilities' => ProviderCapability::normalize([
                     ProviderCapability::CAN_CREATE,
-                    ProviderCapability::CAN_ADOPT,
                     ProviderCapability::CAN_DELETE,
                     ProviderCapability::SUPPORTS_HOURLY_BILLING,
                 ]),
                 'credential_types' => [
-                    'api_access' => [
-                        'label' => 'API access',
-                        'secret_field_label' => 'UpCloud API access secret',
-                        'secret_helper_text' => 'Planned provider support. The final UpCloud credential shape will be confirmed when implementation starts.',
-                        'payload_key' => 'secret',
+                    'api_token' => [
+                        'label' => 'API token',
+                        'secret_field_label' => 'UpCloud API token',
+                        'secret_helper_text' => 'Stored encrypted. Leave blank during edits to keep the current token.',
+                        'payload_key' => 'token',
                     ],
+                ],
+                'page_names' => [
+                    'provision' => 'provision-upcloud',
+                ],
+                'metadata_paths' => [
+                    'location_code' => ['nodepilot.location_code', 'zone'],
+                    'status' => 'state',
+                    'instance_type' => 'plan',
+                    'image_description' => ['nodepilot.image_description', 'nodepilot.image_name'],
+                    'image_name' => 'nodepilot.image_name',
+                    'public_ipv4' => 'nodepilot.public_ipv4',
+                    'public_ipv6' => 'nodepilot.public_ipv6',
+                    'labels' => 'nodepilot.labels',
+                ],
+                'locations' => [
+                    'au-syd1' => ['label' => 'Sydney, Australia', 'country_iso_code' => 'AU'],
+                    'de-fra1' => ['label' => 'Frankfurt, Germany', 'country_iso_code' => 'DE'],
+                    'es-mad1' => ['label' => 'Madrid, Spain', 'country_iso_code' => 'ES'],
+                    'fi-hel1' => ['label' => 'Helsinki, Finland', 'country_iso_code' => 'FI'],
+                    'nl-ams1' => ['label' => 'Amsterdam, Netherlands', 'country_iso_code' => 'NL'],
+                    'pl-waw1' => ['label' => 'Warsaw, Poland', 'country_iso_code' => 'PL'],
+                    'sg-sin1' => ['label' => 'Singapore', 'country_iso_code' => 'SG'],
+                    'uk-lon1' => ['label' => 'London, United Kingdom', 'country_iso_code' => 'GB'],
+                    'us-chi1' => ['label' => 'Chicago, United States', 'country_iso_code' => 'US'],
+                    'us-nyc1' => ['label' => 'New York City, United States', 'country_iso_code' => 'US'],
                 ],
             ],
             'linode' => [

@@ -39,4 +39,8 @@ return [
         'base_url' => env('HETZNER_CLOUD_BASE_URL', 'https://api.hetzner.cloud/v1'),
     ],
 
+    'upcloud' => [
+        'base_url' => env('UPCLOUD_BASE_URL', 'https://api.upcloud.com/1.3'),
+    ],
+
 ];
