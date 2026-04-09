@@ -3,6 +3,7 @@
 namespace App\Domain\Ssh;
 
 use App\Models\Server;
+use App\Models\ServerAction;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
 
@@ -15,6 +16,7 @@ class InstallRuntimeTelemetryAgentService
         ?User $user = null,
         int $intervalSeconds = 60,
         bool $performPackageUpgrade = false,
+        ?ServerAction $serverAction = null,
     ): SshExecutionResult
     {
         if ($server->runtime_telemetry_transport !== 'push') {
@@ -50,6 +52,7 @@ class InstallRuntimeTelemetryAgentService
                 serviceUnit: $this->bundleFile('scripts/runtime-telemetry-agent/nodepilot-runtime-telemetry-agent.service'),
                 installScript: $this->bundleFile('scripts/runtime-telemetry-agent/install.sh'),
             ),
+            $serverAction,
         );
 
         if (! $result->succeeded()) {

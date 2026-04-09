@@ -9,6 +9,7 @@ use App\Domain\Ssh\SshExecutionResult;
 use App\Jobs\InstallRuntimeTelemetryAgentJob;
 use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Models\Server;
+use App\Models\ServerAction;
 use App\Models\SshKey;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,6 +68,71 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
 
         $this->assertSame('managed', $server->provisioning_state);
         $this->assertNotNull($server->managed_at);
+    }
+
+    public function test_install_job_can_resume_a_precreated_bootstrap_action(): void
+    {
+        $server = $this->createServerWithSshKey('install-resume-action-host');
+        $user = User::factory()->admin()->create();
+
+        $action = ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => $user->id,
+            'action_type' => 'server.install_runtime_telemetry_agent',
+            'target_type' => 'server',
+            'target_name' => $server->name,
+            'status' => ServerAction::STATUS_PENDING,
+            'output_text' => 'Bootstrap queued.',
+            'started_at' => now(),
+        ]);
+
+        $service = new class extends InstallRuntimeTelemetryAgentService {
+            public ?Server $passedServer = null;
+
+            public ?User $passedUser = null;
+
+            public ?int $passedIntervalSeconds = null;
+
+            public ?bool $passedPerformPackageUpgrade = null;
+
+            public ?ServerAction $passedServerAction = null;
+
+            public int $calls = 0;
+
+            public function __construct() {}
+
+            public function execute(
+                Server $server,
+                ?User $user = null,
+                int $intervalSeconds = 60,
+                bool $performPackageUpgrade = false,
+                ?ServerAction $serverAction = null,
+            ): SshExecutionResult {
+                $this->calls++;
+                $this->passedServer = $server;
+                $this->passedUser = $user;
+                $this->passedIntervalSeconds = $intervalSeconds;
+                $this->passedPerformPackageUpgrade = $performPackageUpgrade;
+                $this->passedServerAction = $serverAction;
+
+                return new SshExecutionResult(0, 'Installed.', '');
+            }
+        };
+
+        $job = new InstallRuntimeTelemetryAgentJob($server, $user, true, $action->id);
+
+        $job->handle($service);
+
+        $action->refresh();
+
+        $this->assertSame(1, $service->calls);
+        $this->assertTrue($service->passedServer?->is($server));
+        $this->assertTrue($service->passedUser?->is($user));
+        $this->assertSame(60, $service->passedIntervalSeconds);
+        $this->assertTrue($service->passedPerformPackageUpgrade);
+        $this->assertTrue($service->passedServerAction?->is($action));
+        $this->assertSame(ServerAction::STATUS_RUNNING, $action->status);
+        $this->assertStringContainsString('Bootstrap attempt 1 started.', (string) $action->output_text);
     }
 
     public function test_install_job_skips_inactive_servers(): void
@@ -147,6 +213,28 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
         $service->shouldReceive('execute')
             ->once()
             ->andThrow(new InstallRuntimeTelemetryAgentException('ssh: connect to host 203.0.113.10 port 22: Connection timed out'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 2;
+
+        $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $job->assertReleased(60);
+        $job->assertNotFailed();
+        $this->assertSame('awaiting_ssh', $server->fresh()->provisioning_state);
+    }
+
+    public function test_install_job_treats_connection_refused_as_a_bootstrap_retry_while_awaiting_ssh(): void
+    {
+        $server = $this->createServerWithSshKey('install-bootstrap-connection-refused-host');
+        $server->forceFill(['provisioning_state' => 'awaiting_ssh'])->save();
+
+        $service = \Mockery::mock(InstallRuntimeTelemetryAgentService::class);
+        $service->shouldReceive('execute')
+            ->once()
+            ->andThrow(new InstallRuntimeTelemetryAgentException('ssh: connect to host 62.238.14.125 port 22: Connection refused'));
 
         $queueJob = new FakeJob();
         $queueJob->attempts = 2;

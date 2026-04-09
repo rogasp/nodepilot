@@ -561,16 +561,23 @@ class AdoptHetznerServer extends Page implements HasForms
             return;
         }
 
+        $bootstrapActionId = $this->dispatchAutomaticPushAgentInstall($server);
+
         Notification::make()
             ->title('Hetzner server linked')
-            ->body($this->dispatchAutomaticPushAgentInstall($server)
-                ?? ($validated['inventoryMode'] === 'existing'
+            ->body($bootstrapActionId !== null
+                ? 'The server is linked in Nodepilot and the bootstrap session is now visible while SSH comes up.'
+                : ($validated['inventoryMode'] === 'existing'
                     ? 'The existing Nodepilot server is now linked to Hetzner. Next step: open the server and run Test connection if needed.'
                     : 'Registered in Nodepilot. Next step: open the server and run Test connection.'))
             ->success()
             ->send();
 
-        $this->redirect(ServerResource::getUrl('view', ['record' => $server]));
+        $this->redirect(ServerResource::getUrl('view', array_filter([
+            'record' => $server,
+            'tab' => $bootstrapActionId !== null ? 'history' : null,
+            'action' => $bootstrapActionId,
+        ], fn (mixed $value): bool => $value !== null)));
     }
 
     /**
@@ -616,41 +623,45 @@ class AdoptHetznerServer extends Page implements HasForms
         return is_array($server) && ($server['runtime_telemetry_transport'] ?? null) === 'push';
     }
 
-    protected function dispatchAutomaticPushAgentInstall(Server $server): ?string
+    protected function dispatchAutomaticPushAgentInstall(Server $server): ?int
     {
         if (! $this->autoInstallPushAgent || $server->runtime_telemetry_transport !== 'push') {
             return null;
         }
 
         if ($server->ssh_user !== 'root') {
-            return $this->inventoryMode === 'existing'
-                ? 'The server is linked to Hetzner, but push-agent auto-install was not queued because the current SSH user is not root.'
-                : 'Registered in Nodepilot. Push-agent auto-install was not queued because the SSH user must be root.';
+            return null;
         }
 
         if (blank($server->runtime_telemetry_token)) {
-            return $this->inventoryMode === 'existing'
-                ? 'The server is linked to Hetzner, but push-agent auto-install was not queued because the ingest token is missing.'
-                : 'Registered in Nodepilot. Push-agent auto-install was not queued because the ingest token is missing.';
+            return null;
         }
 
         $user = Filament::auth()->user();
+        $auditLog = app(AuditLogService::class);
+        $bootstrapAction = $auditLog->start(
+            user: $user instanceof User ? $user : null,
+            server: $server,
+            actionType: 'server.install_runtime_telemetry_agent',
+            targetType: 'server',
+            targetName: $server->name,
+            parameters: [
+                'automatic' => true,
+                'queued_from' => 'hetzner_adopt',
+                'perform_package_upgrade' => $this->autoInstallPushAgentPackageUpgrade,
+            ],
+        );
+        $auditLog->appendOutput($bootstrapAction, sprintf("[%s] Bootstrap queued. Waiting for SSH to become reachable.\n", now()->format('Y-m-d H:i:s')));
+        $auditLog->markPending($bootstrapAction);
 
         InstallRuntimeTelemetryAgentJob::dispatch(
             $server,
             $user instanceof User ? $user : null,
             $this->autoInstallPushAgentPackageUpgrade,
+            $bootstrapAction->id,
         );
 
-        if ($this->inventoryMode === 'existing') {
-            return $this->autoInstallPushAgentPackageUpgrade
-                ? 'The existing Nodepilot server is now linked to Hetzner. Nodepilot also queued push-agent installation with system package updates.'
-                : 'The existing Nodepilot server is now linked to Hetzner. Nodepilot also queued push-agent installation.';
-        }
-
-        return $this->autoInstallPushAgentPackageUpgrade
-            ? 'Registered in Nodepilot. Nodepilot queued the push-agent install with system package updates. SSH still needs to come up before the job can complete.'
-            : 'Registered in Nodepilot. Nodepilot queued the push-agent install. SSH still needs to come up before the job can complete.';
+        return $bootstrapAction->id;
     }
 
     protected function suggestExistingInventoryServerMatch(): void

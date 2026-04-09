@@ -7,6 +7,7 @@ use App\Domain\Ssh\CommandTransportDriver;
 use App\Domain\Ssh\CommandTransportResolver;
 use App\Domain\Ssh\HybridSshCommandRunner;
 use App\Domain\Ssh\ManagedKnownHostsService;
+use App\Domain\Ssh\ProgressAwareSshCommandRunner;
 use App\Domain\Ssh\ProcessSshCommandRunner;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
@@ -104,6 +105,62 @@ class SshExecutionAbstractionTest extends TestCase
             $this->assertSame(ServerAction::STATUS_FAILED, $action->status);
             $this->assertSame('The assigned SSH private key file does not exist.', $action->error_text);
         }
+    }
+
+    public function test_execution_service_marks_transient_bootstrap_install_failures_as_pending(): void
+    {
+        $server = $this->createServerWithSshKey(serverOverrides: [
+            'provisioning_state' => 'awaiting_ssh',
+        ]);
+
+        $service = new SshExecutionService(
+            new FakeSshCommandRunner(new SshExecutionResult(255, '', 'Connection timed out during banner exchange')),
+            app(AuditLogService::class),
+        );
+
+        $result = $service->execute(null, $server, new FakeSshCommand(
+            transportCapability: 'server_mutation',
+            actionType: 'server.install_runtime_telemetry_agent',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+
+        $this->assertFalse($result->succeeded());
+
+        $action = ServerAction::query()->sole();
+
+        $this->assertSame(ServerAction::STATUS_PENDING, $action->status);
+        $this->assertSame('Connection timed out during banner exchange', $action->error_text);
+    }
+
+    public function test_execution_service_appends_progress_output_while_commands_are_running(): void
+    {
+        $server = $this->createServerWithSshKey();
+        $service = new SshExecutionService(
+            new StreamingFakeSshCommandRunner([
+                ['stdout', "Preparing installer...\n"],
+                ['stderr', "apt mirrors not ready yet\n"],
+                ['stdout', "Retrying package cache...\n"],
+            ], new SshExecutionResult(0, "Preparing installer...\nRetrying package cache...\n", 'apt mirrors not ready yet\n')),
+            app(AuditLogService::class),
+        );
+
+        $result = $service->execute(null, $server, new FakeSshCommand(
+            transportCapability: 'server_mutation',
+            actionType: 'server.install_runtime_telemetry_agent',
+            targetType: 'server',
+            targetName: $server->slug,
+            command: ['true'],
+        ));
+
+        $this->assertTrue($result->succeeded());
+
+        $action = ServerAction::query()->sole();
+
+        $this->assertSame(ServerAction::STATUS_SUCCEEDED, $action->status);
+        $this->assertSame("Preparing installer...\nRetrying package cache...\n", $action->output_text);
+        $this->assertSame("apt mirrors not ready yet\n", $action->error_text);
     }
 
     public function test_process_runner_builds_the_expected_ssh_invocation(): void
@@ -548,6 +605,31 @@ final readonly class FakeSshCommand implements SshCommand
     public function timeoutSeconds(): int
     {
         return $this->timeoutSeconds;
+    }
+}
+
+final readonly class StreamingFakeSshCommandRunner implements SshCommandRunner, ProgressAwareSshCommandRunner
+{
+    /**
+     * @param  list<array{0:string,1:string}>  $chunks
+     */
+    public function __construct(
+        private array $chunks,
+        private SshExecutionResult $result,
+    ) {}
+
+    public function run(Server $server, SshCommand $command): SshExecutionResult
+    {
+        return $this->result;
+    }
+
+    public function runWithProgress(Server $server, SshCommand $command, callable $onProgress): SshExecutionResult
+    {
+        foreach ($this->chunks as [$stream, $chunk]) {
+            $onProgress($stream, $chunk);
+        }
+
+        return $this->result;
     }
 }
 

@@ -2744,6 +2744,45 @@ class ServerResourceTest extends TestCase
             ->assertSee('Up 22 hours');
     }
 
+    public function test_view_page_refreshes_open_action_history_details_during_live_polling(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $admin = User::factory()->admin()->create(['name' => 'Ops Admin']);
+        $server = $this->createServerWithManagedSshKey('history-live-refresh-host');
+
+        $action = ServerAction::create([
+            'server_id' => $server->id,
+            'user_id' => null,
+            'action_type' => 'server.install_runtime_telemetry_agent',
+            'target_type' => 'server',
+            'target_name' => $server->name,
+            'status' => ServerAction::STATUS_RUNNING,
+            'output_text' => 'Preparing installer...',
+            'started_at' => now()->subSeconds(10),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        $component = Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->call('openActionHistoryModal', (string) $action->id)
+            ->assertSet('selectedActionHistory.output_detail.content', 'Preparing installer...');
+
+        $action->forceFill([
+            'status' => ServerAction::STATUS_PENDING,
+            'output_text' => "Preparing installer...\nRetry scheduled.",
+            'error_text' => 'Connection timed out during banner exchange',
+            'finished_at' => now(),
+            'duration_ms' => 10000,
+        ])->save();
+
+        $component
+            ->call('refreshLiveData')
+            ->assertSet('selectedActionHistory.status_label', 'Pending')
+            ->assertSee('Retry scheduled.')
+            ->assertSee('Connection timed out during banner exchange');
+    }
+
     public function test_view_page_action_history_can_show_all_rows_and_filter_by_target(): void
     {
         Carbon::setTestNow('2026-04-06 12:00:00');

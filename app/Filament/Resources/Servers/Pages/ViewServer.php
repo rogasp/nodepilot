@@ -28,6 +28,7 @@ use App\Models\User;
 use Carbon\CarbonInterval;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
@@ -49,6 +50,8 @@ class ViewServer extends ViewRecord
 
     public bool $isContainerLogsModalOpen = false;
 
+    public string $activeTab = 'runtime';
+
     public ?string $containerLogsOutput = null;
 
     public ?string $containerLogsError = null;
@@ -56,6 +59,8 @@ class ViewServer extends ViewRecord
     public ?string $containerLogsContainerName = null;
 
     public bool $isActionHistoryModalOpen = false;
+
+    public ?int $selectedActionHistoryId = null;
 
     public ?array $selectedActionHistory = null;
 
@@ -164,6 +169,25 @@ class ViewServer extends ViewRecord
                 }),
             EditAction::make(),
         ];
+    }
+
+    public function mount(int | string $record): void
+    {
+        parent::mount($record);
+
+        $request = app(Request::class);
+        $requestedTab = trim((string) $request->query('tab', ''));
+
+        if (in_array($requestedTab, ['runtime', 'containers', 'compose', 'history', 'notes'], true)) {
+            $this->activeTab = $requestedTab;
+        }
+
+        $actionId = (int) $request->query('action', 0);
+
+        if ($actionId > 0) {
+            $this->openActionHistoryModal($actionId);
+            $this->activeTab = 'history';
+        }
     }
 
     public function runTestConnection(): void
@@ -514,34 +538,12 @@ class ViewServer extends ViewRecord
 
     public function openActionHistoryModal(int | string $actionId): void
     {
-        $action = ServerAction::query()
-            ->with('user')
-            ->whereBelongsTo($this->getRecord())
-            ->find((int) $actionId);
+        $this->activeTab = 'history';
+        $this->loadActionHistorySelection((int) $actionId);
 
-        if (! $action instanceof ServerAction) {
-            Notification::make()
-                ->title('Action details unavailable')
-                ->body('Only recent actions for this server can be viewed.')
-                ->danger()
-                ->send();
-
+        if ($this->selectedActionHistory === null) {
             return;
         }
-
-        $this->selectedActionHistory = [
-            'action_label' => $this->formatActionType($action->action_type),
-            'status_label' => str($action->status)->replace('_', ' ')->title()->value(),
-            'status_color' => $this->historyStatusColor($action->status),
-            'target' => $action->target_name,
-            'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
-            'actor' => $action->user?->name ?? 'System',
-            'started_at' => $this->formatDisplayDateTime($action->started_at, 'Not recorded'),
-            'finished_at' => $this->formatDisplayDateTime($action->finished_at, 'Still running'),
-            'duration' => $this->formatActionDuration($action),
-            'error_detail' => $this->formatActionDetail($action->error_text),
-            'output_detail' => $this->formatActionDetail($action->output_text),
-        ];
 
         $this->isActionHistoryModalOpen = true;
     }
@@ -549,6 +551,7 @@ class ViewServer extends ViewRecord
     public function closeActionHistoryModal(): void
     {
         $this->isActionHistoryModalOpen = false;
+        $this->selectedActionHistoryId = null;
         $this->selectedActionHistory = null;
     }
 
@@ -601,6 +604,10 @@ class ViewServer extends ViewRecord
     public function refreshLiveData(): void
     {
         $this->refreshRecordContext();
+
+        if ($this->isActionHistoryModalOpen && $this->selectedActionHistoryId !== null) {
+            $this->loadActionHistorySelection($this->selectedActionHistoryId, notifyIfMissing: false);
+        }
     }
 
     public function liveRefreshInterval(): string
@@ -1154,6 +1161,44 @@ class ViewServer extends ViewRecord
             ServerAction::STATUS_RUNNING => 'info',
             default => 'gray',
         };
+    }
+
+    protected function loadActionHistorySelection(int $actionId, bool $notifyIfMissing = true): void
+    {
+        $action = ServerAction::query()
+            ->with('user')
+            ->whereBelongsTo($this->getRecord())
+            ->find($actionId);
+
+        if (! $action instanceof ServerAction) {
+            $this->selectedActionHistoryId = null;
+            $this->selectedActionHistory = null;
+
+            if ($notifyIfMissing) {
+                Notification::make()
+                    ->title('Action details unavailable')
+                    ->body('Only recent actions for this server can be viewed.')
+                    ->danger()
+                    ->send();
+            }
+
+            return;
+        }
+
+        $this->selectedActionHistoryId = $action->id;
+        $this->selectedActionHistory = [
+            'action_label' => $this->formatActionType($action->action_type),
+            'status_label' => str($action->status)->replace('_', ' ')->title()->value(),
+            'status_color' => $this->historyStatusColor($action->status),
+            'target' => $action->target_name,
+            'target_type' => str($action->target_type)->replace('_', ' ')->title()->value(),
+            'actor' => $action->user?->name ?? 'System',
+            'started_at' => $this->formatDisplayDateTime($action->started_at, 'Not recorded'),
+            'finished_at' => $this->formatDisplayDateTime($action->finished_at, 'Still running'),
+            'duration' => $this->formatActionDuration($action),
+            'error_detail' => $this->formatActionDetail($action->error_text),
+            'output_detail' => $this->formatActionDetail($action->output_text),
+        ];
     }
 
     protected function formatDisplayDateTime(?CarbonInterface $dateTime, string $fallback): string

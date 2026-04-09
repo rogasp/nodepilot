@@ -235,6 +235,39 @@ The better model is:
 For the first phase with Hetzner as the only implementation, the UI can still be built with a single Hetzner-backed create flow.
 However, the page and services should already assume that provider-specific forms will exist later.
 
+## Near-Term Provider Candidates
+
+The current provider expansion path should stay deliberately narrow.
+Nodepilot should not chase every VPS vendor at once before the provider foundation is hardened.
+
+The current shortlist is:
+
+- UpCloud: first candidate after the generic provider foundation work lands
+- Linode: second candidate for full hourly-billed provisioning support
+- Contabo: manage-only candidate, where the likely model is linking and managing pre-purchased servers rather than creating them from Nodepilot
+
+Why this ordering:
+
+- UpCloud is the first preferred candidate because it fits the existing cloud-style provisioning model and is already operationally relevant.
+- Linode is also a strong hourly-billed provider, but should follow the first non-Hetzner provider implementation so the abstraction can settle.
+- Contabo should be treated differently from hourly cloud providers unless later research shows their product model fits direct create/destroy provisioning well enough.
+
+Additional hourly-billed providers worth considering later, but not yet queued as implementation priorities:
+
+- DigitalOcean
+- Vultr
+- Scaleway
+- OVHcloud Public Cloud
+
+The important rule is that the generic provider foundation must be good enough before more provider-specific issues are actively implemented.
+
+Current issue mapping:
+
+- `#62` Foundation: generalize provisioning and adoption for multiple providers
+- `#63` Add UpCloud provisioning provider support
+- `#64` Add Linode provisioning provider support
+- `#65` Add Contabo manage-only provider integration
+
 ## Failure and Idempotency Model
 
 Provisioning work is especially sensitive to partial success.

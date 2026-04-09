@@ -116,4 +116,39 @@ class AuditLogFoundationTest extends TestCase
         $this->assertNotNull($failed->duration_ms);
         $this->assertGreaterThanOrEqual(1, $failed->duration_ms);
     }
+
+    public function test_audit_log_service_can_append_output_and_mark_actions_pending(): void
+    {
+        $auditLog = app(AuditLogService::class);
+        $server = Server::create([
+            'name' => 'Pending Host',
+            'slug' => 'pending-host',
+            'host' => 'pending.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        $action = $auditLog->start(
+            user: null,
+            server: $server,
+            actionType: 'server.install_runtime_telemetry_agent',
+            targetType: 'server',
+            targetName: 'pending-host',
+        );
+
+        $auditLog->appendOutput($action, "Booting installer...\n");
+        $auditLog->appendError($action, "Connection timed out\n");
+        $pending = $auditLog->markPending($action, 'SSH retry scheduled.');
+
+        $this->assertSame(ServerAction::STATUS_PENDING, $pending->status);
+        $this->assertSame("Booting installer...\n", $pending->output_text);
+        $this->assertSame('SSH retry scheduled.', $pending->error_text);
+        $this->assertNull($pending->finished_at);
+        $this->assertNull($pending->duration_ms);
+    }
 }

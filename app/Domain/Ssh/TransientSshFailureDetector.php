@@ -11,6 +11,7 @@ final class TransientSshFailureDetector
      */
     private const TRANSIENT_PATTERNS = [
         'kex_exchange_identification',
+        'connection refused',
         'connection reset by peer',
         'connection timed out',
         'operation timed out',

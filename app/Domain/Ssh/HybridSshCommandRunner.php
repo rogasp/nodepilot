@@ -6,7 +6,7 @@ use App\Models\Server;
 use RuntimeException;
 use Throwable;
 
-class HybridSshCommandRunner implements SshCommandRunner
+class HybridSshCommandRunner implements SshCommandRunner, ProgressAwareSshCommandRunner
 {
     /**
      * @var array<string, CommandTransportDriver>
@@ -29,6 +29,19 @@ class HybridSshCommandRunner implements SshCommandRunner
 
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {
+        return $this->runAcrossDrivers($server, $command);
+    }
+
+    public function runWithProgress(Server $server, SshCommand $command, callable $onProgress): SshExecutionResult
+    {
+        return $this->runAcrossDrivers($server, $command, $onProgress);
+    }
+
+    /**
+     * @param  null|callable(string, string): void  $onProgress
+     */
+    private function runAcrossDrivers(Server $server, SshCommand $command, ?callable $onProgress = null): SshExecutionResult
+    {
         $lastFailureResult = null;
         $lastException = null;
 
@@ -40,7 +53,9 @@ class HybridSshCommandRunner implements SshCommandRunner
             }
 
             try {
-                $result = $driver->run($server, $command);
+                $result = $onProgress !== null && $driver instanceof ProgressAwareSshCommandRunner
+                    ? $driver->runWithProgress($server, $command, $onProgress)
+                    : $driver->run($server, $command);
             } catch (Throwable $throwable) {
                 $lastException = $throwable;
 

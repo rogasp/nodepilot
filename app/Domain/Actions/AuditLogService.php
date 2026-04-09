@@ -29,15 +29,39 @@ class AuditLogService
         ]);
     }
 
+    public function markRunning(ServerAction $serverAction): ServerAction
+    {
+        $serverAction->forceFill([
+            'status' => ServerAction::STATUS_RUNNING,
+            'finished_at' => null,
+            'duration_ms' => null,
+        ])->save();
+
+        return $serverAction->refresh();
+    }
+
     public function markSucceeded(ServerAction $serverAction, ?string $output = null): ServerAction
     {
         $finishedAt = now();
 
         $serverAction->forceFill([
             'status' => ServerAction::STATUS_SUCCEEDED,
-            'output_text' => $output,
+            'output_text' => $output ?? $serverAction->output_text,
             'finished_at' => $finishedAt,
             'duration_ms' => $this->durationMs($serverAction, $finishedAt),
+        ])->save();
+
+        return $serverAction->refresh();
+    }
+
+    public function markPending(ServerAction $serverAction, ?string $error = null, ?string $output = null): ServerAction
+    {
+        $serverAction->forceFill([
+            'status' => ServerAction::STATUS_PENDING,
+            'error_text' => $error ?? $serverAction->error_text,
+            'output_text' => $output ?? $serverAction->output_text,
+            'finished_at' => null,
+            'duration_ms' => null,
         ])->save();
 
         return $serverAction->refresh();
@@ -49,10 +73,37 @@ class AuditLogService
 
         $serverAction->forceFill([
             'status' => ServerAction::STATUS_FAILED,
-            'error_text' => $error,
-            'output_text' => $output,
+            'error_text' => $error ?? $serverAction->error_text,
+            'output_text' => $output ?? $serverAction->output_text,
             'finished_at' => $finishedAt,
             'duration_ms' => $this->durationMs($serverAction, $finishedAt),
+        ])->save();
+
+        return $serverAction->refresh();
+    }
+
+    public function appendOutput(ServerAction $serverAction, string $chunk): ServerAction
+    {
+        return $this->appendText($serverAction, 'output_text', $chunk);
+    }
+
+    public function appendError(ServerAction $serverAction, string $chunk): ServerAction
+    {
+        return $this->appendText($serverAction, 'error_text', $chunk);
+    }
+
+    private function appendText(ServerAction $serverAction, string $column, string $chunk): ServerAction
+    {
+        if ($chunk === '') {
+            return $serverAction;
+        }
+
+        $serverAction->refresh();
+
+        $existing = $serverAction->{$column};
+
+        $serverAction->forceFill([
+            $column => (is_string($existing) ? $existing : '').$chunk,
         ])->save();
 
         return $serverAction->refresh();

@@ -9,7 +9,50 @@
     <div
         wire:poll.visible.{{ $this->liveRefreshInterval() }}="refreshLiveData"
         class="space-y-6"
-        x-data="{ tab: 'runtime', logModalOpen: $wire.entangle('isContainerLogsModalOpen'), historyModalOpen: $wire.entangle('isActionHistoryModalOpen'), composeModalOpen: $wire.entangle('isComposeProjectModalOpen') }"
+        x-data="{
+            tab: $wire.entangle('activeTab'),
+            logModalOpen: $wire.entangle('isContainerLogsModalOpen'),
+            historyModalOpen: $wire.entangle('isActionHistoryModalOpen'),
+            composeModalOpen: $wire.entangle('isComposeProjectModalOpen'),
+            historyLogFollowTail: true,
+            historyLogBottomThreshold: 24,
+            updateHistoryLogFollowState(element) {
+                const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+                this.historyLogFollowTail = distanceFromBottom <= this.historyLogBottomThreshold;
+            },
+            scrollHistoryLogsToBottom() {
+                this.$nextTick(() => {
+                    if (!this.historyLogFollowTail) {
+                        return;
+                    }
+
+                    this.$root.querySelectorAll('[data-history-log]').forEach((element) => {
+                        element.scrollTop = element.scrollHeight;
+                    });
+                });
+            },
+            initHistoryLogAutoScroll() {
+                this.$watch('historyModalOpen', (open) => {
+                    if (open) {
+                        this.historyLogFollowTail = true;
+                        this.scrollHistoryLogsToBottom();
+                    }
+                });
+
+                const observer = new MutationObserver(() => {
+                    if (this.historyModalOpen) {
+                        this.scrollHistoryLogsToBottom();
+                    }
+                });
+
+                observer.observe(this.$root, {
+                    childList: true,
+                    subtree: true,
+                    characterData: true,
+                });
+            },
+        }"
+        x-init="initHistoryLogAutoScroll()"
     >
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
@@ -747,8 +790,13 @@
                                                         <tr>
                                                             <td class="w-44 px-4 py-3 align-top text-xs font-medium uppercase tracking-[0.16em] text-rose-700 dark:text-rose-300">{{ $section['label'] }}</td>
                                                             <td class="px-4 py-3 text-sm text-rose-900 dark:text-rose-100">
-                                                                <div class="max-h-72 overflow-auto rounded-lg bg-white/60 p-3 dark:bg-rose-950/20">
-                                                                    <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6">{{ $section['content'] }}</pre>
+                                                                <div
+                                                                    data-history-log
+                                                                    x-on:scroll="updateHistoryLogFollowState($event.currentTarget)"
+                                                                    class="max-h-72 overflow-auto rounded-lg border p-3 shadow-inner"
+                                                                    style="background-color: #000; color: #fff; border-color: rgba(255, 255, 255, 0.12);"
+                                                                >
+                                                                    <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6" style="color: #fff;">{{ $section['content'] }}</pre>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -758,8 +806,13 @@
                                             </div>
                                         </div>
                                     @else
-                                        <div class="mt-3 max-h-72 overflow-auto rounded-xl border border-rose-200/60 bg-white/70 p-3 dark:border-rose-500/20 dark:bg-rose-950/20">
-                                            <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6 text-rose-900 dark:text-rose-100">{{ $this->selectedActionHistory['error_detail']['content'] }}</pre>
+                                        <div
+                                            data-history-log
+                                            x-on:scroll="updateHistoryLogFollowState($event.currentTarget)"
+                                            class="mt-3 max-h-72 overflow-auto rounded-xl border p-3 shadow-inner"
+                                            style="background-color: #000; color: #fff; border-color: rgba(255, 255, 255, 0.12);"
+                                        >
+                                            <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6" style="color: #fff;">{{ $this->selectedActionHistory['error_detail']['content'] }}</pre>
                                         </div>
                                     @endif
                                 </div>
@@ -777,8 +830,13 @@
                                                         <tr>
                                                             <td class="w-44 px-4 py-3 align-top text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $section['label'] }}</td>
                                                             <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">
-                                                                <div class="max-h-72 overflow-auto rounded-lg bg-gray-50 p-3 dark:bg-gray-950">
-                                                                    <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6">{{ $section['content'] }}</pre>
+                                                                <div
+                                                                    data-history-log
+                                                                    x-on:scroll="updateHistoryLogFollowState($event.currentTarget)"
+                                                                    class="max-h-72 overflow-auto rounded-lg border p-3 shadow-inner"
+                                                                    style="background-color: #000; color: #fff; border-color: rgba(255, 255, 255, 0.12);"
+                                                                >
+                                                                    <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6" style="color: #fff;">{{ $section['content'] }}</pre>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -788,8 +846,13 @@
                                             </div>
                                         </div>
                                     @else
-                                        <div class="mt-3 max-h-72 overflow-auto rounded-xl border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900">
-                                            <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6 text-gray-900 dark:text-gray-100">{{ $this->selectedActionHistory['output_detail']['content'] }}</pre>
+                                        <div
+                                            data-history-log
+                                            x-on:scroll="updateHistoryLogFollowState($event.currentTarget)"
+                                            class="mt-3 max-h-72 overflow-auto rounded-xl border p-3 shadow-inner"
+                                            style="background-color: #000; color: #fff; border-color: rgba(255, 255, 255, 0.12);"
+                                        >
+                                            <pre class="min-w-max whitespace-pre font-mono text-[13px] leading-6" style="color: #fff;">{{ $this->selectedActionHistory['output_detail']['content'] }}</pre>
                                         </div>
                                     @endif
                                 </div>

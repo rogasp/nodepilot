@@ -834,14 +834,21 @@ class ProvisionHetznerServer extends Page implements HasForms
             return;
         }
 
+        $bootstrapActionId = $this->dispatchAutomaticPushAgentInstall($server);
+
         Notification::make()
             ->title('Hetzner server provisioned')
-            ->body($this->dispatchAutomaticPushAgentInstall($server)
-                ?? 'Registered in Nodepilot. Next step: wait for SSH to come up, then open the server and run Test connection.')
+            ->body($bootstrapActionId !== null
+                ? 'Registered in Nodepilot. Nodepilot queued the push-agent install and will keep the bootstrap session visible while SSH comes up.'
+                : 'Registered in Nodepilot. Next step: wait for SSH to come up, then open the server and run Test connection.')
             ->success()
             ->send();
 
-        $this->redirect(ServerResource::getUrl('view', ['record' => $server]));
+        $this->redirect(ServerResource::getUrl('view', array_filter([
+            'record' => $server,
+            'tab' => $bootstrapActionId !== null ? 'history' : null,
+            'action' => $bootstrapActionId,
+        ], fn (mixed $value): bool => $value !== null)));
     }
 
     /**
@@ -860,31 +867,45 @@ class ProvisionHetznerServer extends Page implements HasForms
         return $this->runtimeTelemetryTransport === 'push';
     }
 
-    protected function dispatchAutomaticPushAgentInstall(Server $server): ?string
+    protected function dispatchAutomaticPushAgentInstall(Server $server): ?int
     {
         if (! $this->autoInstallPushAgent || $server->runtime_telemetry_transport !== 'push') {
             return null;
         }
 
         if ($server->ssh_user !== 'root') {
-            return 'Registered in Nodepilot. Push-agent auto-install was not queued because the SSH user must be root.';
+            return null;
         }
 
         if (blank($server->runtime_telemetry_token)) {
-            return 'Registered in Nodepilot. Push-agent auto-install was not queued because the ingest token is missing.';
+            return null;
         }
 
         $user = Filament::auth()->user();
+        $auditLog = app(AuditLogService::class);
+        $bootstrapAction = $auditLog->start(
+            user: $user instanceof User ? $user : null,
+            server: $server,
+            actionType: 'server.install_runtime_telemetry_agent',
+            targetType: 'server',
+            targetName: $server->name,
+            parameters: [
+                'automatic' => true,
+                'queued_from' => 'hetzner_provision',
+                'perform_package_upgrade' => $this->autoInstallPushAgentPackageUpgrade,
+            ],
+        );
+        $auditLog->appendOutput($bootstrapAction, sprintf("[%s] Bootstrap queued. Waiting for SSH to become reachable.\n", now()->format('Y-m-d H:i:s')));
+        $auditLog->markPending($bootstrapAction);
 
         InstallRuntimeTelemetryAgentJob::dispatch(
             $server,
             $user instanceof User ? $user : null,
             $this->autoInstallPushAgentPackageUpgrade,
+            $bootstrapAction->id,
         );
 
-        return $this->autoInstallPushAgentPackageUpgrade
-            ? 'Registered in Nodepilot. Nodepilot queued the push-agent install with system package updates. SSH still needs to come up before the job can complete.'
-            : 'Registered in Nodepilot. Nodepilot queued the push-agent install. SSH still needs to come up before the job can complete.';
+        return $bootstrapAction->id;
     }
 
     protected function normalizeFilters(): void

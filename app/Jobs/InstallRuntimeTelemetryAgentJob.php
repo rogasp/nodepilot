@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\TransientSshFailureDetector;
 use App\Models\Server;
+use App\Models\ServerAction;
 use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,6 +37,7 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
         public Server $server,
         public ?User $user = null,
         public bool $performPackageUpgrade = true,
+        public ?int $serverActionId = null,
     ) {}
 
     public function handle(InstallRuntimeTelemetryAgentService $installRuntimeTelemetryAgent): void
@@ -44,16 +46,27 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
             return;
         }
 
+        $serverAction = $this->resolveServerAction();
+
+        if ($serverAction instanceof ServerAction) {
+            $serverAction = app(\App\Domain\Actions\AuditLogService::class)->markRunning($serverAction);
+            app(\App\Domain\Actions\AuditLogService::class)->appendOutput(
+                $serverAction,
+                sprintf("[%s] Bootstrap attempt %d started.\n", now()->format('Y-m-d H:i:s'), $this->attempts())
+            );
+        }
+
         try {
             $installRuntimeTelemetryAgent->execute(
                 $this->server,
                 $this->user,
                 performPackageUpgrade: $this->performPackageUpgrade,
+                serverAction: $serverAction,
             );
 
             $this->markManaged();
         } catch (Throwable $exception) {
-            $this->handleInstallFailure($exception);
+            $this->handleInstallFailure($exception, $serverAction);
         } finally {
             Cache::put(
                 (string) config('nodepilot.operations.services.queue.heartbeat_key'),
@@ -135,7 +148,7 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
             ]);
     }
 
-    private function handleInstallFailure(Throwable $exception): void
+    private function handleInstallFailure(Throwable $exception, ?ServerAction $serverAction = null): void
     {
         if ($this->job instanceof SyncJob) {
             throw $exception;
@@ -146,11 +159,13 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
                 $delay = $this->bootstrapBackoffSchedule()[$this->attempts() - 1] ?? null;
 
                 if (is_int($delay)) {
+                    $this->appendRetryNotice($serverAction, $delay, automatic: true);
                     $this->release($delay);
 
                     return;
                 }
 
+                $this->appendRetryNotice($serverAction, null, automatic: false);
                 $this->markBootstrapPending();
 
                 return;
@@ -159,6 +174,7 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
             $delay = $this->transientBackoffSchedule()[$this->attempts() - 1] ?? null;
 
             if (is_int($delay)) {
+                $this->appendRetryNotice($serverAction, $delay, automatic: true);
                 $this->release($delay);
 
                 return;
@@ -166,5 +182,34 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
         }
 
         $this->fail($exception);
+    }
+
+    private function resolveServerAction(): ?ServerAction
+    {
+        if (! is_int($this->serverActionId)) {
+            return null;
+        }
+
+        return ServerAction::query()
+            ->whereKey($this->serverActionId)
+            ->whereBelongsTo($this->server)
+            ->first();
+    }
+
+    private function appendRetryNotice(?ServerAction $serverAction, ?int $delay, bool $automatic): void
+    {
+        if (! $serverAction instanceof ServerAction) {
+            return;
+        }
+
+        $auditLog = app(\App\Domain\Actions\AuditLogService::class);
+
+        $auditLog->markPending($serverAction);
+        $auditLog->appendOutput(
+            $serverAction,
+            $automatic
+                ? sprintf("[%s] SSH not reachable yet. Retry scheduled in %d seconds.\n", now()->format('Y-m-d H:i:s'), $delay)
+                : sprintf("[%s] Automatic retries paused after %d attempts. Manual retry is required.\n", now()->format('Y-m-d H:i:s'), $this->attempts())
+        );
     }
 }

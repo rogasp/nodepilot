@@ -61,3 +61,32 @@ Keeping them separate allows Nodepilot to:
 ## Next Step
 
 The next provisioning issue should extend server inventory with provider metadata and lifecycle state, then the Hetzner driver can consume the credential resolver through the provider service layer.
+
+## Candidate Provider Credential Notes
+
+These notes are intentionally provisional.
+They exist to keep future provider work aligned with the generic credential model instead of assuming every provider will look like Hetzner.
+
+Current candidate providers:
+
+- UpCloud
+- Linode
+- Contabo
+
+Expected direction:
+
+- UpCloud should likely be modeled as a full provisioning provider with API-backed credentials and the same general bootstrap handoff shape as Hetzner.
+- Linode should likely follow the same general credential pattern as other hourly cloud providers: API-backed credentials resolved through the provider credential service.
+- Contabo may need either API-backed credentials for inventory linking or a lighter manage-only model if full remote provisioning is not a good fit.
+
+Design rule:
+
+- provider credential handling must remain capability-driven and provider-specific
+- the credential model must allow future providers to define their own secret labels, credential types, and payload mapping without editing unrelated provider code
+- manage-only providers must not be forced into the same credential or lifecycle expectations as full provisioning providers
+
+Current prioritization:
+
+- first non-Hetzner provider candidate: UpCloud
+- second full provisioning candidate: Linode
+- separate manage-only candidate: Contabo

@@ -6,8 +6,9 @@ use App\Models\Server;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Process\Process as SymfonyProcess;
 
-class ProcessSshCommandRunner implements CommandTransportDriver
+class ProcessSshCommandRunner implements CommandTransportDriver, ProgressAwareSshCommandRunner
 {
     public function __construct(
         private readonly string $sshBinary = 'ssh',
@@ -27,9 +28,28 @@ class ProcessSshCommandRunner implements CommandTransportDriver
 
     public function run(Server $server, SshCommand $command): SshExecutionResult
     {
+        return $this->runProcess($server, $command);
+    }
+
+    public function runWithProgress(Server $server, SshCommand $command, callable $onProgress): SshExecutionResult
+    {
+        return $this->runProcess($server, $command, $onProgress);
+    }
+
+    /**
+     * @param  null|callable(string, string): void  $onProgress
+     */
+    private function runProcess(Server $server, SshCommand $command, ?callable $onProgress = null): SshExecutionResult
+    {
         $process = new Process($this->buildProcessCommand($server, $command), $this->basePath());
         $process->setTimeout($command->timeoutSeconds());
-        $process->run();
+        $process->run(function (string $type, string $buffer) use ($onProgress): void {
+            if ($onProgress === null || $buffer === '') {
+                return;
+            }
+
+            $onProgress($type === SymfonyProcess::ERR ? 'stderr' : 'stdout', $buffer);
+        });
 
         return new SshExecutionResult(
             exitCode: $process->getExitCode() ?? 1,
