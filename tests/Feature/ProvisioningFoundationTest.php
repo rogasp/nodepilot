@@ -8,6 +8,7 @@ use App\Domain\Provisioning\ProviderRegistry;
 use App\Domain\Provisioning\ProvisionedServerData;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Filament\Resources\Servers\ServerResource;
 use Tests\TestCase;
 
 class ProvisioningFoundationTest extends TestCase
@@ -93,5 +94,22 @@ class ProvisioningFoundationTest extends TestCase
         $this->expectExceptionMessage('No provider definition is registered for [unknown_provider].');
 
         $manager->capabilities('unknown_provider');
+    }
+
+    public function test_provider_catalog_exposes_implemented_provider_keys_by_capability(): void
+    {
+        $catalog = app(ProviderCatalog::class);
+
+        $this->assertSame(['hetzner_cloud'], $catalog->implementedProviderKeys());
+        $this->assertSame(['hetzner_cloud'], $catalog->implementedProviderKeysSupporting('can_create'));
+        $this->assertSame(['hetzner_cloud'], $catalog->implementedProviderKeysSupporting('can_adopt'));
+    }
+
+    public function test_server_resource_maps_provider_urls_from_the_catalog_foundation(): void
+    {
+        $this->assertSame(ServerResource::getUrl('provision-hetzner'), ServerResource::provisionUrlForProvider('hetzner_cloud'));
+        $this->assertSame(ServerResource::getUrl('adopt-hetzner'), ServerResource::adoptUrlForProvider('hetzner_cloud'));
+        $this->assertNull(ServerResource::provisionUrlForProvider('upcloud'));
+        $this->assertNull(ServerResource::adoptUrlForProvider('contabo'));
     }
 }

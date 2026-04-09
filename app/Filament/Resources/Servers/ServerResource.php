@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Servers;
 
 use App\Domain\Provisioning\ProviderCatalog;
+use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
@@ -156,6 +157,44 @@ class ServerResource extends Resource
             'managed' => 'Managed',
             'failed' => 'Failed',
         ];
+    }
+
+    public static function provisionPageNameForProvider(?string $providerKey): ?string
+    {
+        return match ($providerKey) {
+            'hetzner_cloud' => 'provision-hetzner',
+            default => null,
+        };
+    }
+
+    public static function adoptPageNameForProvider(?string $providerKey): ?string
+    {
+        return match ($providerKey) {
+            'hetzner_cloud' => 'adopt-hetzner',
+            default => null,
+        };
+    }
+
+    public static function provisionUrlForProvider(?string $providerKey): ?string
+    {
+        if (! app(ProviderCatalog::class)->supports($providerKey, ProviderCapability::CAN_CREATE)) {
+            return null;
+        }
+
+        $pageName = static::provisionPageNameForProvider($providerKey);
+
+        return $pageName !== null ? static::getUrl($pageName) : null;
+    }
+
+    public static function adoptUrlForProvider(?string $providerKey): ?string
+    {
+        if (! app(ProviderCatalog::class)->supports($providerKey, ProviderCapability::CAN_ADOPT)) {
+            return null;
+        }
+
+        $pageName = static::adoptPageNameForProvider($providerKey);
+
+        return $pageName !== null ? static::getUrl($pageName) : null;
     }
 
     public static function formattedProvisioningSource(?Server $record): string

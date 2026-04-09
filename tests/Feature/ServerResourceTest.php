@@ -188,6 +188,19 @@ class ServerResourceTest extends TestCase
             ->assertDontSee('SSH key');
     }
 
+    public function test_list_page_builds_provider_actions_from_the_provider_catalog(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ListServers::class)
+            ->assertSee('Adopt Hetzner Cloud server')
+            ->assertSee('Provision Hetzner Cloud server')
+            ->assertDontSee('Adopt UpCloud server')
+            ->assertDontSee('Provision Linode server');
+    }
+
     public function test_admin_can_access_the_hetzner_provisioning_page(): void
     {
         $admin = User::factory()->admin()->create();

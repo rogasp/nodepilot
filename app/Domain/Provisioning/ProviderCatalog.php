@@ -172,4 +172,26 @@ class ProviderCatalog
 
         return (bool) ($this->definitions()[$providerKey]['implemented'] ?? false);
     }
+
+    /**
+     * @return list<string>
+     */
+    public function implementedProviderKeys(): array
+    {
+        return array_keys(array_filter(
+            $this->definitions(),
+            static fn (array $definition): bool => (bool) ($definition['implemented'] ?? false),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function implementedProviderKeysSupporting(string $capability): array
+    {
+        return array_values(array_filter(
+            $this->implementedProviderKeys(),
+            fn (string $providerKey): bool => $this->supports($providerKey, $capability),
+        ));
+    }
 }
