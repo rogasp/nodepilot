@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Domain\Provisioning\AdoptableServerData;
+use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\HetznerCloudCatalogService;
 use App\Domain\Provisioning\HetznerCloudProjectService;
+use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
@@ -909,6 +911,109 @@ class ServerResourceTest extends TestCase
         $this->assertDatabaseMissing('servers', [
             'slug' => 'np-failed-01',
         ]);
+    }
+
+    public function test_provisioning_reclassifies_location_rejection_as_stale_availability_from_the_full_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Hetzner bootstrap key',
+            'slug' => 'hetzner-bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:hetzner-bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaHetznerBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/hetzner-bootstrap',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        $catalog = \Mockery::mock(HetznerCloudCatalogService::class);
+        $availableServerTypes = [
+            [
+                'name' => 'cx22',
+                'description' => 'CX 22',
+                'cpu_type' => 'shared',
+                'category' => 'regular_purpose',
+                'architecture' => 'x86',
+                'prices' => [
+                    ['location' => 'fsn1', 'included_traffic' => 1, 'price_hourly' => ['gross' => '0.01'], 'price_monthly' => ['gross' => '7.49']],
+                ],
+            ],
+        ];
+        $catalog->shouldReceive('serverTypes')->andReturn($availableServerTypes);
+        $catalog->shouldReceive('refreshServerTypes')->twice()->andReturn($availableServerTypes, []);
+        $catalog->shouldReceive('systemImages')->andReturn([
+            [
+                'name' => 'ubuntu-24.04',
+                'description' => 'Ubuntu 24.04',
+                'os_flavor' => 'ubuntu',
+                'os_version' => '24.04',
+                'architecture' => 'x86',
+                'deprecated' => false,
+            ],
+        ]);
+        $catalog->shouldReceive('appImages')->andReturn([]);
+        $catalog->shouldReceive('networks')->andReturn([]);
+        $catalog->shouldReceive('serverTypeRow')->andReturn([
+            'name' => 'CX22',
+            'code' => 'cx22',
+            'cpu_type' => 'shared',
+            'cpu_type_label' => 'Shared resources',
+            'category' => 'regular_purpose',
+            'category_label' => 'Regular performance',
+            'architecture' => 'x86',
+            'architecture_label' => 'x86',
+            'cores' => 2,
+            'memory_gb' => 4.0,
+            'disk_gb' => 40,
+            'traffic_tb' => 20.0,
+            'price_hourly_gross' => 0.01,
+            'price_monthly_gross' => 7.49,
+            'price_location' => 'FSN1',
+        ]);
+        $catalog->shouldReceive('serverTypeDetails')->andReturn('CX22 (CX 22)');
+        $this->app->instance(HetznerCloudCatalogService::class, $catalog);
+
+        $project = \Mockery::mock(HetznerCloudProjectService::class);
+        $project->shouldReceive('ensureSshKeyExists')
+            ->once()
+            ->withArgs(fn (SshKey $selectedKey): bool => $selectedKey->is($sshKey))
+            ->andReturn(['name' => 'nodepilot-bootstrap-key']);
+        $this->app->instance(HetznerCloudProjectService::class, $project);
+
+        $manager = \Mockery::mock(ProvisioningManager::class);
+        $manager->shouldReceive('provisionServer')
+            ->once()
+            ->with('hetzner_cloud', \Mockery::on(function (array $payload): bool {
+                return ($payload['server_type'] ?? null) === 'cx22'
+                    && ($payload['location'] ?? null) === 'fsn1'
+                    && ($payload['image'] ?? null) === 'ubuntu-24.04';
+            }))
+            ->andThrow(new ProvisioningException('Hetzner Cloud provisioning failed: unsupported location for server type'));
+        $this->app->instance(ProvisioningManager::class, $manager);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ProvisionHetznerServer::class)
+            ->set('name', 'np-location-stale-01')
+            ->set('inventorySlug', 'np-location-stale-01')
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('serverType', 'cx22')
+            ->set('image', 'ubuntu-24.04')
+            ->set('location', 'fsn1')
+            ->set('sshUser', 'root')
+            ->set('runtimeTelemetryTransport', 'ssh')
+            ->call('provision')
+            ->assertHasErrors(['serverType'])
+            ->assertSet('serverType', null);
+
+        $this->assertDatabaseMissing('servers', [
+            'slug' => 'np-location-stale-01',
+        ]);
+
+        Http::assertNothingSent();
     }
 
     public function test_admin_can_adopt_an_existing_hetzner_server_from_the_full_page(): void

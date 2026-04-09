@@ -815,6 +815,21 @@ class ProvisionHetznerServer extends Page implements HasForms
                 return $server;
             });
         } catch (ProvisioningException $exception) {
+            if ($this->shouldTreatProvisioningExceptionAsStaleAvailability($exception)) {
+                app(HetznerCloudCatalogService::class)->refreshServerTypes();
+                $this->normalizeFilters();
+                $this->serverType = null;
+                $this->addError('serverType', 'The selected server type is no longer available for the current location. Refresh availability and choose again.');
+
+                Notification::make()
+                    ->title('Availability changed')
+                    ->body('Hetzner rejected the selected server type for this location. Nodepilot refreshed the availability snapshot; choose a currently supported type and try again.')
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+
             Notification::make()
                 ->title('Provisioning failed')
                 ->body($exception->getMessage())
@@ -849,6 +864,16 @@ class ProvisionHetznerServer extends Page implements HasForms
             'tab' => $bootstrapActionId !== null ? 'history' : null,
             'action' => $bootstrapActionId,
         ], fn (mixed $value): bool => $value !== null)));
+    }
+
+    protected function shouldTreatProvisioningExceptionAsStaleAvailability(ProvisioningException $exception): bool
+    {
+        $message = strtolower(trim($exception->getMessage()));
+
+        return $message !== '' && (
+            str_contains($message, 'unsupported location for server type')
+            || str_contains($message, 'server type unavailable in the selected location')
+        );
     }
 
     /**

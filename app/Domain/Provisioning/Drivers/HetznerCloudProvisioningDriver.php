@@ -10,6 +10,7 @@ use App\Domain\Provisioning\ProviderDriver;
 use App\Domain\Provisioning\ProvisionedServerData;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 class HetznerCloudProvisioningDriver implements ExistingServerAdoptionDriver, ProviderDriver
@@ -144,6 +145,11 @@ class HetznerCloudProvisioningDriver implements ExistingServerAdoptionDriver, Pr
             'start_after_create' => true,
         ], fn ($value): bool => $value !== null);
 
+        Log::info('Hetzner create server request', [
+            'provider' => $this->key(),
+            'payload' => $this->loggablePayload($payload),
+        ]);
+
         $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
             ->acceptJson()
             ->withToken($token)
@@ -151,6 +157,13 @@ class HetznerCloudProvisioningDriver implements ExistingServerAdoptionDriver, Pr
             ->post('/servers', $payload);
 
         if ($response->failed()) {
+            Log::warning('Hetzner create server failed', [
+                'provider' => $this->key(),
+                'status' => $response->status(),
+                'payload' => $this->loggablePayload($payload),
+                'response' => $this->loggableResponse($response),
+            ]);
+
             throw new ProvisioningException($this->failureMessage($response));
         }
 
@@ -229,5 +242,34 @@ class HetznerCloudProvisioningDriver implements ExistingServerAdoptionDriver, Pr
         }
 
         return sprintf('Hetzner Cloud %s failed with HTTP %d.', $action, $response->status());
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function loggablePayload(array $payload): array
+    {
+        if (array_key_exists('user_data', $payload)) {
+            $payload['user_data'] = '[redacted]';
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loggableResponse($response): array
+    {
+        $json = $response->json();
+
+        if (is_array($json)) {
+            return $json;
+        }
+
+        return [
+            'body' => $response->body(),
+        ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Domain\Provisioning\Drivers\HetznerCloudProvisioningDriver;
+use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderRegistry;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\ServerAdoptionManager;
@@ -49,7 +50,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->singleton(ProvisioningManager::class, function ($app): ProvisioningManager {
-            return new ProvisioningManager($app->make(ProviderRegistry::class));
+            return new ProvisioningManager(
+                $app->make(ProviderRegistry::class),
+                $app->make(ProviderCatalog::class),
+            );
         });
 
         $this->app->singleton(ServerAdoptionManager::class, function ($app): ServerAdoptionManager {

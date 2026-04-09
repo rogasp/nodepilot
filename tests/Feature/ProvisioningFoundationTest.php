@@ -12,6 +12,17 @@ use Tests\TestCase;
 
 class ProvisioningFoundationTest extends TestCase
 {
+    public function test_provisioning_manager_can_be_resolved_from_the_container(): void
+    {
+        $manager = app(ProvisioningManager::class);
+
+        $this->assertInstanceOf(ProvisioningManager::class, $manager);
+        $this->assertSame(
+            app(ProviderCatalog::class)->capabilities('hetzner_cloud'),
+            $manager->capabilities('hetzner_cloud'),
+        );
+    }
+
     public function test_provisioning_manager_returns_capabilities_from_the_provider_catalog(): void
     {
         $manager = new ProvisioningManager(
