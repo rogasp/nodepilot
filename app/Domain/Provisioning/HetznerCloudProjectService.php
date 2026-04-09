@@ -8,12 +8,17 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
-class HetznerCloudProjectService
+class HetznerCloudProjectService implements ProviderProjectService
 {
     public function __construct(
         private ProviderCredentialResolver $credentialResolver,
         private readonly HetznerServerLabelBuilder $labelBuilder,
     ) {}
+
+    public function key(): string
+    {
+        return 'hetzner_cloud';
+    }
 
     public function deleteServer(string $serverId): void
     {

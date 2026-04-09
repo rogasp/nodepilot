@@ -85,6 +85,14 @@ Design rule:
 - the credential model must allow future providers to define their own secret labels, credential types, and payload mapping without editing unrelated provider code
 - manage-only providers must not be forced into the same credential or lifecycle expectations as full provisioning providers
 
+The provider catalog is now the source of truth for:
+
+- provider credential types
+- operator-facing secret labels and helper text
+- payload key mapping used by the credential resolver foundation
+
+That means adding the next provider credential shape should begin in the catalog definition rather than by editing unrelated generic resource code.
+
 Current prioritization:
 
 - first non-Hetzner provider candidate: UpCloud

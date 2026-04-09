@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Servers\Pages;
 
+use App\Domain\Provisioning\ProviderCatalog;
+use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
-use App\Domain\Provisioning\HetznerCloudProjectService;
+use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Ssh\Exceptions\DockerContainerActionException;
 use App\Domain\Ssh\Exceptions\DockerContainerLogException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
@@ -93,9 +95,7 @@ class ViewServer extends ViewRecord
                 ->color('danger')
                 ->requiresConfirmation()
                 ->modalHeading('Delete local Nodepilot record')
-                ->modalDescription(fn (): string => $this->getRecord()->provisioning_source === 'hetzner_cloud'
-                    ? sprintf('Remove only the Nodepilot inventory record. The Hetzner server will not be changed. Type %s to confirm.', $this->deleteConfirmationPhrase())
-                    : sprintf('Delete this server from the Nodepilot inventory. This does not affect any external provider resources. Type %s to confirm.', $this->deleteConfirmationPhrase()))
+                ->modalDescription(fn (): string => $this->deleteLocalRecordDescription())
                 ->form([
                     $this->deleteConfirmationInput(),
                 ])
@@ -107,25 +107,23 @@ class ViewServer extends ViewRecord
 
                     $this->deleteLocalRecord();
                 }),
-            Action::make('deleteHetznerServer')
-                ->label('Delete Hetzner Server')
+            Action::make('deleteProviderServer')
+                ->label(fn (): string => sprintf('Delete %s Server', ServerResource::formattedProvisioningSource($this->getRecord())))
                 ->icon(Heroicon::OutlinedTrash)
                 ->color('danger')
                 ->requiresConfirmation()
-                ->modalHeading('Delete Hetzner server')
-                ->modalDescription(fn (): string => sprintf('Delete the linked server in Hetzner and remove this Nodepilot record. This action cannot be undone. Type %s to confirm.', $this->deleteConfirmationPhrase()))
+                ->modalHeading(fn (): string => sprintf('Delete %s server', ServerResource::formattedProvisioningSource($this->getRecord())))
+                ->modalDescription(fn (): string => $this->deleteProviderServerDescription())
                 ->form([
                     $this->deleteConfirmationInput(),
                 ])
-                ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
-                    && $this->getRecord()->provisioning_source === 'hetzner_cloud'
-                    && filled($this->getRecord()->provider_server_id))
+                ->visible(fn (): bool => $this->canDeleteProviderServer())
                 ->action(function (array $data): void {
                     if (! $this->hasValidDeleteConfirmation($data)) {
                         return;
                     }
 
-                    $this->deleteHetznerServer();
+                    $this->deleteProviderServer();
                 }),
             Action::make('viewContainerLogs')
                 ->label('Container Logs')
@@ -287,18 +285,19 @@ class ViewServer extends ViewRecord
             ->send();
     }
 
-    public function deleteHetznerServer(): void
+    public function deleteProviderServer(): void
     {
         $server = $this->getRecord();
 
         $this->authorize('delete', $server);
 
+        $providerKey = trim((string) $server->provisioning_source);
         $providerServerId = trim((string) $server->provider_server_id);
 
-        if (($server->provisioning_source ?? null) !== 'hetzner_cloud' || $providerServerId === '') {
+        if (! $this->canDeleteProviderServer() || $providerServerId === '') {
             Notification::make()
                 ->title('Delete unavailable')
-                ->body('Only Hetzner-linked servers can be deleted through this action.')
+                ->body('Only provider-linked servers with remote delete support can be deleted through this action.')
                 ->danger()
                 ->send();
 
@@ -306,10 +305,12 @@ class ViewServer extends ViewRecord
         }
 
         try {
-            app(HetznerCloudProjectService::class)->deleteServer($providerServerId);
+            app(ProviderProjectManager::class)->deleteServer($providerKey, $providerServerId);
         } catch (ProvisioningException $exception) {
+            $providerName = ServerResource::formattedProvisioningSource($server);
+
             Notification::make()
-                ->title('Hetzner deletion failed')
+                ->title(sprintf('%s deletion failed', $providerName))
                 ->body($exception->getMessage())
                 ->danger()
                 ->send();
@@ -318,12 +319,13 @@ class ViewServer extends ViewRecord
         }
 
         $serverName = $server->name;
+        $providerName = ServerResource::formattedProvisioningSource($server);
         $this->cleanupManagedKnownHosts($server);
         $server->delete();
 
         Notification::make()
-            ->title('Hetzner server deleted')
-            ->body(sprintf('Deleted %s in Hetzner and removed the local Nodepilot record.', $serverName))
+            ->title(sprintf('%s server deleted', $providerName))
+            ->body(sprintf('Deleted %s in %s and removed the local Nodepilot record.', $serverName, $providerName))
             ->success()
             ->send();
 
@@ -354,19 +356,24 @@ class ViewServer extends ViewRecord
             }
         }
 
-        if (($server->provisioning_source ?? null) === 'hetzner_cloud' && filled($server->provider_server_id)) {
+        if (($server->provisioning_source ?? 'manual') !== 'manual'
+            && filled($server->provider_server_id)
+            && app(ProviderProjectManager::class)->supports($server->provisioning_source)) {
             try {
-                app(HetznerCloudProjectService::class)->clearNodepilotLabels((string) $server->provider_server_id);
+                app(ProviderProjectManager::class)->clearNodepilotLabels((string) $server->provisioning_source, (string) $server->provider_server_id);
             } catch (ProvisioningException $exception) {
-                Log::warning('Hetzner label cleanup failed during local delete.', [
+                Log::warning('Provider label cleanup failed during local delete.', [
                     'server_id' => $server->getKey(),
+                    'provider_key' => $server->provisioning_source,
                     'provider_server_id' => $server->provider_server_id,
                     'exception_class' => $exception::class,
                     'exception_message' => $exception->getMessage(),
                 ]);
 
+                $providerName = ServerResource::formattedProvisioningSource($server);
+
                 Notification::make()
-                    ->title('Hetzner label cleanup failed [v2]')
+                    ->title(sprintf('%s label cleanup failed', $providerName))
                     ->body(sprintf('[%s] %s', class_basename($exception), $exception->getMessage()))
                     ->danger()
                     ->send();
@@ -429,6 +436,34 @@ class ViewServer extends ViewRecord
             ->send();
 
         return false;
+    }
+
+    protected function canDeleteProviderServer(): bool
+    {
+        $server = $this->getRecord();
+
+        return (Filament::auth()->user()?->can('delete', $server) ?? false)
+            && filled($server->provider_server_id)
+            && app(ProviderCatalog::class)->supports($server->provisioning_source, ProviderCapability::CAN_DELETE)
+            && app(ProviderProjectManager::class)->supports($server->provisioning_source);
+    }
+
+    protected function deleteLocalRecordDescription(): string
+    {
+        $server = $this->getRecord();
+
+        if (($server->provisioning_source ?? 'manual') !== 'manual') {
+            return sprintf('Remove only the Nodepilot inventory record. The %s server will not be changed. Type %s to confirm.', ServerResource::formattedProvisioningSource($server), $this->deleteConfirmationPhrase());
+        }
+
+        return sprintf('Delete this server from the Nodepilot inventory. This does not affect any external provider resources. Type %s to confirm.', $this->deleteConfirmationPhrase());
+    }
+
+    protected function deleteProviderServerDescription(): string
+    {
+        $providerName = ServerResource::formattedProvisioningSource($this->getRecord());
+
+        return sprintf('Delete the linked server in %s and remove this Nodepilot record. This action cannot be undone. Type %s to confirm.', $providerName, $this->deleteConfirmationPhrase());
     }
 
     protected function cleanupManagedKnownHosts(Server $server): void

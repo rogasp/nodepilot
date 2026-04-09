@@ -161,18 +161,12 @@ class ServerResource extends Resource
 
     public static function provisionPageNameForProvider(?string $providerKey): ?string
     {
-        return match ($providerKey) {
-            'hetzner_cloud' => 'provision-hetzner',
-            default => null,
-        };
+        return app(ProviderCatalog::class)->pageName($providerKey, 'provision');
     }
 
     public static function adoptPageNameForProvider(?string $providerKey): ?string
     {
-        return match ($providerKey) {
-            'hetzner_cloud' => 'adopt-hetzner',
-            default => null,
-        };
+        return app(ProviderCatalog::class)->pageName($providerKey, 'adopt');
     }
 
     public static function provisionUrlForProvider(?string $providerKey): ?string
@@ -210,13 +204,14 @@ class ServerResource extends Resource
             return 'Not set';
         }
 
-        $location = static::hetznerLocationCards()[$locationCode] ?? null;
+        $providerKey = $record?->provisioning_source;
+        $location = app(ProviderCatalog::class)->locationLabel($providerKey, $locationCode);
 
-        if ($location === null) {
+        if (! is_string($location) || $location === '') {
             return strtoupper($locationCode);
         }
 
-        return sprintf('%s (%s)', $location['label'], strtoupper($locationCode));
+        return sprintf('%s (%s)', $location, strtoupper($locationCode));
     }
 
     protected static function formattedProviderLocationWithFlag(?Server $record): HtmlString|string
@@ -245,34 +240,12 @@ class ServerResource extends Resource
             return null;
         }
 
-        return static::hetznerLocationCards()[$locationCode]['country_iso_code'] ?? null;
+        return app(ProviderCatalog::class)->locationCountryIsoCode($record?->provisioning_source, $locationCode);
     }
 
     protected static function providerLocationCode(?Server $record): ?string
     {
-        if ($record === null) {
-            return null;
-        }
-
-        $locationCode = data_get($record->provider_metadata_json, 'datacenter.location.name')
-            ?? data_get($record->provider_metadata_json, 'location.name')
-            ?? data_get($record->provider_metadata_json, 'region');
-
-        if (! is_string($locationCode) || trim($locationCode) === '') {
-            return null;
-        }
-
-        return strtolower(trim($locationCode));
-    }
-
-    protected static function hetznerLocationCards(): array
-    {
-        return [
-            'nbg1' => ['label' => 'Nuremberg, Germany', 'country_iso_code' => 'DE'],
-            'fsn1' => ['label' => 'Falkenstein, Germany', 'country_iso_code' => 'DE'],
-            'hel1' => ['label' => 'Helsinki, Finland', 'country_iso_code' => 'FI'],
-            'ash' => ['label' => 'Ashburn, VA, United States', 'country_iso_code' => 'US'],
-        ];
+        return app(ProviderCatalog::class)->locationCode($record?->provisioning_source, $record?->provider_metadata_json);
     }
 
     public static function formattedProvisioningState(?Server $record): string
@@ -295,7 +268,7 @@ class ServerResource extends Resource
 
     public static function formattedProviderStatus(?Server $record): string
     {
-        $status = data_get($record?->provider_metadata_json, 'status');
+        $status = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'status');
 
         if (! is_string($status) || trim($status) === '') {
             return 'Not available';
@@ -306,7 +279,7 @@ class ServerResource extends Resource
 
     public static function formattedProviderInstanceType(?Server $record): string
     {
-        $instanceType = data_get($record?->provider_metadata_json, 'server_type.name');
+        $instanceType = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'instance_type');
 
         if (! is_string($instanceType) || trim($instanceType) === '') {
             return 'Not available';
@@ -317,8 +290,8 @@ class ServerResource extends Resource
 
     public static function formattedProviderImage(?Server $record): string
     {
-        $imageDescription = data_get($record?->provider_metadata_json, 'image.description');
-        $imageName = data_get($record?->provider_metadata_json, 'image.name');
+        $imageDescription = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'image_description');
+        $imageName = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'image_name');
 
         if (is_string($imageDescription) && trim($imageDescription) !== '') {
             return trim($imageDescription);
@@ -333,21 +306,21 @@ class ServerResource extends Resource
 
     public static function formattedProviderPublicIpv4(?Server $record): string
     {
-        $ipv4 = data_get($record?->provider_metadata_json, 'public_net.ipv4.ip');
+        $ipv4 = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'public_ipv4');
 
         return is_string($ipv4) && trim($ipv4) !== '' ? trim($ipv4) : 'Not available';
     }
 
     public static function formattedProviderPublicIpv6(?Server $record): string
     {
-        $ipv6 = data_get($record?->provider_metadata_json, 'public_net.ipv6.ip');
+        $ipv6 = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'public_ipv6');
 
         return is_string($ipv6) && trim($ipv6) !== '' ? trim($ipv6) : 'Not available';
     }
 
     public static function formattedProviderLabels(?Server $record): string
     {
-        $labels = data_get($record?->provider_metadata_json, 'labels');
+        $labels = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'labels');
 
         if (! is_array($labels) || $labels === []) {
             return 'No provider labels stored.';

@@ -112,4 +112,23 @@ class ProvisioningFoundationTest extends TestCase
         $this->assertNull(ServerResource::provisionUrlForProvider('upcloud'));
         $this->assertNull(ServerResource::adoptUrlForProvider('contabo'));
     }
+
+    public function test_provider_catalog_exposes_provider_metadata_paths_and_location_labels(): void
+    {
+        $catalog = app(ProviderCatalog::class);
+
+        $metadata = [
+            'datacenter' => [
+                'location' => [
+                    'name' => 'fsn1',
+                ],
+            ],
+            'server_type' => ['name' => 'cx22'],
+        ];
+
+        $this->assertSame('fsn1', $catalog->locationCode('hetzner_cloud', $metadata));
+        $this->assertSame('Falkenstein, Germany', $catalog->locationLabel('hetzner_cloud', 'fsn1'));
+        $this->assertSame('DE', $catalog->locationCountryIsoCode('hetzner_cloud', 'fsn1'));
+        $this->assertSame('cx22', $catalog->metadataValue('hetzner_cloud', $metadata, 'instance_type'));
+    }
 }

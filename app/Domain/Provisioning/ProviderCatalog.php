@@ -9,7 +9,10 @@ class ProviderCatalog
      *     label:string,
      *     implemented:bool,
      *     capabilities:list<string>,
-     *     credential_types:array<string, array{label:string, secret_field_label:string, secret_helper_text:string, payload_key:string}>
+     *     credential_types:array<string, array{label:string, secret_field_label:string, secret_helper_text:string, payload_key:string}>,
+     *     page_names?:array{provision?:string, adopt?:string},
+     *     metadata_paths?:array<string, string|list<string>>,
+     *     locations?:array<string, array{label:string, country_iso_code?:string}>
      * }>
      */
     public function definitions(): array
@@ -31,6 +34,26 @@ class ProviderCatalog
                         'secret_helper_text' => 'Stored encrypted. Leave blank during edits to keep the current token.',
                         'payload_key' => 'token',
                     ],
+                ],
+                'page_names' => [
+                    'provision' => 'provision-hetzner',
+                    'adopt' => 'adopt-hetzner',
+                ],
+                'metadata_paths' => [
+                    'location_code' => ['datacenter.location.name', 'location.name', 'region'],
+                    'status' => 'status',
+                    'instance_type' => 'server_type.name',
+                    'image_description' => 'image.description',
+                    'image_name' => 'image.name',
+                    'public_ipv4' => 'public_net.ipv4.ip',
+                    'public_ipv6' => 'public_net.ipv6.ip',
+                    'labels' => 'labels',
+                ],
+                'locations' => [
+                    'nbg1' => ['label' => 'Nuremberg, Germany', 'country_iso_code' => 'DE'],
+                    'fsn1' => ['label' => 'Falkenstein, Germany', 'country_iso_code' => 'DE'],
+                    'hel1' => ['label' => 'Helsinki, Finland', 'country_iso_code' => 'FI'],
+                    'ash' => ['label' => 'Ashburn, VA, United States', 'country_iso_code' => 'US'],
                 ],
             ],
             'upcloud' => [
@@ -162,6 +185,79 @@ class ProviderCatalog
     public function supportsHourlyBilling(?string $providerKey): bool
     {
         return $this->supports($providerKey, ProviderCapability::SUPPORTS_HOURLY_BILLING);
+    }
+
+    public function pageName(?string $providerKey, string $action): ?string
+    {
+        if (! is_string($providerKey) || $providerKey === '') {
+            return null;
+        }
+
+        $pageName = $this->definitions()[$providerKey]['page_names'][$action] ?? null;
+
+        return is_string($pageName) && $pageName !== '' ? $pageName : null;
+    }
+
+    public function metadataValue(?string $providerKey, ?array $providerMetadata, string $field): mixed
+    {
+        if (! is_string($providerKey) || $providerKey === '' || ! is_array($providerMetadata)) {
+            return null;
+        }
+
+        $path = $this->definitions()[$providerKey]['metadata_paths'][$field] ?? null;
+
+        if (is_string($path) && $path !== '') {
+            return data_get($providerMetadata, $path);
+        }
+
+        if (is_array($path)) {
+            foreach ($path as $candidatePath) {
+                if (! is_string($candidatePath) || $candidatePath === '') {
+                    continue;
+                }
+
+                $value = data_get($providerMetadata, $candidatePath);
+
+                if ($value !== null && $value !== '') {
+                    return $value;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public function locationCode(?string $providerKey, ?array $providerMetadata): ?string
+    {
+        $locationCode = $this->metadataValue($providerKey, $providerMetadata, 'location_code');
+
+        if (! is_string($locationCode) || trim($locationCode) === '') {
+            return null;
+        }
+
+        return strtolower(trim($locationCode));
+    }
+
+    public function locationLabel(?string $providerKey, ?string $locationCode): ?string
+    {
+        if (! is_string($providerKey) || $providerKey === '' || ! is_string($locationCode) || $locationCode === '') {
+            return null;
+        }
+
+        $location = $this->definitions()[$providerKey]['locations'][strtolower($locationCode)] ?? null;
+
+        return is_array($location) ? ($location['label'] ?? null) : null;
+    }
+
+    public function locationCountryIsoCode(?string $providerKey, ?string $locationCode): ?string
+    {
+        if (! is_string($providerKey) || $providerKey === '' || ! is_string($locationCode) || $locationCode === '') {
+            return null;
+        }
+
+        $countryIsoCode = $this->definitions()[$providerKey]['locations'][strtolower($locationCode)]['country_iso_code'] ?? null;
+
+        return is_string($countryIsoCode) && $countryIsoCode !== '' ? $countryIsoCode : null;
     }
 
     public function isImplemented(?string $providerKey): bool

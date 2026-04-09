@@ -2244,8 +2244,8 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionExists('deleteHetznerServer')
-            ->callAction('deleteHetznerServer', data: ['confirmation' => 'wrong-name'])
+            ->assertActionExists('deleteProviderServer')
+            ->callAction('deleteProviderServer', data: ['confirmation' => 'wrong-name'])
             ->assertNoRedirect();
 
         $this->assertDatabaseHas('servers', [
@@ -2253,7 +2253,7 @@ class ServerResourceTest extends TestCase
         ]);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->callAction('deleteHetznerServer', data: ['confirmation' => $server->name])
+            ->callAction('deleteProviderServer', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
@@ -2376,7 +2376,7 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteLocalRecord')
-            ->assertActionExists('deleteHetznerServer')
+            ->assertActionExists('deleteProviderServer')
             ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
@@ -2541,7 +2541,7 @@ class ServerResourceTest extends TestCase
         ]);
     }
 
-    public function test_delete_hetzner_server_action_is_hidden_for_non_hetzner_servers(): void
+    public function test_delete_provider_server_action_is_hidden_for_non_provider_servers(): void
     {
         $admin = User::factory()->admin()->create();
 
@@ -2562,7 +2562,7 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionHidden('deleteHetznerServer');
+            ->assertActionHidden('deleteProviderServer');
     }
 
     public function test_admin_can_run_a_whitelist_based_container_action_from_the_view_page(): void

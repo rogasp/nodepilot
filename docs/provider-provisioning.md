@@ -171,6 +171,28 @@ The foundation layer should answer these questions for every provider:
 - which credential types does it expect?
 - which capability flags are valid for it?
 
+The provider catalog now also owns the shared metadata that generic flows need before a provider-specific page even exists:
+
+- provider page names for provisioning and adoption entry points
+- provider metadata paths for shared inventory rendering such as instance type, image, public IPs, labels, and status
+- provider location label and country metadata used by generic server views
+
+That keeps shared Filament resources from baking in Hetzner-specific metadata paths or route names.
+
+### Provider Project Operations
+
+Not every provider-backed operation belongs inside the provisioning driver.
+Some flows operate on already-linked remote servers from shared pages such as the server view.
+
+Nodepilot therefore separates provider project operations into a dedicated provider project manager layer.
+
+Current responsibilities include:
+
+- deleting a linked remote server when the provider supports remote delete
+- clearing Nodepilot-managed labels from a linked remote server during local-only record deletion
+
+This keeps generic server actions provider-driven instead of hard-coding Hetzner service calls into shared views.
+
 ## Lifecycle Model
 
 Provider-backed provisioning needs explicit states so operators can tell the difference between cloud success and Nodepilot readiness.
