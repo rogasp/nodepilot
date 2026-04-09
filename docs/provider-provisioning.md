@@ -149,6 +149,28 @@ Suggested normalized result shape:
 - selected instance type
 - raw provider metadata for later inspection
 
+### Provider Extension Contract
+
+When adding a provider, the foundation should now be extended in one place before UI or driver work spreads outward.
+
+The minimum contract is:
+
+1. add the provider definition to the central provider catalog
+2. declare provider capabilities explicitly
+3. declare the provider's credential types and secret payload mapping
+4. only then add the concrete provider driver and provider-specific UI flows
+
+This ordering matters because it prevents new providers from being introduced as isolated Hetzner-shaped exceptions.
+
+The foundation layer should answer these questions for every provider:
+
+- what is the operator-facing provider label?
+- is the provider already implemented or still only a planned candidate?
+- is it a full provisioning provider or a manage-only provider?
+- does it support hourly billing?
+- which credential types does it expect?
+- which capability flags are valid for it?
+
 ## Lifecycle Model
 
 Provider-backed provisioning needs explicit states so operators can tell the difference between cloud success and Nodepilot readiness.

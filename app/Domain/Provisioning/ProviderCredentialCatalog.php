@@ -4,26 +4,21 @@ namespace App\Domain\Provisioning;
 
 class ProviderCredentialCatalog
 {
-    public function providerOptions(): array
+    public function __construct(private readonly ProviderCatalog $providers) {}
+
+    public function providerOptions(bool $includeUnimplemented = false): array
     {
-        return [
-            'hetzner_cloud' => 'Hetzner Cloud',
-        ];
+        return $this->providers->providerOptions($includeUnimplemented);
     }
 
     public function providerLabel(?string $providerKey): string
     {
-        return $this->providerOptions()[$providerKey ?? ''] ?? 'Unknown provider';
+        return $this->providers->providerLabel($providerKey);
     }
 
     public function credentialTypeOptions(?string $providerKey): array
     {
-        return match ($providerKey) {
-            'hetzner_cloud' => [
-                'api_token' => 'API token',
-            ],
-            default => [],
-        };
+        return $this->providers->credentialTypeOptions($providerKey);
     }
 
     public function credentialTypeLabel(?string $providerKey, ?string $credentialType): string
@@ -33,41 +28,31 @@ class ProviderCredentialCatalog
 
     public function defaultCredentialType(?string $providerKey): ?string
     {
-        $options = $this->credentialTypeOptions($providerKey);
-
-        return array_key_first($options);
+        return $this->providers->defaultCredentialType($providerKey);
     }
 
     public function secretFieldLabel(?string $providerKey, ?string $credentialType): string
     {
-        return match ([$providerKey, $credentialType]) {
-            ['hetzner_cloud', 'api_token'] => 'Hetzner API token',
-            default => 'Secret',
-        };
+        return $this->credentialTypeDefinition($providerKey, $credentialType)['secret_field_label'] ?? 'Secret';
     }
 
     public function secretHelperText(?string $providerKey, ?string $credentialType): string
     {
-        return match ([$providerKey, $credentialType]) {
-            ['hetzner_cloud', 'api_token'] => 'Stored encrypted. Leave blank during edits to keep the current token.',
-            default => 'Stored encrypted. Leave blank during edits to keep the current secret.',
-        };
+        return $this->credentialTypeDefinition($providerKey, $credentialType)['secret_helper_text']
+            ?? 'Stored encrypted. Leave blank during edits to keep the current secret.';
     }
 
     public function payloadForSecret(?string $providerKey, ?string $credentialType, string $secret): array
     {
-        return match ([$providerKey, $credentialType]) {
-            ['hetzner_cloud', 'api_token'] => ['token' => $secret],
-            default => ['secret' => $secret],
-        };
+        $payloadKey = $this->credentialTypeDefinition($providerKey, $credentialType)['payload_key'] ?? 'secret';
+
+        return [$payloadKey => $secret];
     }
 
     public function maskedSecretSummary(?string $providerKey, ?string $credentialType, array $payload): string
     {
-        $secret = match ([$providerKey, $credentialType]) {
-            ['hetzner_cloud', 'api_token'] => $payload['token'] ?? null,
-            default => $payload['secret'] ?? null,
-        };
+        $payloadKey = $this->credentialTypeDefinition($providerKey, $credentialType)['payload_key'] ?? 'secret';
+        $secret = $payload[$payloadKey] ?? null;
 
         if (! is_string($secret) || trim($secret) === '') {
             return 'No secret configured';
@@ -76,5 +61,17 @@ class ProviderCredentialCatalog
         $suffix = substr($secret, -4);
 
         return sprintf('Configured (%s%s)', str_repeat('*', max(0, strlen($secret) - 4)), $suffix);
+    }
+
+    /**
+     * @return array{label:string, secret_field_label:string, secret_helper_text:string, payload_key:string}|null
+     */
+    private function credentialTypeDefinition(?string $providerKey, ?string $credentialType): ?array
+    {
+        if (! is_string($credentialType) || $credentialType === '') {
+            return null;
+        }
+
+        return $this->providers->credentialTypes($providerKey)[$credentialType] ?? null;
     }
 }

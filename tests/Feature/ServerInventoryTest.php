@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Servers\ServerResource;
 use App\Models\Server;
 use App\Models\SshKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -93,6 +94,17 @@ class ServerInventoryTest extends TestCase
         $this->assertSame(['mail', 'docker'], $server->tags);
         $this->assertSame('2026-04-06 10:30:00', $server->last_seen_at?->format('Y-m-d H:i:s'));
         $this->assertTrue($server->sshKey->is($sshKey));
+    }
+
+    public function test_server_resource_provisioning_source_options_include_provider_candidates(): void
+    {
+        $this->assertSame([
+            'manual' => 'Manual inventory',
+            'hetzner_cloud' => 'Hetzner Cloud',
+            'upcloud' => 'UpCloud',
+            'linode' => 'Linode',
+            'contabo' => 'Contabo',
+        ], ServerResource::provisioningSourceOptions());
     }
 }
 

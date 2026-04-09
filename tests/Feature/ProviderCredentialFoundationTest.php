@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Provisioning\ProviderCapability;
+use App\Domain\Provisioning\ProviderCatalog;
+use App\Domain\Provisioning\ProviderCredentialCatalog;
 use App\Domain\Provisioning\ProviderCredentialResolver;
 use App\Models\ProviderCredential;
 use App\Models\User;
@@ -48,6 +51,37 @@ class ProviderCredentialFoundationTest extends TestCase
         $this->assertStringNotContainsString('hcloud-secret-token', $rawStoredValue);
         $this->assertSame(['token' => 'hcloud-secret-token'], $credential->fresh()->credentials_json);
         $this->assertSame(['token' => 'hcloud-secret-token'], app(ProviderCredentialResolver::class)->credentials('hetzner_cloud'));
+    }
+
+    public function test_provider_catalog_exposes_candidate_provider_capabilities_and_modes(): void
+    {
+        $catalog = app(ProviderCatalog::class);
+
+        $this->assertSame('UpCloud', $catalog->providerLabel('upcloud'));
+        $this->assertSame('Linode', $catalog->providerLabel('linode'));
+        $this->assertSame('Contabo', $catalog->providerLabel('contabo'));
+        $this->assertFalse($catalog->isImplemented('upcloud'));
+        $this->assertTrue($catalog->supports('upcloud', ProviderCapability::CAN_CREATE));
+        $this->assertTrue($catalog->supports('linode', ProviderCapability::SUPPORTS_HOURLY_BILLING));
+        $this->assertTrue($catalog->isManageOnly('contabo'));
+        $this->assertFalse($catalog->supportsHourlyBilling('contabo'));
+    }
+
+    public function test_provider_credential_catalog_is_extensible_from_provider_definitions(): void
+    {
+        $catalog = app(ProviderCredentialCatalog::class);
+
+        $this->assertSame(['hetzner_cloud' => 'Hetzner Cloud'], $catalog->providerOptions());
+        $this->assertSame([
+            'hetzner_cloud' => 'Hetzner Cloud',
+            'upcloud' => 'UpCloud',
+            'linode' => 'Linode',
+            'contabo' => 'Contabo',
+        ], $catalog->providerOptions(includeUnimplemented: true));
+        $this->assertSame('api_access', $catalog->defaultCredentialType('upcloud'));
+        $this->assertSame('UpCloud API access secret', $catalog->secretFieldLabel('upcloud', 'api_access'));
+        $this->assertSame(['token' => 'linode-secret'], $catalog->payloadForSecret('linode', 'api_token', 'linode-secret'));
+        $this->assertSame(['secret' => 'contabo-secret'], $catalog->payloadForSecret('contabo', 'api_access', 'contabo-secret'));
     }
 
     public function test_viewer_cannot_manage_provider_credentials_but_admin_can(): void

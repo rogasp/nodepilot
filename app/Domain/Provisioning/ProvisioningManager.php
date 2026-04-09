@@ -2,9 +2,14 @@
 
 namespace App\Domain\Provisioning;
 
+use App\Domain\Provisioning\Exceptions\ProvisioningException;
+
 class ProvisioningManager
 {
-    public function __construct(private ProviderRegistry $registry) {}
+    public function __construct(
+        private ProviderRegistry $registry,
+        private ProviderCatalog $providers,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $input
@@ -19,6 +24,12 @@ class ProvisioningManager
      */
     public function capabilities(string $providerKey): array
     {
-        return $this->registry->driver($providerKey)->capabilities();
+        $capabilities = $this->providers->capabilities($providerKey);
+
+        if ($capabilities === []) {
+            throw new ProvisioningException(sprintf('No provider definition is registered for [%s].', $providerKey));
+        }
+
+        return $capabilities;
     }
 }

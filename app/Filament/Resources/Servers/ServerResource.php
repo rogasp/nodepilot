@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Servers;
 
+use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
@@ -140,10 +141,7 @@ class ServerResource extends Resource
 
     public static function provisioningSourceOptions(): array
     {
-        return [
-            'manual' => 'Manual inventory',
-            'hetzner_cloud' => 'Hetzner Cloud',
-        ];
+        return ['manual' => 'Manual inventory'] + app(ProviderCatalog::class)->providerOptions(includeUnimplemented: true);
     }
 
     public static function provisioningStateOptions(): array
