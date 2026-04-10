@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Provisioning\SyncProviderInventoryService;
+use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Models\ContainerSnapshot;
 use App\Models\DockerProject;
 use App\Models\ProviderCredential;
@@ -220,6 +221,15 @@ class ProviderInventorySyncTest extends TestCase
 
             return Http::response([], 404);
         });
+
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with('203.0.113.11');
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with('198.51.100.21');
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
 
         $hetznerSummary = app(SyncProviderInventoryService::class)->syncProvider('hetzner_cloud');
         $upcloudSummary = app(SyncProviderInventoryService::class)->syncProvider('upcloud');

@@ -164,7 +164,7 @@ class ViewServer extends ViewRecord
                     ->form([
                         $this->deleteConfirmationInput(),
                     ])
-                    ->visible(fn (): bool => $this->canDeleteProviderServer())
+                    ->visible(fn (): bool => $this->shouldDeleteProviderServer())
                     ->action(function (array $data): void {
                         if (! $this->hasValidDeleteConfirmation($data)) {
                             return;
@@ -177,8 +177,28 @@ class ViewServer extends ViewRecord
                 ->icon(Heroicon::OutlinedTrash)
                 ->button()
                 ->color('danger')
-                ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false) || $this->canDeleteProviderServer()),
-            EditAction::make(),
+                ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false) && $this->shouldShowSplitDeleteActions()),
+            Action::make('deleteRecord')
+                ->label('Delete')
+                ->icon(Heroicon::OutlinedTrash)
+                ->button()
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading('Delete local Nodepilot record')
+                ->modalDescription(fn (): string => $this->deleteLocalRecordDescription())
+                ->form([
+                    $this->deleteConfirmationInput(),
+                ])
+                ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false) && ! $this->shouldShowSplitDeleteActions())
+                ->action(function (array $data): void {
+                    if (! $this->hasValidDeleteConfirmation($data)) {
+                        return;
+                    }
+
+                    $this->deleteLocalRecord(purelyLocal: true);
+                }),
+            EditAction::make()
+                ->visible(fn (): bool => ServerResource::canEdit($this->getRecord())),
         ];
     }
 
@@ -385,14 +405,14 @@ class ViewServer extends ViewRecord
         $this->redirect(ServerResource::getUrl('index'));
     }
 
-    public function deleteLocalRecord(): void
+    public function deleteLocalRecord(bool $purelyLocal = false): void
     {
         $server = $this->getRecord();
         $user = Filament::auth()->user();
 
         $this->authorize('delete', $server);
 
-        if ($server->runtime_telemetry_transport === 'push') {
+        if (! $purelyLocal && $server->runtime_telemetry_transport === 'push') {
             try {
                 app(UninstallRuntimeTelemetryAgentService::class)->execute(
                     $server,
@@ -409,8 +429,10 @@ class ViewServer extends ViewRecord
             }
         }
 
-        if (($server->provisioning_source ?? 'manual') !== 'manual'
+        if (! $purelyLocal
+            && ($server->provisioning_source ?? 'manual') !== 'manual'
             && filled($server->provider_server_id)
+            && $server->provisioning_state !== 'deleted'
             && app(ProviderProjectManager::class)->supports($server->provisioning_source)) {
             try {
                 app(ProviderProjectManager::class)->clearNodepilotLabels((string) $server->provisioning_source, (string) $server->provider_server_id);
@@ -535,6 +557,17 @@ class ViewServer extends ViewRecord
         $providerName = ServerResource::formattedProvisioningSource($this->getRecord());
 
         return sprintf('Delete the linked server in %s and remove this Nodepilot record. This action cannot be undone. Type %s to confirm.', $providerName, $this->deleteConfirmationPhrase());
+    }
+
+    protected function shouldDeleteProviderServer(): bool
+    {
+        return $this->canDeleteProviderServer()
+            && $this->getRecord()->provisioning_state !== 'deleted';
+    }
+
+    protected function shouldShowSplitDeleteActions(): bool
+    {
+        return $this->shouldDeleteProviderServer();
     }
 
     protected function cleanupManagedKnownHosts(Server $server): void

@@ -3,12 +3,17 @@
 namespace App\Domain\Provisioning;
 
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Models\Server;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Log;
 
 class SyncProviderInventoryService
 {
-    public function __construct(private readonly ProviderProjectManager $providerProjects) {}
+    public function __construct(
+        private readonly ProviderProjectManager $providerProjects,
+        private readonly ManagedKnownHostsService $knownHosts,
+    ) {}
 
     /**
      * @return array{provider:string,updated:int,deleted:int,restored:int}
@@ -98,6 +103,8 @@ class SyncProviderInventoryService
     {
         $alreadyDeleted = $server->provisioning_state === 'deleted' && $server->is_active === false;
 
+        $this->cleanupManagedKnownHosts($server);
+
         $server->containerSnapshots()->delete();
         $server->dockerProjects()->delete();
         $server->statuses()->delete();
@@ -117,5 +124,18 @@ class SyncProviderInventoryService
         ])->save();
 
         return ! $alreadyDeleted;
+    }
+
+    private function cleanupManagedKnownHosts(Server $server): void
+    {
+        try {
+            $this->knownHosts->removeHost($server->host);
+        } catch (\RuntimeException $exception) {
+            Log::warning('Managed SSH known_hosts cleanup failed during provider inventory delete mark.', [
+                'server_id' => $server->getKey(),
+                'server_host' => $server->host,
+                'exception_message' => $exception->getMessage(),
+            ]);
+        }
     }
 }

@@ -906,7 +906,8 @@ class ServerResource extends Resource
                 ActionGroup::make([
                     ActionGroup::make([
                         ViewAction::make(),
-                        EditAction::make(),
+                        EditAction::make()
+                            ->visible(fn (Server $record): bool => static::canEdit($record)),
                     ])
                         ->label('Open')
                         ->dropdown(false),
@@ -963,7 +964,7 @@ class ServerResource extends Resource
                             ->modalHeading(fn (Server $record): string => sprintf('Delete %s server', static::formattedProvisioningSource($record)))
                             ->modalDescription(fn (Server $record): string => static::deleteProviderServerDescription($record))
                             ->form(fn (Server $record): array => [static::deleteConfirmationInput($record)])
-                            ->visible(fn (Server $record): bool => static::canDeleteProviderServerRecord($record))
+                            ->visible(fn (Server $record): bool => static::shouldDeleteProviderServerRecord($record))
                             ->action(function (Server $record, array $data): bool {
                                 if (! static::hasValidDeleteConfirmation($record, $data)) {
                                     return false;
@@ -973,7 +974,24 @@ class ServerResource extends Resource
                             }),
                     ])
                         ->label('Delete')
-                        ->dropdown(false),
+                        ->dropdown(false)
+                        ->visible(fn (Server $record): bool => static::shouldShowSplitDeleteActions($record)),
+                    Action::make('deleteRecord')
+                        ->label('Delete')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Delete local Nodepilot record')
+                        ->modalDescription(fn (Server $record): string => static::deleteLocalRecordDescription($record))
+                        ->form(fn (Server $record): array => [static::deleteConfirmationInput($record)])
+                        ->visible(fn (Server $record): bool => (Filament::auth()->user()?->can('delete', $record) ?? false) && ! static::shouldShowSplitDeleteActions($record))
+                        ->action(function (Server $record, array $data): bool {
+                            if (! static::hasValidDeleteConfirmation($record, $data)) {
+                                return false;
+                            }
+
+                            return static::deleteLocalRecordForTable($record, purelyLocal: true);
+                        }),
                 ])
                     ->hiddenLabel()
                     ->icon(Heroicon::OutlinedEllipsisVertical)
@@ -1040,6 +1058,17 @@ class ServerResource extends Resource
         return (Filament::auth()->user()?->can('delete', $record) ?? false)
             && filled($record->provider_server_id)
             && app(ProviderCatalog::class)->supports($record->provisioning_source, ProviderCapability::CAN_DELETE);
+    }
+
+    protected static function shouldDeleteProviderServerRecord(Server $record): bool
+    {
+        return static::canDeleteProviderServerRecord($record)
+            && $record->provisioning_state !== 'deleted';
+    }
+
+    protected static function shouldShowSplitDeleteActions(Server $record): bool
+    {
+        return static::shouldDeleteProviderServerRecord($record);
     }
 
     protected static function canAttemptSshActions(Server $record): bool
@@ -1172,11 +1201,11 @@ class ServerResource extends Resource
         return true;
     }
 
-    protected static function deleteLocalRecordForTable(Server $record): bool
+    protected static function deleteLocalRecordForTable(Server $record, bool $purelyLocal = false): bool
     {
         $user = Filament::auth()->user();
 
-        if ($record->runtime_telemetry_transport === 'push') {
+        if (! $purelyLocal && $record->runtime_telemetry_transport === 'push') {
             try {
                 app(\App\Domain\Ssh\UninstallRuntimeTelemetryAgentService::class)->execute(
                     $record,
@@ -1193,8 +1222,10 @@ class ServerResource extends Resource
             }
         }
 
-        if (($record->provisioning_source ?? 'manual') !== 'manual'
+        if (! $purelyLocal
+            && ($record->provisioning_source ?? 'manual') !== 'manual'
             && filled($record->provider_server_id)
+            && $record->provisioning_state !== 'deleted'
             && app(\App\Domain\Provisioning\ProviderProjectManager::class)->supports($record->provisioning_source)) {
             try {
                 app(\App\Domain\Provisioning\ProviderProjectManager::class)->clearNodepilotLabels((string) $record->provisioning_source, (string) $record->provider_server_id);
@@ -1253,6 +1284,13 @@ class ServerResource extends Resource
         return [
             //
         ];
+    }
+
+    public static function canEdit($record): bool
+    {
+        return parent::canEdit($record)
+            && $record instanceof Server
+            && $record->provisioning_state !== 'deleted';
     }
 
     public static function getPages(): array

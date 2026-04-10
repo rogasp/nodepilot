@@ -111,6 +111,56 @@ class ServerResourceTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_admin_can_edit_non_deleted_server_but_not_deleted_server(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $activeServer = Server::create([
+            'name' => 'Editable Host',
+            'slug' => 'editable-host',
+            'host' => 'editable.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'manual',
+            'provisioning_state' => 'managed',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $deletedServer = Server::create([
+            'name' => 'Deleted Host',
+            'slug' => 'deleted-host',
+            'host' => 'deleted.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => 'deleted-123',
+            'provisioning_state' => 'deleted',
+            'has_docker' => false,
+            'is_active' => false,
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $activeServer->getKey()])
+            ->assertActionExists('edit');
+
+        Livewire::test(ViewServer::class, ['record' => $deletedServer->getKey()])
+            ->assertActionHidden('edit');
+
+        Livewire::test(EditServer::class, ['record' => $activeServer->getKey()])
+            ->assertStatus(200);
+
+        Livewire::test(EditServer::class, ['record' => $deletedServer->getKey()])
+            ->assertStatus(403);
+    }
+
     public function test_list_page_shows_server_records_to_authorized_users(): void
     {
         $viewer = User::factory()->viewer()->create();
@@ -2412,8 +2462,10 @@ class ServerResourceTest extends TestCase
         $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionExists('deleteLocalRecord')
-            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
+            ->assertActionExists('deleteRecord')
+            ->assertActionHidden('deleteLocalRecord')
+            ->assertActionHidden('deleteProviderServer')
+            ->callAction('deleteRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
@@ -2421,7 +2473,7 @@ class ServerResourceTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_delete_only_the_local_record_for_a_hetzner_server(): void
+    public function test_admin_can_delete_only_the_local_record_for_a_provider_deleted_hetzner_server(): void
     {
         $admin = User::factory()->admin()->create();
 
@@ -2454,38 +2506,12 @@ class ServerResourceTest extends TestCase
                     'nodepilot-environment' => 'prod',
                 ],
             ],
+            'provisioning_state' => 'deleted',
             'has_docker' => false,
-            'is_active' => true,
+            'is_active' => false,
         ]);
 
-        Http::fake([
-            'https://api.hetzner.cloud/v1/servers/654321' => function ($request) {
-                if ($request->method() === 'GET') {
-                    return Http::response([
-                        'server' => [
-                            'id' => 654321,
-                            'name' => 'Hetzner Local Delete Host',
-                            'labels' => [
-                                'team' => 'ops',
-                                'managed-by' => 'nodepilot',
-                                'nodepilot-slug' => 'hetzner-local-delete-host',
-                                'nodepilot-environment' => 'prod',
-                            ],
-                        ],
-                    ], 200);
-                }
-
-                return Http::response([
-                    'server' => [
-                        'id' => 654321,
-                        'name' => 'Hetzner Local Delete Host',
-                        'labels' => [
-                            'team' => 'ops',
-                        ],
-                    ],
-                ], 200);
-            },
-        ]);
+        Http::fake();
 
         $this->signInToPanel($admin);
 
@@ -2496,23 +2522,20 @@ class ServerResourceTest extends TestCase
         $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionExists('deleteLocalRecord')
-            ->assertActionExists('deleteProviderServer')
-            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
+            ->assertActionExists('deleteRecord')
+            ->assertActionHidden('deleteLocalRecord')
+            ->assertActionHidden('deleteProviderServer')
+            ->callAction('deleteRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
             'id' => $server->getKey(),
         ]);
 
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/654321'
-            && $request->method() === 'PUT'
-            && $request['labels'] === [
-                'team' => 'ops',
-            ]);
+        Http::assertNothingSent();
     }
 
-    public function test_local_delete_uninstalls_the_push_agent_before_removing_the_server_record(): void
+    public function test_local_only_delete_does_not_uninstall_the_push_agent_before_removing_the_server_record(): void
     {
         $admin = User::factory()->admin()->create();
         $server = $this->createServerWithManagedSshKey('push-uninstall-delete-host');
@@ -2521,6 +2544,73 @@ class ServerResourceTest extends TestCase
             'runtime_telemetry_token' => 'push-delete-token',
             'ssh_user' => 'root',
         ])->save();
+
+        $service = \Mockery::mock(UninstallRuntimeTelemetryAgentService::class);
+        $service->shouldNotReceive('execute');
+        $this->app->instance(UninstallRuntimeTelemetryAgentService::class, $service);
+
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')
+            ->once()
+            ->with($server->host);
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteRecord')
+            ->callAction('deleteRecord', data: ['confirmation' => $server->name])
+            ->assertRedirect(ServerResource::getUrl('index'));
+
+        $this->assertDatabaseMissing('servers', [
+            'id' => $server->getKey(),
+        ]);
+    }
+
+    public function test_provider_backed_local_delete_still_uninstalls_the_push_agent(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createProviderBackedServerWithManagedSshKey('push-uninstall-provider-host', 'hetzner_cloud', '777777');
+        $server->forceFill([
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'push-delete-token',
+            'ssh_user' => 'root',
+        ])->save();
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary-push-delete',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/777777' => function ($request) {
+                if ($request->method() === 'GET') {
+                    return Http::response([
+                        'server' => [
+                            'id' => 777777,
+                            'name' => 'Push Uninstall Provider Host',
+                            'labels' => [
+                                'managed-by' => 'nodepilot',
+                                'nodepilot-slug' => 'push-uninstall-provider-host',
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'server' => [
+                        'id' => 777777,
+                        'name' => 'Push Uninstall Provider Host',
+                        'labels' => [],
+                    ],
+                ], 200);
+            },
+        ]);
 
         $service = \Mockery::mock(UninstallRuntimeTelemetryAgentService::class);
         $service->shouldReceive('execute')
@@ -2539,6 +2629,7 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertActionExists('deleteLocalRecord')
+            ->assertActionExists('deleteProviderServer')
             ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
@@ -2547,10 +2638,10 @@ class ServerResourceTest extends TestCase
         ]);
     }
 
-    public function test_local_delete_is_blocked_when_push_agent_uninstall_fails(): void
+    public function test_provider_backed_local_delete_is_blocked_when_push_agent_uninstall_fails(): void
     {
         $admin = User::factory()->admin()->create();
-        $server = $this->createServerWithManagedSshKey('push-uninstall-failure-host');
+        $server = $this->createProviderBackedServerWithManagedSshKey('push-uninstall-provider-failure-host', 'hetzner_cloud', '888888');
         $server->forceFill([
             'runtime_telemetry_transport' => 'push',
             'runtime_telemetry_token' => 'push-delete-token',
@@ -2604,8 +2695,10 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionExists('deleteLocalRecord')
-            ->callAction('deleteLocalRecord', data: ['confirmation' => $server->name])
+            ->assertActionExists('deleteRecord')
+            ->assertActionHidden('deleteLocalRecord')
+            ->assertActionHidden('deleteProviderServer')
+            ->callAction('deleteRecord', data: ['confirmation' => $server->name])
             ->assertRedirect(ServerResource::getUrl('index'));
 
         $this->assertDatabaseMissing('servers', [
@@ -2613,7 +2706,7 @@ class ServerResourceTest extends TestCase
         ]);
     }
 
-    public function test_local_delete_is_blocked_when_hetzner_label_cleanup_fails(): void
+    public function test_provider_backed_local_delete_is_blocked_when_hetzner_label_cleanup_fails(): void
     {
         $admin = User::factory()->admin()->create();
 
@@ -2683,6 +2776,8 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('deleteRecord')
+            ->assertActionHidden('deleteLocalRecord')
             ->assertActionHidden('deleteProviderServer');
     }
 
@@ -3263,6 +3358,18 @@ class ServerResourceTest extends TestCase
             'has_docker' => false,
             'is_active' => true,
         ]);
+    }
+
+    protected function createProviderBackedServerWithManagedSshKey(string $slug, string $providerKey, string $providerServerId): Server
+    {
+        $server = $this->createServerWithManagedSshKey($slug);
+
+        $server->forceFill([
+            'provisioning_source' => $providerKey,
+            'provider_server_id' => $providerServerId,
+        ])->save();
+
+        return $server->fresh();
     }
 
     protected function sampleProbeOutput(): string
