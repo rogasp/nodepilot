@@ -4,7 +4,13 @@ namespace App\Filament\Resources\Servers;
 
 use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderCapability;
+use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Ssh\SshKeyProvisioner;
+use App\Domain\Ssh\Exceptions\InstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
+use App\Domain\Ssh\Exceptions\UninstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
+use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
@@ -13,13 +19,17 @@ use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
 use App\Filament\Resources\Servers\Pages\ProvisionUpcloudServer;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
+use App\Jobs\RefreshServerStatusJob;
 use App\Models\Server;
+use App\Models\User;
 use App\Models\SshKey;
 use App\Models\ServerStatus;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -27,18 +37,21 @@ use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\Enums\Width;
 use Carbon\CarbonInterval;
 use Illuminate\Database\Eloquent\Builder;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class ServerResource extends Resource
@@ -276,6 +289,24 @@ class ServerResource extends Resource
         }
 
         return str($status)->replace('_', ' ')->title()->value();
+    }
+
+    public static function providerStatusExplanation(?Server $record): ?string
+    {
+        if ($record === null || ($record->provisioning_source ?? 'manual') === 'manual') {
+            return null;
+        }
+
+        $providerField = match ($record->provisioning_source) {
+            'hetzner_cloud' => 'status',
+            'upcloud' => 'state',
+            default => 'provider status field',
+        };
+
+        return sprintf(
+            'This is the last provider lifecycle state saved in provider metadata. It currently comes from the %s field in the provider API payload when Nodepilot stores or refreshes provider metadata. It is not a live SSH or runtime telemetry signal.',
+            $providerField,
+        );
     }
 
     public static function formattedProviderInstanceType(?Server $record): string
@@ -792,10 +823,316 @@ class ServerResource extends Resource
                 //
             ])
             ->recordActions([
-                ViewAction::make(),
-                EditAction::make(),
+                ActionGroup::make([
+                    ActionGroup::make([
+                        ViewAction::make(),
+                        EditAction::make(),
+                    ])
+                        ->label('Open')
+                        ->dropdown(false),
+                    ActionGroup::make([
+                        Action::make('viewContainerLogs')
+                            ->label('Container Logs')
+                            ->icon(Heroicon::OutlinedDocumentText)
+                            ->color('gray')
+                            ->visible(fn (Server $record): bool => ($record->has_docker === true) && (Filament::auth()->user()?->can('manageActions', $record) ?? false))
+                            ->url(fn (Server $record): string => static::getUrl('logs', ['record' => $record])),
+                        Action::make('runTestConnection')
+                            ->label('Test Connection')
+                            ->icon(Heroicon::OutlinedArrowPath)
+                            ->color('gray')
+                            ->requiresConfirmation()
+                            ->modalHeading('Test server connection')
+                            ->modalDescription('Run the read-only SSH status probe now and store a fresh snapshot.')
+                            ->visible(fn (Server $record): bool => Filament::auth()->user()?->can('manageActions', $record) ?? false)
+                            ->action(fn (Server $record): bool => static::runTestConnectionForRecord($record)),
+                        Action::make('installPushAgent')
+                            ->label('Install Push Agent')
+                            ->icon(Heroicon::OutlinedArrowDownTray)
+                            ->color('primary')
+                            ->requiresConfirmation()
+                            ->modalHeading('Install runtime telemetry push agent')
+                            ->modalDescription('Upload the bundled agent files and run the installer over SSH on the target server. This currently requires the server SSH user to be root.')
+                            ->visible(fn (Server $record): bool => ($record->runtime_telemetry_transport === 'push') && (Filament::auth()->user()?->can('manageActions', $record) ?? false))
+                            ->action(fn (Server $record): bool => static::installPushAgentForRecord($record)),
+                    ])
+                        ->label('Operations')
+                        ->dropdown(false),
+                    ActionGroup::make([
+                        Action::make('deleteLocalRecord')
+                            ->label('Delete Local Record')
+                            ->icon(Heroicon::OutlinedArchiveBoxXMark)
+                            ->color('danger')
+                            ->requiresConfirmation()
+                            ->modalHeading('Delete local Nodepilot record')
+                            ->modalDescription(fn (Server $record): string => static::deleteLocalRecordDescription($record))
+                            ->form(fn (Server $record): array => [static::deleteConfirmationInput($record)])
+                            ->visible(fn (Server $record): bool => Filament::auth()->user()?->can('delete', $record) ?? false)
+                            ->action(function (Server $record, array $data): bool {
+                                if (! static::hasValidDeleteConfirmation($record, $data)) {
+                                    return false;
+                                }
+
+                                return static::deleteLocalRecordForTable($record);
+                            }),
+                        Action::make('deleteProviderServer')
+                            ->label(fn (Server $record): string => sprintf('Delete %s Server', static::formattedProvisioningSource($record)))
+                            ->icon(Heroicon::OutlinedTrash)
+                            ->color('danger')
+                            ->requiresConfirmation()
+                            ->modalHeading(fn (Server $record): string => sprintf('Delete %s server', static::formattedProvisioningSource($record)))
+                            ->modalDescription(fn (Server $record): string => static::deleteProviderServerDescription($record))
+                            ->form(fn (Server $record): array => [static::deleteConfirmationInput($record)])
+                            ->visible(fn (Server $record): bool => static::canDeleteProviderServerRecord($record))
+                            ->action(function (Server $record, array $data): bool {
+                                if (! static::hasValidDeleteConfirmation($record, $data)) {
+                                    return false;
+                                }
+
+                                return static::deleteProviderServerForTable($record);
+                            }),
+                    ])
+                        ->label('Delete')
+                        ->dropdown(false),
+                ])
+                    ->hiddenLabel()
+                    ->icon(Heroicon::OutlinedEllipsisVertical)
+                    ->tooltip('Menu')
+                    ->button()
+                    ->color('gray')
+                    ->dropdownPlacement('bottom-end')
+                    ->dropdownWidth(Width::Small),
             ])
             ->toolbarActions([]);
+    }
+
+    protected static function deleteConfirmationPhrase(Server $record): string
+    {
+        return $record->name;
+    }
+
+    protected static function deleteConfirmationInput(Server $record): TextInput
+    {
+        return TextInput::make('confirmation')
+            ->label('Confirmation text')
+            ->required()
+            ->placeholder(static::deleteConfirmationPhrase($record))
+            ->helperText(sprintf('Type the exact server name: %s', static::deleteConfirmationPhrase($record)))
+            ->extraInputAttributes([
+                'autocapitalize' => 'off',
+                'spellcheck' => 'false',
+            ]);
+    }
+
+    protected static function hasValidDeleteConfirmation(Server $record, array $data): bool
+    {
+        $confirmation = trim((string) ($data['confirmation'] ?? ''));
+
+        if ($confirmation === static::deleteConfirmationPhrase($record)) {
+            return true;
+        }
+
+        Notification::make()
+            ->title('Confirmation text mismatch')
+            ->body(sprintf('Type the exact server name to continue: %s', static::deleteConfirmationPhrase($record)))
+            ->danger()
+            ->send();
+
+        return false;
+    }
+
+    protected static function deleteLocalRecordDescription(Server $record): string
+    {
+        if (($record->provisioning_source ?? 'manual') !== 'manual') {
+            return sprintf('Remove only the Nodepilot inventory record. The %s server will not be changed. Type %s to confirm.', static::formattedProvisioningSource($record), static::deleteConfirmationPhrase($record));
+        }
+
+        return sprintf('Delete this server from the Nodepilot inventory. This does not affect any external provider resources. Type %s to confirm.', static::deleteConfirmationPhrase($record));
+    }
+
+    protected static function deleteProviderServerDescription(Server $record): string
+    {
+        return sprintf('Delete the linked server in %s and remove this Nodepilot record. This action cannot be undone. Type %s to confirm.', static::formattedProvisioningSource($record), static::deleteConfirmationPhrase($record));
+    }
+
+    protected static function canDeleteProviderServerRecord(Server $record): bool
+    {
+        return (Filament::auth()->user()?->can('delete', $record) ?? false)
+            && filled($record->provider_server_id)
+            && app(ProviderCatalog::class)->supports($record->provisioning_source, ProviderCapability::CAN_DELETE);
+    }
+
+    protected static function runTestConnectionForRecord(Server $record): bool
+    {
+        $user = Filament::auth()->user();
+
+        try {
+            RefreshServerStatusJob::dispatchSync(
+                $record,
+                $user instanceof User ? $user : null,
+            );
+        } catch (ServerStatusCollectionException $exception) {
+            Notification::make()
+                ->title('Connection failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return false;
+        }
+
+        $record->refresh()->loadMissing('latestStatusSnapshot');
+
+        Notification::make()
+            ->title('Connection succeeded')
+            ->body(sprintf('Latest status snapshot collected at %s.', $record->latestStatusSnapshot?->collected_at?->toDateTimeString() ?? 'an unknown time'))
+            ->success()
+            ->send();
+
+        return true;
+    }
+
+    protected static function installPushAgentForRecord(Server $record): bool
+    {
+        $user = Filament::auth()->user();
+
+        try {
+            $result = app(InstallRuntimeTelemetryAgentService::class)->execute(
+                $record,
+                $user instanceof User ? $user : null,
+            );
+        } catch (InstallRuntimeTelemetryAgentException $exception) {
+            Notification::make()
+                ->title('Push agent installation failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return false;
+        }
+
+        Notification::make()
+            ->title('Push agent installed')
+            ->body(trim($result->output) !== '' ? trim($result->output) : 'The runtime telemetry push agent was installed successfully.')
+            ->success()
+            ->send();
+
+        return true;
+    }
+
+    protected static function deleteProviderServerForTable(Server $record): bool
+    {
+        if (! static::canDeleteProviderServerRecord($record) || blank($record->provider_server_id)) {
+            Notification::make()
+                ->title('Delete unavailable')
+                ->body('Only provider-linked servers with remote delete support can be deleted through this action.')
+                ->danger()
+                ->send();
+
+            return false;
+        }
+
+        try {
+            app(\App\Domain\Provisioning\ProviderProjectManager::class)->deleteServer((string) $record->provisioning_source, (string) $record->provider_server_id);
+        } catch (ProvisioningException $exception) {
+            Notification::make()
+                ->title(sprintf('%s deletion failed', static::formattedProvisioningSource($record)))
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return false;
+        }
+
+        $serverName = $record->name;
+        $providerName = static::formattedProvisioningSource($record);
+
+        static::cleanupManagedKnownHosts($record);
+        $record->delete();
+
+        Notification::make()
+            ->title(sprintf('%s server deleted', $providerName))
+            ->body(sprintf('Deleted %s in %s and removed the local Nodepilot record.', $serverName, $providerName))
+            ->success()
+            ->send();
+
+        return true;
+    }
+
+    protected static function deleteLocalRecordForTable(Server $record): bool
+    {
+        $user = Filament::auth()->user();
+
+        if ($record->runtime_telemetry_transport === 'push') {
+            try {
+                app(\App\Domain\Ssh\UninstallRuntimeTelemetryAgentService::class)->execute(
+                    $record,
+                    $user instanceof User ? $user : null,
+                );
+            } catch (UninstallRuntimeTelemetryAgentException $exception) {
+                Notification::make()
+                    ->title('Push agent uninstall failed')
+                    ->body($exception->getMessage())
+                    ->danger()
+                    ->send();
+
+                return false;
+            }
+        }
+
+        if (($record->provisioning_source ?? 'manual') !== 'manual'
+            && filled($record->provider_server_id)
+            && app(\App\Domain\Provisioning\ProviderProjectManager::class)->supports($record->provisioning_source)) {
+            try {
+                app(\App\Domain\Provisioning\ProviderProjectManager::class)->clearNodepilotLabels((string) $record->provisioning_source, (string) $record->provider_server_id);
+            } catch (ProvisioningException $exception) {
+                Log::warning('Provider label cleanup failed during local delete.', [
+                    'server_id' => $record->getKey(),
+                    'provider_key' => $record->provisioning_source,
+                    'provider_server_id' => $record->provider_server_id,
+                    'exception_class' => $exception::class,
+                    'exception_message' => $exception->getMessage(),
+                ]);
+
+                Notification::make()
+                    ->title(sprintf('%s label cleanup failed', static::formattedProvisioningSource($record)))
+                    ->body(sprintf('[%s] %s', class_basename($exception), $exception->getMessage()))
+                    ->danger()
+                    ->send();
+
+                return false;
+            }
+        }
+
+        $serverName = $record->name;
+        $providerName = static::formattedProvisioningSource($record);
+        $isProviderBacked = ($record->provisioning_source ?? 'manual') !== 'manual';
+
+        static::cleanupManagedKnownHosts($record);
+        $record->delete();
+
+        Notification::make()
+            ->title('Local record deleted')
+            ->body($isProviderBacked
+                ? sprintf('Removed %s from Nodepilot only. The %s server was left unchanged.', $serverName, $providerName)
+                : sprintf('Removed %s from the Nodepilot inventory.', $serverName))
+            ->success()
+            ->send();
+
+        return true;
+    }
+
+    protected static function cleanupManagedKnownHosts(Server $record): void
+    {
+        try {
+            app(ManagedKnownHostsService::class)->removeHost($record->host);
+        } catch (\RuntimeException $exception) {
+            Log::warning('Managed SSH known_hosts cleanup failed during server delete.', [
+                'server_id' => $record->getKey(),
+                'server_host' => $record->host,
+                'exception_message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     public static function getRelations(): array

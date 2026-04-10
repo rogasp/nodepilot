@@ -100,7 +100,6 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertStatus(200)
             ->assertActionHidden('runTestConnection')
-            ->assertActionHidden('verifyCleanup')
             ->assertActionHidden('viewContainerLogs')
             ->assertDontSee('Actions');
 
@@ -173,16 +172,37 @@ class ServerResourceTest extends TestCase
             'is_active' => true,
         ]);
 
+        Server::create([
+            'name' => 'UpCloud Host',
+            'slug' => 'upcloud-host',
+            'host' => 'upcloud.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'upcloud',
+            'provider_server_id' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+            'provider_metadata_json' => [
+                'zone' => 'SE-STO1',
+            ],
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
         $this->signInToPanel($viewer);
 
         Livewire::test(ListServers::class)
             ->assertSee('Provider')
             ->assertSee('Location')
             ->assertSee('Hetzner Cloud')
+            ->assertSee('UpCloud')
             ->assertDontSee('+49')
             ->assertDontSee('+358')
             ->assertSee('vendor/countries/flags/de.png')
+            ->assertSee('vendor/countries/flags/se.png')
             ->assertSee('Falkenstein, Germany (FSN1)')
+            ->assertSee('Stockholm, Sweden (SE-STO1)')
             ->assertDontSee('Country')
             ->assertDontSee('SSH user')
             ->assertDontSee('SSH key');
@@ -1868,6 +1888,7 @@ class ServerResourceTest extends TestCase
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
             ->assertSee('Falkenstein, Germany (FSN1)')
             ->assertSee('Running')
+            ->assertSee('This is the last provider lifecycle state saved in provider metadata.')
             ->assertSee('CX22')
             ->assertSee('Ubuntu 24.04')
             ->assertSee('203.0.113.21')
@@ -2148,60 +2169,6 @@ class ServerResourceTest extends TestCase
         ]);
     }
 
-
-    public function test_admin_can_run_cleanup_verification_from_the_view_page(): void
-    {
-        $admin = User::factory()->admin()->create();
-        $server = $this->createServerWithManagedSshKey('cleanup-verify-host');
-
-        $this->app->instance(
-            SshCommandRunner::class,
-            new ServerResourceFakeRunner([
-                VerifyServerCleanupCommand::class => new SshExecutionResult(0, "__NODEPILOT_SECTION__:service\nOK: systemd active: nodepilot-runtime-telemetry-agent.service\n__NODEPILOT_SECTION__:summary\nCleanup verification passed.\n", ''),
-            ]),
-        );
-
-        $this->signInToPanel($admin);
-
-        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionExists('verifyCleanup')
-            ->callAction('verifyCleanup');
-
-        $this->assertDatabaseHas('server_actions', [
-            'server_id' => $server->id,
-            'user_id' => $admin->id,
-            'action_type' => 'server.verify_cleanup',
-            'status' => 'succeeded',
-        ]);
-    }
-
-    public function test_cleanup_verification_failure_is_logged_in_action_history(): void
-    {
-        $admin = User::factory()->admin()->create();
-        $server = $this->createServerWithManagedSshKey('cleanup-verify-failure-host');
-
-        $this->app->instance(
-            SshCommandRunner::class,
-            new ServerResourceFakeRunner([
-                VerifyServerCleanupCommand::class => new SshExecutionResult(1, "__NODEPILOT_SECTION__:filesystem\nFOUND: /opt/nodepilot\n__NODEPILOT_SECTION__:summary\nCleanup verification failed with 1 remaining artifact(s).\n", 'Cleanup verification found 1 remaining artifact(s).'),
-            ]),
-        );
-
-        $this->signInToPanel($admin);
-
-        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
-            ->assertActionExists('verifyCleanup')
-            ->callAction('verifyCleanup')
-            ->assertNoRedirect();
-
-        $this->assertDatabaseHas('server_actions', [
-            'server_id' => $server->id,
-            'user_id' => $admin->id,
-            'action_type' => 'server.verify_cleanup',
-            'status' => 'failed',
-            'error_text' => 'Cleanup verification found 1 remaining artifact(s).',
-        ]);
-    }
 
     public function test_admin_can_delete_a_hetzner_server_from_the_view_page(): void
     {

@@ -92,6 +92,7 @@ class ProviderCatalog
                     'fi-hel1' => ['label' => 'Helsinki, Finland', 'country_iso_code' => 'FI'],
                     'nl-ams1' => ['label' => 'Amsterdam, Netherlands', 'country_iso_code' => 'NL'],
                     'pl-waw1' => ['label' => 'Warsaw, Poland', 'country_iso_code' => 'PL'],
+                    'se-sto1' => ['label' => 'Stockholm, Sweden', 'country_iso_code' => 'SE'],
                     'sg-sin1' => ['label' => 'Singapore', 'country_iso_code' => 'SG'],
                     'uk-lon1' => ['label' => 'London, United Kingdom', 'country_iso_code' => 'GB'],
                     'us-chi1' => ['label' => 'Chicago, United States', 'country_iso_code' => 'US'],

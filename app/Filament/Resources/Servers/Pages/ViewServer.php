@@ -17,8 +17,6 @@ use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
-use App\Domain\Ssh\VerifyServerCleanupException;
-use App\Domain\Ssh\VerifyServerCleanupService;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
@@ -32,6 +30,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
@@ -89,82 +88,84 @@ class ViewServer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('deleteLocalRecord')
-                ->label('Delete Local Record')
-                ->icon(Heroicon::OutlinedArchiveBoxXMark)
-                ->color('danger')
-                ->requiresConfirmation()
-                ->modalHeading('Delete local Nodepilot record')
-                ->modalDescription(fn (): string => $this->deleteLocalRecordDescription())
-                ->form([
-                    $this->deleteConfirmationInput(),
-                ])
-                ->visible(fn (): bool => Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
-                ->action(function (array $data): void {
-                    if (! $this->hasValidDeleteConfirmation($data)) {
-                        return;
-                    }
+            ActionGroup::make([
+                Action::make('runTestConnection')
+                    ->label('Test Connection')
+                    ->icon(Heroicon::OutlinedArrowPath)
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    ->modalHeading('Test server connection')
+                    ->modalDescription('Run the read-only SSH status probe now and store a fresh snapshot.')
+                    ->visible(fn (): bool => Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false)
+                    ->action(function (): void {
+                        $this->runTestConnection();
+                    }),
+                Action::make('viewContainerLogs')
+                    ->label('Container Logs')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->color('gray')
+                    ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->has_docker)
+                    ->disabled(fn (): bool => ! $this->getRecord()->containerSnapshots()->exists())
+                    ->url(fn (): string => ServerResource::getUrl('logs', ['record' => $this->getRecord()])),
+                Action::make('installPushAgent')
+                    ->label('Install Push Agent')
+                    ->icon(Heroicon::OutlinedArrowDownTray)
+                    ->color('primary')
+                    ->requiresConfirmation()
+                    ->modalHeading('Install runtime telemetry push agent')
+                    ->modalDescription('Upload the bundled agent files and run the installer over SSH on the target server. This currently requires the server SSH user to be root.')
+                    ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->runtime_telemetry_transport === 'push')
+                    ->action(function (): void {
+                        $this->installPushAgent();
+                    }),
+            ])
+                ->label('Operations')
+                ->icon(Heroicon::OutlinedEllipsisVertical)
+                ->button()
+                ->color('gray'),
+            ActionGroup::make([
+                Action::make('deleteLocalRecord')
+                    ->label('Delete Local Record')
+                    ->icon(Heroicon::OutlinedArchiveBoxXMark)
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete local Nodepilot record')
+                    ->modalDescription(fn (): string => $this->deleteLocalRecordDescription())
+                    ->form([
+                        $this->deleteConfirmationInput(),
+                    ])
+                    ->visible(fn (): bool => Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
+                    ->action(function (array $data): void {
+                        if (! $this->hasValidDeleteConfirmation($data)) {
+                            return;
+                        }
 
-                    $this->deleteLocalRecord();
-                }),
-            Action::make('deleteProviderServer')
-                ->label(fn (): string => sprintf('Delete %s Server', ServerResource::formattedProvisioningSource($this->getRecord())))
+                        $this->deleteLocalRecord();
+                    }),
+                Action::make('deleteProviderServer')
+                    ->label(fn (): string => sprintf('Delete %s Server', ServerResource::formattedProvisioningSource($this->getRecord())))
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (): string => sprintf('Delete %s server', ServerResource::formattedProvisioningSource($this->getRecord())))
+                    ->modalDescription(fn (): string => $this->deleteProviderServerDescription())
+                    ->form([
+                        $this->deleteConfirmationInput(),
+                    ])
+                    ->visible(fn (): bool => $this->canDeleteProviderServer())
+                    ->action(function (array $data): void {
+                        if (! $this->hasValidDeleteConfirmation($data)) {
+                            return;
+                        }
+
+                        $this->deleteProviderServer();
+                    }),
+            ])
+                ->label('Delete')
                 ->icon(Heroicon::OutlinedTrash)
+                ->button()
                 ->color('danger')
-                ->requiresConfirmation()
-                ->modalHeading(fn (): string => sprintf('Delete %s server', ServerResource::formattedProvisioningSource($this->getRecord())))
-                ->modalDescription(fn (): string => $this->deleteProviderServerDescription())
-                ->form([
-                    $this->deleteConfirmationInput(),
-                ])
-                ->visible(fn (): bool => $this->canDeleteProviderServer())
-                ->action(function (array $data): void {
-                    if (! $this->hasValidDeleteConfirmation($data)) {
-                        return;
-                    }
-
-                    $this->deleteProviderServer();
-                }),
-            Action::make('viewContainerLogs')
-                ->label('Container Logs')
-                ->icon(Heroicon::OutlinedDocumentText)
-                ->color('gray')
-                ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->has_docker)
-                ->disabled(fn (): bool => ! $this->getRecord()->containerSnapshots()->exists())
-                ->url(fn (): string => ServerResource::getUrl('logs', ['record' => $this->getRecord()])),
-            Action::make('runTestConnection')
-                ->label('Test Connection')
-                ->icon(Heroicon::OutlinedArrowPath)
-                ->color('gray')
-                ->requiresConfirmation()
-                ->modalHeading('Test server connection')
-                ->modalDescription('Run the read-only SSH status probe now and store a fresh snapshot.')
-                ->visible(fn (): bool => Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false)
-                ->action(function (): void {
-                    $this->runTestConnection();
-                }),
-            Action::make('verifyCleanup')
-                ->label('Verify Cleanup')
-                ->icon(Heroicon::OutlinedArrowPath)
-                ->color('gray')
-                ->requiresConfirmation()
-                ->modalHeading('Verify server cleanup')
-                ->modalDescription('Run a read-only SSH cleanup verification script and log the result in action history.')
-                ->visible(fn (): bool => Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false)
-                ->action(function (): void {
-                    $this->verifyCleanup();
-                }),
-            Action::make('installPushAgent')
-                ->label('Install Push Agent')
-                ->icon(Heroicon::OutlinedArrowDownTray)
-                ->color('primary')
-                ->requiresConfirmation()
-                ->modalHeading('Install runtime telemetry push agent')
-                ->modalDescription('Upload the bundled agent files and run the installer over SSH on the target server. This currently requires the server SSH user to be root.')
-                ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->runtime_telemetry_transport === 'push')
-                ->action(function (): void {
-                    $this->installPushAgent();
-                }),
+                ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false) || $this->canDeleteProviderServer()),
             EditAction::make(),
         ];
     }
@@ -225,35 +226,6 @@ class ViewServer extends ViewRecord
             ->send();
 
         $this->redirect(static::getResource()::getUrl('view', ['record' => $server]));
-    }
-
-    public function verifyCleanup(): void
-    {
-        $server = $this->getRecord();
-        $user = Filament::auth()->user();
-
-        $this->authorize('manageActions', $server);
-
-        try {
-            $result = app(VerifyServerCleanupService::class)->execute(
-                $server,
-                $user instanceof User ? $user : null,
-            );
-        } catch (VerifyServerCleanupException $exception) {
-            Notification::make()
-                ->title('Cleanup verification failed')
-                ->body($exception->getMessage())
-                ->danger()
-                ->send();
-
-            return;
-        }
-
-        Notification::make()
-            ->title('Cleanup verification passed')
-            ->body(trim($result->output) !== '' ? 'The server cleanup check passed. Review the latest action history entry for the full report.' : 'The server cleanup check passed.')
-            ->success()
-            ->send();
     }
 
     public function installPushAgent(): void
@@ -750,7 +722,7 @@ class ViewServer extends ViewRecord
 
         $items = [
             ['label' => 'Environment', 'value' => (string) $record->environment],
-            ['label' => 'Host', 'value' => (string) $record->host],
+            ['label' => 'Host', 'value' => (string) $record->host, 'copyable' => filled($record->host)],
             ['label' => 'SSH user', 'value' => (string) $record->ssh_user],
             ['label' => 'SSH key', 'value' => (string) ($record->sshKey?->name ?? 'No SSH key selected')],
             ['label' => 'Tags', 'value' => $tags !== [] ? implode(', ', $tags) : 'No tags assigned'],
@@ -762,13 +734,13 @@ class ViewServer extends ViewRecord
                 ...$items,
                 ['label' => 'Provisioning source', 'value' => ServerResource::formattedProvisioningSource($record)],
                 ['label' => 'Provisioning state', 'value' => ServerResource::formattedProvisioningState($record)],
-                ['label' => 'Provider server ID', 'value' => filled($record->provider_server_id) ? (string) $record->provider_server_id : 'Not set'],
+                ['label' => 'Provider server ID', 'value' => filled($record->provider_server_id) ? (string) $record->provider_server_id : 'Not set', 'copyable' => filled($record->provider_server_id)],
                 ['label' => 'Provider location', 'value' => ServerResource::formattedProviderLocation($record)],
-                ['label' => 'Provider status', 'value' => ServerResource::formattedProviderStatus($record)],
+                ['label' => 'Provider status', 'value' => ServerResource::formattedProviderStatus($record), 'hint' => ServerResource::providerStatusExplanation($record)],
                 ['label' => 'Provider server type', 'value' => ServerResource::formattedProviderInstanceType($record)],
                 ['label' => 'Provider image', 'value' => ServerResource::formattedProviderImage($record)],
-                ['label' => 'Provider public IPv4', 'value' => ServerResource::formattedProviderPublicIpv4($record)],
-                ['label' => 'Provider public IPv6', 'value' => ServerResource::formattedProviderPublicIpv6($record)],
+                ['label' => 'Provider public IPv4', 'value' => ServerResource::formattedProviderPublicIpv4($record), 'copyable' => ServerResource::formattedProviderPublicIpv4($record) !== 'Not available'],
+                ['label' => 'Provider public IPv6', 'value' => ServerResource::formattedProviderPublicIpv6($record), 'copyable' => ServerResource::formattedProviderPublicIpv6($record) !== 'Not available'],
                 ['label' => 'Provider labels', 'value' => ServerResource::formattedProviderLabels($record)],
             ];
         }

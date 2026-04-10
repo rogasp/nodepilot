@@ -68,9 +68,113 @@
 
                 <dl class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
                     @foreach ($this->getInventoryItems() as $item)
-                        <div>
+                        <div
+                            class="relative"
+                            @if (($item['copyable'] ?? false) === true)
+                                x-data="{
+                                    hovering: false,
+                                    copied: false,
+                                    copyFailed: false,
+                                    currentLabel() {
+                                        if (this.copyFailed) {
+                                            return 'Copy failed'
+                                        }
+
+                                        if (this.copied) {
+                                            return 'Copied'
+                                        }
+
+                                        return 'Copy'
+                                    },
+                                    currentClasses() {
+                                        if (this.copyFailed) {
+                                            return 'bg-rose-500 text-white'
+                                        }
+
+                                        if (this.copied) {
+                                            return 'bg-emerald-500 text-white'
+                                        }
+
+                                        return 'bg-gray-950 text-white dark:bg-white dark:text-gray-950'
+                                    },
+                                    showCopiedState() {
+                                        this.copyFailed = false
+                                        this.copied = true
+                                        setTimeout(() => this.copied = false, 1000)
+                                    },
+                                    showCopyFailedState() {
+                                        this.copied = false
+                                        this.copyFailed = true
+                                        setTimeout(() => this.copyFailed = false, 1400)
+                                    },
+                                    fallbackCopy(value) {
+                                        const textarea = document.createElement('textarea')
+                                        textarea.value = value
+                                        textarea.setAttribute('readonly', '')
+                                        textarea.style.position = 'absolute'
+                                        textarea.style.left = '-9999px'
+                                        document.body.appendChild(textarea)
+                                        textarea.select()
+
+                                        try {
+                                            const succeeded = document.execCommand('copy')
+
+                                            if (succeeded) {
+                                                this.showCopiedState()
+                                            } else {
+                                                this.showCopyFailedState()
+                                            }
+                                        } catch (_) {
+                                            this.showCopyFailedState()
+                                        } finally {
+                                            document.body.removeChild(textarea)
+                                        }
+                                    },
+                                    copy(value) {
+                                        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                                            navigator.clipboard.writeText(value)
+                                                .then(() => this.showCopiedState())
+                                                .catch(() => this.fallbackCopy(value))
+
+                                            return
+                                        }
+
+                                        this.fallbackCopy(value)
+                                    }
+                                }"
+                                x-on:mouseenter="hovering = true"
+                                x-on:mouseleave="hovering = false"
+                            @endif
+                        >
                             <dt class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $item['label'] }}</dt>
-                            <dd class="mt-2 text-sm font-medium text-gray-950 dark:text-white">{{ $item['value'] }}</dd>
+                            <dd
+                                @if (($item['copyable'] ?? false) === true)
+                                    role="button"
+                                    tabindex="0"
+                                    x-on:click="copy(@js($item['value']))"
+                                    x-on:keydown.enter.prevent="copy(@js($item['value']))"
+                                    x-on:keydown.space.prevent="copy(@js($item['value']))"
+                                    class="mt-2 min-w-0 cursor-copy break-all rounded-lg px-2 py-1 pr-16 text-sm font-medium text-gray-950 transition hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:text-white dark:hover:bg-white/5 dark:focus:bg-white/5"
+                                @else
+                                    class="mt-2 min-w-0 break-all text-sm font-medium text-gray-950 dark:text-white"
+                                @endif
+                            >{{ $item['value'] }}</dd>
+
+                            @if (($item['copyable'] ?? false) === true)
+                                <div class="pointer-events-none absolute right-0 top-5">
+                                    <div
+                                        x-show="hovering || copied || copyFailed"
+                                        x-cloak
+                                        x-text="currentLabel()"
+                                        x-bind:class="currentClasses()"
+                                        class="rounded-md px-2.5 py-1 text-xs font-semibold shadow-lg"
+                                    ></div>
+                                </div>
+                            @endif
+
+                            @if (filled($item['hint'] ?? null))
+                                <p class="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ $item['hint'] }}</p>
+                            @endif
                         </div>
                     @endforeach
                 </dl>
