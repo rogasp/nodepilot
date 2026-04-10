@@ -21,7 +21,7 @@ class UpCloudProjectService implements ProviderProjectService
     public function deleteServer(string $serverId): void
     {
         $server = $this->server($serverId);
-        $state = trim((string) ($server['state'] ?? ''));
+        $state = $this->normalizeState($server['state'] ?? '');
 
         if ($state === 'started') {
             $response = $this->client->post(sprintf('/server/%s/stop', rawurlencode($serverId)), [
@@ -35,6 +35,8 @@ class UpCloudProjectService implements ProviderProjectService
                 throw new ProvisioningException($this->failureMessage($response, 'server stop before deletion'));
             }
 
+            $this->waitUntilStopped($serverId);
+        } elseif ($state !== 'stopped') {
             $this->waitUntilStopped($serverId);
         }
 
@@ -113,17 +115,31 @@ class UpCloudProjectService implements ProviderProjectService
 
     private function waitUntilStopped(string $serverId): void
     {
-        for ($attempt = 0; $attempt < 20; $attempt++) {
-            $state = trim((string) (($this->server($serverId)['state'] ?? '')));
+        $waitSeconds = max(10, (int) config('services.upcloud.delete_wait_timeout', 120));
+        $pollIntervalMicroseconds = 2_000_000;
+        $maxAttempts = max(1, (int) ceil($waitSeconds / 2));
+        $lastState = 'unknown';
+
+        for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
+            $state = $this->normalizeState($this->server($serverId)['state'] ?? '');
+            $lastState = $state !== '' ? $state : 'unknown';
 
             if ($state === 'stopped') {
                 return;
             }
 
-            usleep(500000);
+            usleep($pollIntervalMicroseconds);
         }
 
-        throw new ProvisioningException('UpCloud server deletion requires the server to stop first, but it did not reach stopped state in time.');
+        throw new ProvisioningException(sprintf(
+            'UpCloud server deletion requires the server to stop first, but it did not reach stopped state in time. Last known state: %s.',
+            $lastState,
+        ));
+    }
+
+    private function normalizeState(mixed $state): string
+    {
+        return strtolower(trim((string) $state));
     }
 
     /**

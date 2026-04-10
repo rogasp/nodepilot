@@ -1035,6 +1035,14 @@ class ServerResource extends Resource
         try {
             app(\App\Domain\Provisioning\ProviderProjectManager::class)->deleteServer((string) $record->provisioning_source, (string) $record->provider_server_id);
         } catch (ProvisioningException $exception) {
+            Log::warning('Provider server deletion failed.', [
+                'server_id' => $record->getKey(),
+                'provider_key' => $record->provisioning_source,
+                'provider_server_id' => $record->provider_server_id,
+                'exception_class' => $exception::class,
+                'exception_message' => $exception->getMessage(),
+            ]);
+
             Notification::make()
                 ->title(sprintf('%s deletion failed', static::formattedProvisioningSource($record)))
                 ->body($exception->getMessage())

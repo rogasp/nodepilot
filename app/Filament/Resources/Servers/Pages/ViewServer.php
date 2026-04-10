@@ -281,6 +281,14 @@ class ViewServer extends ViewRecord
         } catch (ProvisioningException $exception) {
             $providerName = ServerResource::formattedProvisioningSource($server);
 
+            Log::warning('Provider server deletion failed.', [
+                'server_id' => $server->getKey(),
+                'provider_key' => $providerKey,
+                'provider_server_id' => $providerServerId,
+                'exception_class' => $exception::class,
+                'exception_message' => $exception->getMessage(),
+            ]);
+
             Notification::make()
                 ->title(sprintf('%s deletion failed', $providerName))
                 ->body($exception->getMessage())

@@ -276,6 +276,63 @@ class UpCloudProvisioningTest extends TestCase
         });
     }
 
+    public function test_upcloud_project_service_waits_for_a_server_that_is_already_shutting_down_before_deleting(): void
+    {
+        ProviderCredential::create([
+            'name' => 'UpCloud Primary',
+            'slug' => 'upcloud-primary',
+            'provider_key' => 'upcloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'upcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        config()->set('services.upcloud.delete_wait_timeout', 1);
+
+        $serverLookups = 0;
+
+        Http::fake(function (Request $request) use (&$serverLookups) {
+            if ($request->method() === 'GET' && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf') {
+                $serverLookups++;
+
+                return match ($serverLookups) {
+                    1 => Http::response([
+                        'server' => [
+                            'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                            'state' => 'maintenance',
+                        ],
+                    ], 200),
+                    2 => Http::response([
+                        'server' => [
+                            'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                            'state' => 'stopped',
+                        ],
+                    ], 200),
+                    default => Http::response([], 404),
+                };
+            }
+
+            if ($request->method() === 'DELETE' && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf?storages=1&backups=delete') {
+                return Http::response([], 204);
+            }
+
+            return Http::response([], 404);
+        });
+
+        app(UpCloudProjectService::class)->deleteServer('00c78863-db86-44ea-af70-d6edc4d162bf');
+
+        Http::assertNotSent(function (Request $request): bool {
+            return $request->method() === 'POST'
+                && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/stop';
+        });
+
+        Http::assertSent(function (Request $request): bool {
+            return $request->method() === 'DELETE'
+                && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf?storages=1&backups=delete';
+        });
+    }
+
     public function test_admin_can_access_the_upcloud_provisioning_page(): void
     {
         $admin = User::factory()->admin()->create();

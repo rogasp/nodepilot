@@ -41,6 +41,8 @@ class UpCloudApiClient
     {
         return Http::baseUrl((string) config('services.upcloud.base_url', 'https://api.upcloud.com/1.3'))
             ->acceptJson()
+            ->connectTimeout((int) config('services.upcloud.connect_timeout', 10))
+            ->timeout((int) config('services.upcloud.timeout', 30))
             ->withToken($this->apiToken());
     }
 

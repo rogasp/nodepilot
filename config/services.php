@@ -41,6 +41,9 @@ return [
 
     'upcloud' => [
         'base_url' => env('UPCLOUD_BASE_URL', 'https://api.upcloud.com/1.3'),
+        'connect_timeout' => (int) env('UPCLOUD_CONNECT_TIMEOUT', 10),
+        'timeout' => (int) env('UPCLOUD_TIMEOUT', 30),
+        'delete_wait_timeout' => (int) env('UPCLOUD_DELETE_WAIT_TIMEOUT', 120),
     ],
 
 ];
