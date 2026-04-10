@@ -281,6 +281,24 @@ class RefreshServerStatusTest extends TestCase
         $job->handle($service);
     }
 
+    public function test_status_refresh_job_skips_servers_marked_as_deleted_at_the_provider(): void
+    {
+        $server = $this->createServerWithSshKey('deleted-provider-status-host');
+        $server->forceFill([
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'provisioning_state' => 'deleted',
+            'is_active' => true,
+        ])->save();
+
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldNotReceive('refresh');
+
+        $job = new RefreshServerStatusJob($server);
+
+        $job->handle($service);
+    }
+
     public function test_status_and_runtime_refresh_jobs_share_a_server_scoped_overlap_lock(): void
     {
         $server = $this->createServerWithSshKey('shared-refresh-lock-host');

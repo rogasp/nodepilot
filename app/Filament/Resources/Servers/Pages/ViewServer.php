@@ -6,6 +6,7 @@ use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\ProviderProjectManager;
+use App\Domain\Provisioning\RefreshProviderMetadataService;
 use App\Domain\Ssh\Exceptions\DockerContainerActionException;
 use App\Domain\Ssh\Exceptions\DockerContainerLogException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
@@ -96,9 +97,20 @@ class ViewServer extends ViewRecord
                     ->requiresConfirmation()
                     ->modalHeading('Test server connection')
                     ->modalDescription('Run the read-only SSH status probe now and store a fresh snapshot.')
-                    ->visible(fn (): bool => Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false)
+                    ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->canAttemptSshActions())
                     ->action(function (): void {
                         $this->runTestConnection();
+                    }),
+                Action::make('refreshProviderMetadata')
+                    ->label('Refresh Provider Metadata')
+                    ->icon(Heroicon::OutlinedCloudArrowDown)
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    ->modalHeading('Refresh provider metadata')
+                    ->modalDescription('Fetch the latest saved metadata from the infrastructure provider and update the provider inventory fields shown in Nodepilot.')
+                    ->visible(fn (): bool => $this->canRefreshProviderMetadata())
+                    ->action(function (): void {
+                        $this->refreshProviderMetadata();
                     }),
                 Action::make('viewContainerLogs')
                     ->label('Container Logs')
@@ -114,7 +126,7 @@ class ViewServer extends ViewRecord
                     ->requiresConfirmation()
                     ->modalHeading('Install runtime telemetry push agent')
                     ->modalDescription('Upload the bundled agent files and run the installer over SSH on the target server. This currently requires the server SSH user to be root.')
-                    ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->runtime_telemetry_transport === 'push')
+                    ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->runtime_telemetry_transport === 'push' && $this->canAttemptSshActions())
                     ->action(function (): void {
                         $this->installPushAgent();
                     }),
@@ -196,6 +208,16 @@ class ViewServer extends ViewRecord
 
         $this->authorize('manageActions', $server);
 
+        if (! $this->canAttemptSshActions()) {
+            Notification::make()
+                ->title('Connection refresh unavailable')
+                ->body('SSH refresh is disabled for servers marked as deleted at the provider.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         try {
             RefreshServerStatusJob::dispatchSync(
                 $server,
@@ -228,12 +250,59 @@ class ViewServer extends ViewRecord
         $this->redirect(static::getResource()::getUrl('view', ['record' => $server]));
     }
 
+    public function refreshProviderMetadata(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('manageActions', $server);
+
+        if (! $this->canRefreshProviderMetadata()) {
+            Notification::make()
+                ->title('Refresh unavailable')
+                ->body('Only provider-backed servers with a registered provider integration can refresh provider metadata.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        try {
+            app(RefreshProviderMetadataService::class)->refresh($server);
+        } catch (ProvisioningException $exception) {
+            Notification::make()
+                ->title('Provider metadata refresh failed')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->refreshRecordContext();
+
+        Notification::make()
+            ->title('Provider metadata refreshed')
+            ->body('Nodepilot fetched the latest metadata from the provider and updated the saved provider inventory fields.')
+            ->success()
+            ->send();
+    }
+
     public function installPushAgent(): void
     {
         $server = $this->getRecord();
         $user = Filament::auth()->user();
 
         $this->authorize('manageActions', $server);
+
+        if (! $this->canAttemptSshActions()) {
+            Notification::make()
+                ->title('Push agent installation unavailable')
+                ->body('SSH actions are disabled for servers marked as deleted at the provider.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         try {
             $result = app(InstallRuntimeTelemetryAgentService::class)->execute(
@@ -426,6 +495,24 @@ class ViewServer extends ViewRecord
             && filled($server->provider_server_id)
             && app(ProviderCatalog::class)->supports($server->provisioning_source, ProviderCapability::CAN_DELETE)
             && app(ProviderProjectManager::class)->supports($server->provisioning_source);
+    }
+
+    protected function canRefreshProviderMetadata(): bool
+    {
+        $server = $this->getRecord();
+
+        return (Filament::auth()->user()?->can('manageActions', $server) ?? false)
+            && filled($server->provider_server_id)
+            && ($server->provisioning_source ?? 'manual') !== 'manual'
+            && $server->provisioning_state !== 'deleted'
+            && app(ProviderProjectManager::class)->supports($server->provisioning_source);
+    }
+
+    protected function canAttemptSshActions(): bool
+    {
+        $server = $this->getRecord();
+
+        return $server->provisioning_state !== 'deleted' && $server->is_active;
     }
 
     protected function deleteLocalRecordDescription(): string
@@ -745,6 +832,7 @@ class ViewServer extends ViewRecord
                 ['label' => 'Provider server ID', 'value' => filled($record->provider_server_id) ? (string) $record->provider_server_id : 'Not set', 'copyable' => filled($record->provider_server_id)],
                 ['label' => 'Provider location', 'value' => ServerResource::formattedProviderLocation($record)],
                 ['label' => 'Provider status', 'value' => ServerResource::formattedProviderStatus($record), 'hint' => ServerResource::providerStatusExplanation($record)],
+                ['label' => 'Provider metadata refreshed', 'value' => ServerResource::formattedProviderMetadataRefreshedAt($record)],
                 ['label' => 'Provider server type', 'value' => ServerResource::formattedProviderInstanceType($record)],
                 ['label' => 'Provider image', 'value' => ServerResource::formattedProviderImage($record)],
                 ['label' => 'Provider public IPv4', 'value' => ServerResource::formattedProviderPublicIpv4($record), 'copyable' => ServerResource::formattedProviderPublicIpv4($record) !== 'Not available'],

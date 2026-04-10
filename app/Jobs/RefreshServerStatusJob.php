@@ -37,7 +37,7 @@ class RefreshServerStatusJob implements ShouldQueue, ShouldBeUnique
 
     public function handle(RefreshServerStatusService $refreshServerStatus): void
     {
-        if (! $this->server->is_active) {
+        if (! $this->server->is_active || $this->server->provisioning_state === 'deleted') {
             return;
         }
 

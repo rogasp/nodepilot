@@ -52,6 +52,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Stringable;
 use Illuminate\Support\Str;
 
 class ServerResource extends Resource
@@ -170,6 +171,7 @@ class ServerResource extends Resource
             'bootstrap_pending' => 'Bootstrap pending',
             'managed' => 'Managed',
             'failed' => 'Failed',
+            'deleted' => 'Deleted',
         ];
     }
 
@@ -291,6 +293,76 @@ class ServerResource extends Resource
         return str($status)->replace('_', ' ')->title()->value();
     }
 
+    protected static function normalizedProviderLifecycleState(?Server $record): ?string
+    {
+        $status = app(ProviderCatalog::class)->metadataValue($record?->provisioning_source, $record?->provider_metadata_json, 'status');
+
+        if (! is_string($status) || trim($status) === '') {
+            return null;
+        }
+
+        return strtolower(trim($status));
+    }
+
+    protected static function providerLifecycleIndicatorTone(?Server $record): string
+    {
+        if (($record?->provisioning_source ?? 'manual') === 'manual') {
+            return 'gray';
+        }
+
+        if (($record?->provisioning_state ?? null) === 'deleted') {
+            return 'danger';
+        }
+
+        return match (static::normalizedProviderLifecycleState($record)) {
+            'running', 'started' => 'success',
+            'deleted', 'terminated', 'destroyed' => 'danger',
+            null => 'gray',
+            default => 'warning',
+        };
+    }
+
+    protected static function providerLifecycleIndicatorClass(?Server $record): string
+    {
+        return match (static::providerLifecycleIndicatorTone($record)) {
+            'success' => 'bg-success-500',
+            'danger' => 'bg-danger-500',
+            'warning' => 'bg-warning-500',
+            default => 'bg-gray-400',
+        };
+    }
+
+    protected static function providerLifecycleIndicatorLabel(?Server $record): string
+    {
+        if (($record?->provisioning_state ?? null) === 'deleted') {
+            return 'Deleted';
+        }
+
+        $status = static::formattedProviderStatus($record);
+
+        return $status !== 'Not available' ? $status : 'Provider status unavailable';
+    }
+
+    protected static function formattedNameWithProviderIndicator(?Server $record): HtmlString|string
+    {
+        $name = trim((string) ($record?->name ?? ''));
+
+        if ($name === '') {
+            return 'Unknown';
+        }
+
+        if (($record?->provisioning_source ?? 'manual') === 'manual') {
+            return $name;
+        }
+
+        return new HtmlString(sprintf(
+            '<span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full %s" title="%s"></span><span>%s</span></span>',
+            e(static::providerLifecycleIndicatorClass($record)),
+            e(static::providerLifecycleIndicatorLabel($record)),
+            e($name),
+        ));
+    }
+
     public static function providerStatusExplanation(?Server $record): ?string
     {
         if ($record === null || ($record->provisioning_source ?? 'manual') === 'manual') {
@@ -307,6 +379,11 @@ class ServerResource extends Resource
             'This is the last provider lifecycle state saved in provider metadata. It currently comes from the %s field in the provider API payload when Nodepilot stores or refreshes provider metadata. It is not a live SSH or runtime telemetry signal.',
             $providerField,
         );
+    }
+
+    public static function formattedProviderMetadataRefreshedAt(?Server $record): string
+    {
+        return $record?->provider_metadata_refreshed_at?->toDateTimeString() ?? 'Not refreshed yet';
     }
 
     public static function formattedProviderInstanceType(?Server $record): string
@@ -785,6 +862,9 @@ class ServerResource extends Resource
             ->recordTitleAttribute('name')
             ->columns([
                 TextColumn::make('name')
+                    ->label('Name')
+                    ->html()
+                    ->state(fn (Server $record): HtmlString|string => static::formattedNameWithProviderIndicator($record))
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('host')
@@ -844,7 +924,7 @@ class ServerResource extends Resource
                             ->requiresConfirmation()
                             ->modalHeading('Test server connection')
                             ->modalDescription('Run the read-only SSH status probe now and store a fresh snapshot.')
-                            ->visible(fn (Server $record): bool => Filament::auth()->user()?->can('manageActions', $record) ?? false)
+                            ->visible(fn (Server $record): bool => (Filament::auth()->user()?->can('manageActions', $record) ?? false) && static::canAttemptSshActions($record))
                             ->action(fn (Server $record): bool => static::runTestConnectionForRecord($record)),
                         Action::make('installPushAgent')
                             ->label('Install Push Agent')
@@ -853,7 +933,7 @@ class ServerResource extends Resource
                             ->requiresConfirmation()
                             ->modalHeading('Install runtime telemetry push agent')
                             ->modalDescription('Upload the bundled agent files and run the installer over SSH on the target server. This currently requires the server SSH user to be root.')
-                            ->visible(fn (Server $record): bool => ($record->runtime_telemetry_transport === 'push') && (Filament::auth()->user()?->can('manageActions', $record) ?? false))
+                            ->visible(fn (Server $record): bool => ($record->runtime_telemetry_transport === 'push') && (Filament::auth()->user()?->can('manageActions', $record) ?? false) && static::canAttemptSshActions($record))
                             ->action(fn (Server $record): bool => static::installPushAgentForRecord($record)),
                     ])
                         ->label('Operations')
@@ -962,9 +1042,24 @@ class ServerResource extends Resource
             && app(ProviderCatalog::class)->supports($record->provisioning_source, ProviderCapability::CAN_DELETE);
     }
 
+    protected static function canAttemptSshActions(Server $record): bool
+    {
+        return $record->provisioning_state !== 'deleted' && $record->is_active;
+    }
+
     protected static function runTestConnectionForRecord(Server $record): bool
     {
         $user = Filament::auth()->user();
+
+        if (! static::canAttemptSshActions($record)) {
+            Notification::make()
+                ->title('Connection refresh unavailable')
+                ->body('SSH refresh is disabled for servers marked as deleted at the provider.')
+                ->danger()
+                ->send();
+
+            return false;
+        }
 
         try {
             RefreshServerStatusJob::dispatchSync(
@@ -995,6 +1090,16 @@ class ServerResource extends Resource
     protected static function installPushAgentForRecord(Server $record): bool
     {
         $user = Filament::auth()->user();
+
+        if (! static::canAttemptSshActions($record)) {
+            Notification::make()
+                ->title('Push agent installation unavailable')
+                ->body('SSH actions are disabled for servers marked as deleted at the provider.')
+                ->danger()
+                ->send();
+
+            return false;
+        }
 
         try {
             $result = app(InstallRuntimeTelemetryAgentService::class)->execute(

@@ -7,6 +7,7 @@ use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\HetznerCloudCatalogService;
 use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\ProvisioningManager;
+use App\Domain\Provisioning\RefreshProviderMetadataService;
 use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
@@ -206,6 +207,73 @@ class ServerResourceTest extends TestCase
             ->assertDontSee('Country')
             ->assertDontSee('SSH user')
             ->assertDontSee('SSH key');
+    }
+
+    public function test_list_page_shows_provider_lifecycle_indicator_colors(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+
+        Server::create([
+            'name' => 'Running Provider Host',
+            'slug' => 'running-provider-host',
+            'host' => 'running.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '101',
+            'provider_metadata_json' => ['status' => 'running'],
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        Server::create([
+            'name' => 'Deleted Provider Host',
+            'slug' => 'deleted-provider-host',
+            'host' => 'deleted.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'upcloud',
+            'provider_server_id' => '202',
+            'provisioning_state' => 'deleted',
+            'provider_metadata_json' => ['state' => 'stopped'],
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        Server::create([
+            'name' => 'Pending Provider Host',
+            'slug' => 'pending-provider-host',
+            'host' => 'pending.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'upcloud',
+            'provider_server_id' => '303',
+            'provider_metadata_json' => ['state' => 'maintenance'],
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ListServers::class)
+            ->assertSee('Running Provider Host')
+            ->assertSee('Deleted Provider Host')
+            ->assertSee('Pending Provider Host')
+            ->assertSee('bg-success-500')
+            ->assertSee('bg-danger-500')
+            ->assertSee('bg-warning-500')
+            ->assertSee('title="Running"', false)
+            ->assertSee('title="Deleted"', false)
+            ->assertSee('title="Maintenance"', false);
     }
 
     public function test_list_page_builds_provider_actions_from_the_provider_catalog(): void
@@ -1855,6 +1923,7 @@ class ServerResourceTest extends TestCase
             'environment' => 'prod',
             'provisioning_source' => 'hetzner_cloud',
             'provider_server_id' => '123456',
+            'provider_metadata_refreshed_at' => '2026-04-10 08:15:00',
             'provider_metadata_json' => [
                 'status' => 'running',
                 'labels' => [
@@ -1889,6 +1958,7 @@ class ServerResourceTest extends TestCase
             ->assertSee('Falkenstein, Germany (FSN1)')
             ->assertSee('Running')
             ->assertSee('This is the last provider lifecycle state saved in provider metadata.')
+            ->assertSee('2026-04-10 08:15:00')
             ->assertSee('CX22')
             ->assertSee('Ubuntu 24.04')
             ->assertSee('203.0.113.21')
@@ -1896,6 +1966,54 @@ class ServerResourceTest extends TestCase
             ->assertSee('managed-by=nodepilot')
             ->assertSee('nodepilot-environment=prod')
             ->assertSee('nodepilot-slug=provider-metadata-host');
+    }
+
+    public function test_admin_can_refresh_provider_metadata_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $server = Server::create([
+            'name' => 'Refreshable Provider Host',
+            'slug' => 'refreshable-provider-host',
+            'host' => '203.0.113.80',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'provider_metadata_json' => ['status' => 'off'],
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $service = \Mockery::mock(RefreshProviderMetadataService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->withArgs(fn (Server $record): bool => $record->is($server))
+            ->andReturnUsing(function (Server $record): array {
+                $record->forceFill([
+                    'provider_metadata_json' => ['status' => 'running'],
+                    'provider_metadata_refreshed_at' => '2026-04-10 09:30:00',
+                ])->save();
+
+                return $record->provider_metadata_json;
+            });
+        $this->app->instance(RefreshProviderMetadataService::class, $service);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('refreshProviderMetadata')
+            ->callAction('refreshProviderMetadata')
+            ->assertSee('Running')
+            ->assertSee('2026-04-10 09:30:00');
+
+        $this->assertDatabaseHas('servers', [
+            'id' => $server->getKey(),
+            'provider_metadata_refreshed_at' => '2026-04-10 09:30:00',
+        ]);
     }
 
     public function test_view_page_formats_display_times_using_the_configured_app_timezone(): void

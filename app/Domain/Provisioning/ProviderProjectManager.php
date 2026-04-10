@@ -32,6 +32,22 @@ class ProviderProjectManager
     }
 
     /**
+     * @return list<AdoptableServerData>
+     */
+    public function listServers(string $providerKey): array
+    {
+        return $this->service($providerKey)->listServers();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fetchServerMetadata(string $providerKey, string $serverId): array
+    {
+        return $this->service($providerKey)->fetchServerMetadata($serverId);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function clearNodepilotLabels(string $providerKey, string $serverId): array

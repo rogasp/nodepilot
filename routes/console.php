@@ -1,8 +1,12 @@
 <?php
 
 use App\Domain\Ssh\ProbeMeasurementService;
+use App\Domain\Provisioning\ProviderProjectManager;
+use App\Jobs\RefreshProviderMetadataJob;
 use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;
+use App\Jobs\SyncProviderInventoryJob;
+use App\Models\ProviderCredential;
 use App\Models\Server;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
@@ -113,6 +117,110 @@ Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (Cache
     return self::SUCCESS;
 })->purpose('Dispatch lightweight runtime telemetry refresh jobs for active servers');
 
+Artisan::command('nodepilot:dispatch-provider-metadata-refresh', function (CacheRepository $cache): int {
+    $cache->put(
+        (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
+        now()->toIso8601String(),
+        now()->addDay(),
+    );
+
+    $servers = Server::query()
+        ->where('is_active', true)
+        ->whereNotNull('provider_server_id')
+        ->whereNotNull('provisioning_source')
+        ->where('provisioning_source', '!=', 'manual')
+        ->orderBy('id')
+        ->get();
+
+    $dispatched = 0;
+    $skipped = 0;
+
+    $uniqueLock = new UniqueLock($cache);
+
+    foreach ($servers as $server) {
+        $job = new RefreshProviderMetadataJob($server);
+
+        if (! $cache->lock(UniqueLock::getKey($job), 1)->get()) {
+            $skipped++;
+
+            continue;
+        }
+
+        $uniqueLock->release($job);
+
+        RefreshProviderMetadataJob::dispatch($server);
+        $dispatched++;
+    }
+
+    $this->info(sprintf(
+        'Dispatched provider metadata refresh jobs for %d active server%s.',
+        $dispatched,
+        $dispatched === 1 ? '' : 's',
+    ));
+
+    if ($skipped > 0) {
+        $this->warn(sprintf(
+            'Skipped %d server%s because a provider metadata refresh job lock already exists.',
+            $skipped,
+            $skipped === 1 ? '' : 's',
+        ));
+    }
+
+    return self::SUCCESS;
+})->purpose('Dispatch provider metadata refresh jobs for provider-backed active servers');
+
+Artisan::command('nodepilot:dispatch-provider-inventory-sync', function (CacheRepository $cache, ProviderProjectManager $providerProjects): int {
+    $cache->put(
+        (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
+        now()->toIso8601String(),
+        now()->addDay(),
+    );
+
+    $providerKeys = ProviderCredential::query()
+        ->where('is_active', true)
+        ->orderBy('provider_key')
+        ->pluck('provider_key')
+        ->filter(fn (mixed $providerKey): bool => is_string($providerKey) && $providerKey !== '' && $providerProjects->supports($providerKey))
+        ->unique()
+        ->values();
+
+    $dispatched = 0;
+    $skipped = 0;
+
+    $uniqueLock = new UniqueLock($cache);
+
+    foreach ($providerKeys as $providerKey) {
+        $job = new SyncProviderInventoryJob($providerKey);
+
+        if (! $cache->lock(UniqueLock::getKey($job), 1)->get()) {
+            $skipped++;
+
+            continue;
+        }
+
+        $uniqueLock->release($job);
+
+        SyncProviderInventoryJob::dispatch($providerKey);
+        $dispatched++;
+    }
+
+    $this->info(sprintf(
+        'Dispatched provider inventory sync jobs for %d provider%s.',
+        $dispatched,
+        $dispatched === 1 ? '' : 's',
+    ));
+
+    if ($skipped > 0) {
+        $this->warn(sprintf(
+            'Skipped %d provider%s because a provider inventory sync job lock already exists.',
+            $skipped,
+            $skipped === 1 ? '' : 's',
+        ));
+    }
+
+    return self::SUCCESS;
+})->purpose('Dispatch provider inventory sync jobs for active provider credentials');
+
 Artisan::command('nodepilot:measure-probes {server : Server id or slug} {--iterations=5 : Number of samples per probe} {--with-logs : Include bounded container log measurements when possible}', function (ProbeMeasurementService $measurementService): int {
     $serverArgument = (string) $this->argument('server');
     $iterations = max(1, (int) $this->option('iterations'));
@@ -192,4 +300,12 @@ Schedule::command('nodepilot:dispatch-background-refresh')
 
 Schedule::command('nodepilot:dispatch-runtime-telemetry-refresh')
     ->everyMinute()
+    ->withoutOverlapping();
+
+Schedule::command('nodepilot:dispatch-provider-metadata-refresh')
+    ->daily()
+    ->withoutOverlapping();
+
+Schedule::command('nodepilot:dispatch-provider-inventory-sync')
+    ->everyThirtySeconds()
     ->withoutOverlapping();

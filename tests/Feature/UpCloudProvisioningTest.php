@@ -333,6 +333,49 @@ class UpCloudProvisioningTest extends TestCase
         });
     }
 
+    public function test_upcloud_project_service_normalizes_metadata_when_fetching_a_server_directly(): void
+    {
+        ProviderCredential::create([
+            'name' => 'UpCloud Primary',
+            'slug' => 'upcloud-primary',
+            'provider_key' => 'upcloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'upcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf' => Http::response([
+                'server' => [
+                    'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                    'title' => 'np-edge-01',
+                    'state' => 'started',
+                    'zone' => 'se-sto1',
+                    'plan' => '1xCPU-2GB',
+                    'labels' => [
+                        'label' => [
+                            ['key' => 'managed-by', 'value' => 'nodepilot'],
+                        ],
+                    ],
+                    'ip_addresses' => [
+                        'ip_address' => [
+                            ['access' => 'public', 'address' => '198.51.100.50', 'family' => 'IPv4'],
+                            ['access' => 'public', 'address' => '2001:db8::50', 'family' => 'IPv6'],
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $metadata = app(UpCloudProjectService::class)->fetchServerMetadata('00c78863-db86-44ea-af70-d6edc4d162bf');
+
+        $this->assertSame('198.51.100.50', $metadata['nodepilot']['public_ipv4'] ?? null);
+        $this->assertSame('2001:db8::50', $metadata['nodepilot']['public_ipv6'] ?? null);
+        $this->assertSame('se-sto1', $metadata['nodepilot']['location_code'] ?? null);
+        $this->assertSame('nodepilot', $metadata['nodepilot']['labels']['managed-by'] ?? null);
+    }
+
     public function test_admin_can_access_the_upcloud_provisioning_page(): void
     {
         $admin = User::factory()->admin()->create();

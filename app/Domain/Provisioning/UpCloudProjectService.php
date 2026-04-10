@@ -18,6 +18,31 @@ class UpCloudProjectService implements ProviderProjectService
         return 'upcloud';
     }
 
+    /**
+     * @return list<AdoptableServerData>
+     */
+    public function listServers(): array
+    {
+        $response = $this->client->get('/server');
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'server inventory sync'));
+        }
+
+        return array_map(
+            fn (array $server): AdoptableServerData => $this->normalizeInventoryServer($server),
+            $this->arrayItems(Arr::get($this->payload($response), 'servers.server', [])),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fetchServerMetadata(string $serverId): array
+    {
+        return $this->hydrateServerMetadata($this->server($serverId));
+    }
+
     public function deleteServer(string $serverId): void
     {
         $server = $this->server($serverId);
@@ -111,6 +136,111 @@ class UpCloudProjectService implements ProviderProjectService
         }
 
         return $server;
+    }
+
+    private function normalizeInventoryServer(array $server): AdoptableServerData
+    {
+        $server = $this->hydrateServerMetadata($server);
+        $publicIpv4 = $this->ipAddress($server, 'public', 'IPv4');
+        $publicIpv6 = $this->ipAddress($server, 'public', 'IPv6');
+        $region = Arr::get($server, 'zone');
+
+        return new AdoptableServerData(
+            providerKey: $this->key(),
+            providerServerId: (string) Arr::get($server, 'uuid'),
+            serverName: (string) Arr::get($server, 'title', 'Unnamed server'),
+            preferredHost: $publicIpv4 ?? $publicIpv6,
+            publicIpv4: $publicIpv4,
+            publicIpv6: $publicIpv6,
+            privateNetworks: $this->privateNetworks($server),
+            region: is_string($region) && trim($region) !== '' ? trim($region) : null,
+            image: is_string(Arr::get($server, 'nodepilot.image_name')) ? Arr::get($server, 'nodepilot.image_name') : null,
+            instanceType: is_string(Arr::get($server, 'plan')) ? Arr::get($server, 'plan') : null,
+            status: is_string(Arr::get($server, 'state')) ? Arr::get($server, 'state') : null,
+            providerMetadata: $server,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     * @return array<string, mixed>
+     */
+    private function hydrateServerMetadata(array $server): array
+    {
+        $server['nodepilot'] = [
+            'image_description' => Arr::get($server, 'nodepilot.image_description'),
+            'image_name' => Arr::get($server, 'nodepilot.image_name'),
+            'labels' => $this->labelsToMap(Arr::get($server, 'labels.label', [])),
+            'location_code' => Arr::get($server, 'zone'),
+            'public_ipv4' => $this->ipAddress($server, 'public', 'IPv4'),
+            'public_ipv6' => $this->ipAddress($server, 'public', 'IPv6'),
+        ];
+
+        return $server;
+    }
+
+    private function ipAddress(array $server, string $interfaceType, string $family): ?string
+    {
+        $networkingInterface = collect($this->networkingInterfaces($server))
+            ->first(fn (array $interface): bool => ($interface['type'] ?? null) === $interfaceType && $this->extractInterfaceAddress($interface, $family) !== null);
+
+        if (is_array($networkingInterface)) {
+            return $this->extractInterfaceAddress($networkingInterface, $family);
+        }
+
+        $ipAddress = collect($this->ipAddresses($server))
+            ->first(fn (array $ip): bool => ($ip['access'] ?? null) === strtolower($interfaceType) && ($ip['family'] ?? null) === $family);
+
+        if (! is_array($ipAddress)) {
+            return null;
+        }
+
+        $address = $ipAddress['address'] ?? null;
+
+        return is_string($address) && trim($address) !== '' ? trim($address) : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function privateNetworks(array $server): array
+    {
+        return collect($this->networkingInterfaces($server))
+            ->filter(fn (array $interface): bool => ($interface['type'] ?? null) === 'private')
+            ->map(fn (array $interface): ?string => $this->extractInterfaceAddress($interface, 'IPv4'))
+            ->filter(fn (?string $address): bool => is_string($address) && $address !== '')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function networkingInterfaces(array $server): array
+    {
+        return $this->arrayItems(Arr::get($server, 'networking.interfaces.interface', []));
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function ipAddresses(array $server): array
+    {
+        return $this->arrayItems(Arr::get($server, 'ip_addresses.ip_address', Arr::get($server, 'ip_addresses', [])));
+    }
+
+    private function extractInterfaceAddress(array $interface, string $family): ?string
+    {
+        $ipAddress = collect($this->arrayItems(Arr::get($interface, 'ip_addresses.ip_address', [])))
+            ->first(fn (array $ip): bool => ($ip['family'] ?? null) === $family);
+
+        if (! is_array($ipAddress)) {
+            return null;
+        }
+
+        $address = $ipAddress['address'] ?? null;
+
+        return is_string($address) && trim($address) !== '' ? trim($address) : null;
     }
 
     private function waitUntilStopped(string $serverId): void

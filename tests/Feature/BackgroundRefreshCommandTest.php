@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;
+use App\Jobs\SyncProviderInventoryJob;
+use App\Models\ProviderCredential;
 use App\Models\Server;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -91,6 +93,58 @@ class BackgroundRefreshCommandTest extends TestCase
 
         $this->assertTrue($events->contains(function ($event): bool {
             return is_string($event->command) && str_contains($event->command, 'nodepilot:dispatch-background-refresh');
+        }));
+    }
+
+    public function test_command_dispatches_provider_inventory_sync_jobs_for_supported_active_provider_credentials(): void
+    {
+        Queue::fake();
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'UpCloud Primary',
+            'slug' => 'upcloud-primary',
+            'provider_key' => 'upcloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'upcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'Inactive Linode',
+            'slug' => 'inactive-linode',
+            'provider_key' => 'linode',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'linode-secret-token'],
+            'is_active' => false,
+        ]);
+
+        $this->artisan('nodepilot:dispatch-provider-inventory-sync')
+            ->expectsOutputToContain('Dispatched provider inventory sync jobs for 2 providers.')
+            ->assertExitCode(0);
+
+        Queue::assertPushed(SyncProviderInventoryJob::class, fn (SyncProviderInventoryJob $job): bool => $job->providerKey === 'hetzner_cloud');
+        Queue::assertPushed(SyncProviderInventoryJob::class, fn (SyncProviderInventoryJob $job): bool => $job->providerKey === 'upcloud');
+        Queue::assertNotPushed(SyncProviderInventoryJob::class, fn (SyncProviderInventoryJob $job): bool => $job->providerKey === 'linode');
+    }
+
+    public function test_scheduler_registers_the_provider_inventory_sync_command(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $this->assertTrue($events->contains(function ($event): bool {
+            return is_string($event->command) && str_contains($event->command, 'nodepilot:dispatch-provider-inventory-sync');
         }));
     }
 

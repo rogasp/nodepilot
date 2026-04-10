@@ -20,6 +20,52 @@ class HetznerCloudProjectService implements ProviderProjectService
         return 'hetzner_cloud';
     }
 
+    /**
+     * @return list<AdoptableServerData>
+     */
+    public function listServers(): array
+    {
+        $servers = [];
+        $page = 1;
+
+        do {
+            $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
+                ->acceptJson()
+                ->withToken($this->apiToken())
+                ->get('/servers', [
+                    'page' => $page,
+                    'per_page' => 50,
+                ]);
+
+            if ($response->failed()) {
+                throw new ProvisioningException($this->failureMessage($response, 'server inventory sync'));
+            }
+
+            $payload = $this->payload($response);
+
+            if ($payload === []) {
+                throw new ProvisioningException('Hetzner server inventory sync returned an invalid response payload.');
+            }
+
+            $servers = [
+                ...$servers,
+                ...array_values(array_filter(Arr::get($payload, 'servers', []), 'is_array')),
+            ];
+
+            $page = Arr::get($payload, 'meta.pagination.next_page');
+        } while (is_int($page));
+
+        return array_map(fn (array $server): AdoptableServerData => $this->normalizeInventoryServer($server), $servers);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fetchServerMetadata(string $serverId): array
+    {
+        return $this->server($serverId);
+    }
+
     public function deleteServer(string $serverId): void
     {
         $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
@@ -189,6 +235,36 @@ class HetznerCloudProjectService implements ProviderProjectService
         }
 
         return $server;
+    }
+
+    private function normalizeInventoryServer(array $server): AdoptableServerData
+    {
+        $publicIpv4 = Arr::get($server, 'public_net.ipv4.ip');
+        $publicIpv6 = Arr::get($server, 'public_net.ipv6.ip');
+        $privateNetworks = collect(Arr::get($server, 'private_net', []))
+            ->pluck('ip')
+            ->filter(fn (mixed $value): bool => is_string($value) && trim($value) !== '')
+            ->values()
+            ->all();
+
+        $region = Arr::get($server, 'datacenter.location.name')
+            ?? Arr::get($server, 'location.name')
+            ?? Arr::get($server, 'datacenter.name');
+
+        return new AdoptableServerData(
+            providerKey: $this->key(),
+            providerServerId: (string) Arr::get($server, 'id'),
+            serverName: (string) Arr::get($server, 'name', 'Unnamed server'),
+            preferredHost: is_string($publicIpv4) && $publicIpv4 !== '' ? $publicIpv4 : (is_string($publicIpv6) && $publicIpv6 !== '' ? $publicIpv6 : null),
+            publicIpv4: is_string($publicIpv4) && $publicIpv4 !== '' ? $publicIpv4 : null,
+            publicIpv6: is_string($publicIpv6) && $publicIpv6 !== '' ? $publicIpv6 : null,
+            privateNetworks: $privateNetworks,
+            region: is_string($region) && $region !== '' ? $region : null,
+            image: is_string(Arr::get($server, 'image.name')) ? Arr::get($server, 'image.name') : null,
+            instanceType: is_string(Arr::get($server, 'server_type.name')) ? Arr::get($server, 'server_type.name') : null,
+            status: is_string(Arr::get($server, 'status')) ? Arr::get($server, 'status') : null,
+            providerMetadata: $server,
+        );
     }
 
     /**

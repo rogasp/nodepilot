@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'provider_server_id',
     'provisioning_state',
     'provider_metadata_json',
+    'provider_metadata_refreshed_at',
     'host',
     'port',
     'connection_type',
@@ -46,6 +47,7 @@ class Server extends Model
             'last_seen_at' => 'datetime',
             'runtime_telemetry_token' => 'encrypted',
             'provider_metadata_json' => 'array',
+            'provider_metadata_refreshed_at' => 'datetime',
             'tags' => 'array',
         ];
     }
