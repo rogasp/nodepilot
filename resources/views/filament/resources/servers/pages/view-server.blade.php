@@ -5,6 +5,7 @@
     @php($containers = $this->getDockerContainers())
     @php($projects = $this->getDockerProjects())
     @php($actionHistory = $this->getActionHistoryTable())
+    @php($hideLiveStatePanels = $this->hidesLiveStatePanels())
 
     <div
         wire:poll.visible.{{ $this->liveRefreshInterval() }}="refreshLiveData"
@@ -183,73 +184,88 @@
             <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
                 <div class="mb-5 flex items-start justify-between gap-4">
                     <div>
-                        <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Latest Status</h2>
-                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Last collected runtime snapshot with quick health context.</p>
+                        <h2 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $hideLiveStatePanels ? 'Deleted at Provider' : 'Latest Status' }}</h2>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                            {{ $hideLiveStatePanels
+                                ? 'This server no longer exists at the provider. Provider metadata, runtime telemetry, and collected runtime snapshots have been cleared.'
+                                : 'Last collected runtime snapshot with quick health context.' }}
+                        </p>
                     </div>
-                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($status['freshness_color']) {
-                        'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-                        'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-                        default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
-                    } }}">
-                        {{ $status['freshness_label'] }}
-                    </span>
+                    @if (! $hideLiveStatePanels)
+                        <span class="rounded-full px-3 py-1 text-xs font-semibold {{ match ($status['freshness_color']) {
+                            'success' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+                            'warning' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+                            default => 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300',
+                        } }}">
+                            {{ $status['freshness_label'] }}
+                        </span>
+                    @endif
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
-                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Operating system</div>
-                        <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['os_name'] }}</div>
-                        <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">Kernel: {{ $status['kernel_version'] }}</div>
+                @if ($hideLiveStatePanels)
+                    <div class="rounded-xl border border-dashed border-rose-200 bg-rose-50/70 p-5 text-sm text-rose-800 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200">
+                        Nodepilot has marked this server as deleted at the provider. Only inventory history and action history remain available until you remove the local record.
+                    </div>
+                @else
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Operating system</div>
+                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['os_name'] }}</div>
+                            <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">Kernel: {{ $status['kernel_version'] }}</div>
+                        </div>
+
+                        <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Last contact</div>
+                            <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['last_contact'] }}</div>
+                            <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">Uptime: {{ $status['uptime'] }}</div>
+                        </div>
+
+                        <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $status['memory']['label'] }}</div>
+                                <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $status['memory']['percent'] }}%</div>
+                            </div>
+                            <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
+                                <div class="h-full rounded-full bg-sky-500" style="width: {{ $status['memory']['percent'] }}%"></div>
+                            </div>
+                            <div class="mt-3 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['memory']['value'] }}</div>
+                        </div>
+
+                        <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $status['disk']['label'] }}</div>
+                                <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $status['disk']['percent'] }}%</div>
+                            </div>
+                            <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
+                                <div class="h-full rounded-full bg-amber-500" style="width: {{ $status['disk']['percent'] }}%"></div>
+                            </div>
+                            <div class="mt-3 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['disk']['value'] }}</div>
+                        </div>
                     </div>
 
-                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
-                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Last contact</div>
-                        <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['last_contact'] }}</div>
-                        <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">Uptime: {{ $status['uptime'] }}</div>
+                    <div class="mt-4 rounded-xl border border-dashed border-gray-200 p-4 dark:border-white/10">
+                        <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Load average</div>
+                        <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['load_average'] }}</div>
                     </div>
-
-                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $status['memory']['label'] }}</div>
-                            <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $status['memory']['percent'] }}%</div>
-                        </div>
-                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
-                            <div class="h-full rounded-full bg-sky-500" style="width: {{ $status['memory']['percent'] }}%"></div>
-                        </div>
-                        <div class="mt-3 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['memory']['value'] }}</div>
-                    </div>
-
-                    <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">{{ $status['disk']['label'] }}</div>
-                            <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $status['disk']['percent'] }}%</div>
-                        </div>
-                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
-                            <div class="h-full rounded-full bg-amber-500" style="width: {{ $status['disk']['percent'] }}%"></div>
-                        </div>
-                        <div class="mt-3 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['disk']['value'] }}</div>
-                    </div>
-                </div>
-
-                <div class="mt-4 rounded-xl border border-dashed border-gray-200 p-4 dark:border-white/10">
-                    <div class="text-xs font-medium uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Load average</div>
-                    <div class="mt-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $status['load_average'] }}</div>
-                </div>
+                @endif
             </section>
         </div>
 
         <section class="rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
             <div class="border-b border-gray-200 px-4 py-3 dark:border-white/10">
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" x-on:click="tab = 'runtime'" x-bind:class="tab === 'runtime' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Runtime Metadata</button>
-                    <button type="button" x-on:click="tab = 'containers'" x-bind:class="tab === 'containers' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Docker Containers</button>
-                    <button type="button" x-on:click="tab = 'compose'" x-bind:class="tab === 'compose' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Compose Projects</button>
+                    @if (! $hideLiveStatePanels)
+                        <button type="button" x-on:click="tab = 'runtime'" x-bind:class="tab === 'runtime' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Runtime Metadata</button>
+                        <button type="button" x-on:click="tab = 'containers'" x-bind:class="tab === 'containers' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Docker Containers</button>
+                        <button type="button" x-on:click="tab = 'compose'" x-bind:class="tab === 'compose' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Compose Projects</button>
+                    @endif
                     <button type="button" x-on:click="tab = 'history'" x-bind:class="tab === 'history' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Action History</button>
                     <button type="button" x-on:click="tab = 'notes'" x-bind:class="tab === 'notes' ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950' : 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-gray-300'" class="min-h-11 rounded-full px-4 py-2.5 text-sm font-medium transition">Notes</button>
                 </div>
             </div>
 
             <div class="p-6">
+                @if (! $hideLiveStatePanels)
                 <div x-show="tab === 'runtime'" x-cloak>
                     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         @foreach ($runtimeMetadata as $item)
@@ -294,7 +310,9 @@
                         </div>
                     @endif
                 </div>
+                @endif
 
+                @if (! $hideLiveStatePanels)
                 <div x-show="tab === 'containers'" x-cloak>
                     @if ($containers === [])
                         <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
@@ -454,7 +472,9 @@
                         </div>
                     @endif
                 </div>
+                @endif
 
+                @if (! $hideLiveStatePanels)
                 <div x-show="tab === 'compose'" x-cloak>
                     @if ($projects === [])
                         <div class="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-600 dark:border-white/10 dark:text-gray-400">
@@ -559,6 +579,7 @@
                         </div>
                     @endif
                 </div>
+                @endif
 
                 <div x-show="tab === 'history'" x-cloak x-data="{ filtersOpen: false }">
                     @if ($actionHistory['rows'] === [])

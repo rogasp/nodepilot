@@ -1968,6 +1968,41 @@ class ServerResourceTest extends TestCase
             ->assertSee('nodepilot-slug=provider-metadata-host');
     }
 
+    public function test_view_page_hides_runtime_and_latest_status_sections_for_provider_deleted_servers(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = Server::create([
+            'name' => 'Deleted Provider View Host',
+            'slug' => 'deleted-provider-view-host',
+            'host' => '203.0.113.200',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'provisioning_state' => 'deleted',
+            'runtime_telemetry_transport' => 'ssh',
+            'has_docker' => false,
+            'is_active' => false,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Inventory')
+            ->assertSee('Deleted at Provider')
+            ->assertSee('This server no longer exists at the provider.')
+            ->assertDontSee('Latest Status')
+            ->assertDontSee('Runtime Metadata')
+            ->assertDontSee('Provider status')
+            ->assertDontSee('Provider metadata refreshed')
+            ->assertDontSee('Observed status')
+            ->assertDontSee('Install Push Agent')
+            ->assertSee('Action History');
+    }
+
     public function test_admin_can_refresh_provider_metadata_from_the_view_page(): void
     {
         $admin = User::factory()->admin()->create();

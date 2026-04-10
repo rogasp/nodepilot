@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Domain\Provisioning\SyncProviderInventoryService;
+use App\Models\ContainerSnapshot;
+use App\Models\DockerProject;
 use App\Models\ProviderCredential;
 use App\Models\Server;
+use App\Models\ServerStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
@@ -110,9 +113,60 @@ class ProviderInventorySyncTest extends TestCase
             'provider_server_id' => 'missing-upcloud-id',
             'provisioning_state' => 'managed',
             'provider_metadata_json' => ['state' => 'started'],
+            'runtime_telemetry_transport' => 'push',
+            'runtime_telemetry_token' => 'push-token',
+            'provisioned_at' => '2026-04-09 10:00:00',
+            'managed_at' => '2026-04-09 10:30:00',
             'has_docker' => false,
             'is_active' => true,
         ]);
+
+        $project = DockerProject::create([
+            'server_id' => $missingUpCloud->id,
+            'name' => 'stale-compose',
+            'path' => '/opt/stale-compose',
+            'compose_file' => 'compose.yml',
+            'is_managed' => true,
+            'last_deployed_at' => '2026-04-09 11:00:00',
+        ]);
+
+        ContainerSnapshot::create([
+            'server_id' => $missingUpCloud->id,
+            'docker_project_id' => $project->id,
+            'container_name' => 'stale-container',
+            'container_id' => 'sha256:stale',
+            'image' => 'nginx:latest',
+            'state' => 'running',
+            'status_text' => 'Up 1 hour',
+            'ports_json' => ['80/tcp'],
+            'collected_at' => now(),
+        ]);
+
+        ServerStatus::create([
+            'server_id' => $missingUpCloud->id,
+            'os_name' => 'Debian GNU/Linux 12 (bookworm)',
+            'os_version' => '12',
+            'kernel_version' => '6.1.0-21-amd64',
+            'uptime_seconds' => 7200,
+            'cpu_load_1' => 0.15,
+            'cpu_load_5' => 0.22,
+            'cpu_load_15' => 0.31,
+            'memory_total_mb' => 16000,
+            'memory_used_mb' => 2400,
+            'disk_total_kb' => 100000,
+            'disk_used_kb' => 25000,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'docker_version' => '28.0.4',
+            'docker_compose_version' => '2.35.1',
+            'collected_at' => now(),
+        ]);
+
+        $missingUpCloud->forceFill([
+            'last_status' => 'online',
+            'last_seen_at' => now(),
+            'has_docker' => true,
+        ])->save();
 
         Http::fake(function (Request $request) {
             if ($request->url() === 'https://api.hetzner.cloud/v1/servers?page=1&per_page=50') {
@@ -192,12 +246,23 @@ class ProviderInventorySyncTest extends TestCase
 
         $this->assertSame('deleted', $missingHetzner->provisioning_state);
         $this->assertFalse($missingHetzner->is_active);
-        $this->assertSame('provider_deleted', $missingHetzner->last_status);
-        $this->assertTrue((bool) ($missingHetzner->provider_metadata_json['nodepilot']['inventory_missing'] ?? false));
+        $this->assertNull($missingHetzner->provider_metadata_json);
+        $this->assertNull($missingHetzner->provider_metadata_refreshed_at);
+        $this->assertNull($missingHetzner->last_status);
 
         $this->assertSame('deleted', $missingUpCloud->provisioning_state);
         $this->assertFalse($missingUpCloud->is_active);
-        $this->assertSame('provider_deleted', $missingUpCloud->last_status);
-        $this->assertTrue((bool) ($missingUpCloud->provider_metadata_json['nodepilot']['inventory_missing'] ?? false));
+        $this->assertNull($missingUpCloud->provider_metadata_json);
+        $this->assertNull($missingUpCloud->provider_metadata_refreshed_at);
+        $this->assertNull($missingUpCloud->provisioned_at);
+        $this->assertNull($missingUpCloud->managed_at);
+        $this->assertSame('ssh', $missingUpCloud->runtime_telemetry_transport);
+        $this->assertNull($missingUpCloud->runtime_telemetry_token);
+        $this->assertFalse($missingUpCloud->has_docker);
+        $this->assertNull($missingUpCloud->last_status);
+        $this->assertNull($missingUpCloud->last_seen_at);
+        $this->assertSame(0, $missingUpCloud->statuses()->count());
+        $this->assertSame(0, $missingUpCloud->containerSnapshots()->count());
+        $this->assertSame(0, $missingUpCloud->dockerProjects()->count());
     }
 }

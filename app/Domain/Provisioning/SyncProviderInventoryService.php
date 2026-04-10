@@ -97,17 +97,23 @@ class SyncProviderInventoryService
     private function markServerDeleted(Server $server, CarbonInterface $syncedAt): bool
     {
         $alreadyDeleted = $server->provisioning_state === 'deleted' && $server->is_active === false;
-        $metadata = is_array($server->provider_metadata_json) ? $server->provider_metadata_json : [];
 
-        data_set($metadata, 'nodepilot.inventory_missing', true);
-        data_set($metadata, 'nodepilot.inventory_missing_at', $syncedAt->toIso8601String());
+        $server->containerSnapshots()->delete();
+        $server->dockerProjects()->delete();
+        $server->statuses()->delete();
 
         $server->forceFill([
-            'provider_metadata_json' => $metadata,
-            'provider_metadata_refreshed_at' => $syncedAt,
+            'provider_metadata_json' => null,
+            'provider_metadata_refreshed_at' => null,
             'provisioning_state' => 'deleted',
             'is_active' => false,
-            'last_status' => 'provider_deleted',
+            'provisioned_at' => null,
+            'managed_at' => null,
+            'runtime_telemetry_transport' => 'ssh',
+            'runtime_telemetry_token' => null,
+            'has_docker' => false,
+            'last_seen_at' => null,
+            'last_status' => null,
         ])->save();
 
         return ! $alreadyDeleted;

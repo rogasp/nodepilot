@@ -199,6 +199,10 @@ class ViewServer extends ViewRecord
             $this->openActionHistoryModal($actionId);
             $this->activeTab = 'history';
         }
+
+        if ($this->hidesLiveStatePanels() && in_array($this->activeTab, ['runtime', 'containers', 'compose'], true)) {
+            $this->activeTab = 'history';
+        }
     }
 
     public function runTestConnection(): void
@@ -830,18 +834,31 @@ class ViewServer extends ViewRecord
                 ['label' => 'Provisioning source', 'value' => ServerResource::formattedProvisioningSource($record)],
                 ['label' => 'Provisioning state', 'value' => ServerResource::formattedProvisioningState($record)],
                 ['label' => 'Provider server ID', 'value' => filled($record->provider_server_id) ? (string) $record->provider_server_id : 'Not set', 'copyable' => filled($record->provider_server_id)],
-                ['label' => 'Provider location', 'value' => ServerResource::formattedProviderLocation($record)],
-                ['label' => 'Provider status', 'value' => ServerResource::formattedProviderStatus($record), 'hint' => ServerResource::providerStatusExplanation($record)],
-                ['label' => 'Provider metadata refreshed', 'value' => ServerResource::formattedProviderMetadataRefreshedAt($record)],
-                ['label' => 'Provider server type', 'value' => ServerResource::formattedProviderInstanceType($record)],
-                ['label' => 'Provider image', 'value' => ServerResource::formattedProviderImage($record)],
-                ['label' => 'Provider public IPv4', 'value' => ServerResource::formattedProviderPublicIpv4($record), 'copyable' => ServerResource::formattedProviderPublicIpv4($record) !== 'Not available'],
-                ['label' => 'Provider public IPv6', 'value' => ServerResource::formattedProviderPublicIpv6($record), 'copyable' => ServerResource::formattedProviderPublicIpv6($record) !== 'Not available'],
-                ['label' => 'Provider labels', 'value' => ServerResource::formattedProviderLabels($record)],
             ];
+
+            if ($record->provisioning_state !== 'deleted') {
+                $items = [
+                    ...$items,
+                    ['label' => 'Provider location', 'value' => ServerResource::formattedProviderLocation($record)],
+                    ['label' => 'Provider status', 'value' => ServerResource::formattedProviderStatus($record), 'hint' => ServerResource::providerStatusExplanation($record)],
+                    ['label' => 'Provider metadata refreshed', 'value' => ServerResource::formattedProviderMetadataRefreshedAt($record)],
+                    ['label' => 'Provider server type', 'value' => ServerResource::formattedProviderInstanceType($record)],
+                    ['label' => 'Provider image', 'value' => ServerResource::formattedProviderImage($record)],
+                    ['label' => 'Provider public IPv4', 'value' => ServerResource::formattedProviderPublicIpv4($record), 'copyable' => ServerResource::formattedProviderPublicIpv4($record) !== 'Not available'],
+                    ['label' => 'Provider public IPv6', 'value' => ServerResource::formattedProviderPublicIpv6($record), 'copyable' => ServerResource::formattedProviderPublicIpv6($record) !== 'Not available'],
+                    ['label' => 'Provider labels', 'value' => ServerResource::formattedProviderLabels($record)],
+                ];
+            }
         }
 
         return $items;
+    }
+
+    public function hidesLiveStatePanels(): bool
+    {
+        $record = $this->recordWithRelations();
+
+        return $record->provisioning_state === 'deleted';
     }
 
     public function getLatestStatusPanel(): array
