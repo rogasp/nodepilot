@@ -2,11 +2,11 @@
 
 ## Where To Ask For Help
 
-Use GitHub Issues for project communication until a separate Discussions surface is enabled.
+Use GitHub Issues and GitHub Discussions for project communication.
 
 - Bugs: open a bug report
 - Feature ideas: open a feature request
-- Scoped usage questions: open a question issue
+- Scoped usage questions: use GitHub Discussions when the topic does not clearly map to implementation work
 - Security concerns: follow [SECURITY.md](SECURITY.md), not public issues
 - Commercial licensing questions: open a support issue marked clearly as a licensing inquiry until a dedicated contact exists
 
@@ -23,8 +23,8 @@ Support requests without enough context may be redirected for more detail before
 
 ## Roadmap And Planning
 
-Roadmap work is tracked through milestones and labeled issues.
-The repository wiki and GitHub Discussions are intentionally deferred for now so that planning stays versioned and reviewable in the repository.
+Roadmap work is tracked primarily through milestones and labeled issues.
+GitHub Projects may be used as a secondary planning view, and the wiki may exist for supplementary material, but repository docs remain the source of truth for maintained guidance.
 
 ## Licensing Boundary
 

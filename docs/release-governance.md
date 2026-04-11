@@ -108,6 +108,6 @@ Triage expectations:
 
 - Bugs: issue templates in GitHub Issues
 - Feature requests: issue templates in GitHub Issues
-- Scoped usage questions: issue templates in GitHub Issues until Discussions are enabled
-- Roadmap planning: milestones and labeled issues
+- Scoped usage questions: GitHub Discussions by default, with Issues reserved for work that should be tracked to implementation
+- Roadmap planning: milestones, labeled issues, and optional GitHub Projects views
 - Sensitive security reports: private vulnerability reporting as described in [SECURITY.md](../SECURITY.md)

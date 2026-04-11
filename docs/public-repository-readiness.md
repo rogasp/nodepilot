@@ -57,9 +57,9 @@ The project should use the following defaults until maintainership load justifie
 
 - Issues: enabled and used for bugs, feature requests, and scoped questions.
 - Pull requests: enabled and required for all normal changes to `main`.
-- Discussions: deferred. Rationale: current project size does not yet require a separate discussion surface.
-- Projects: deferred. Rationale: milestones plus labeled issues are sufficient for the current roadmap.
-- Wiki: disabled. Rationale: versioned repository docs are the source of truth.
+- Discussions: enabled for questions and broader design discussion that do not fit cleanly into a scoped implementation issue.
+- Projects: enabled. Rationale: optional roadmap visualization is allowed, but milestones and labels remain the primary planning source of truth.
+- Wiki: enabled, but repository documentation remains the authoritative source for implementation and operational guidance.
 - Sponsorships: deferred. Rationale: establish release cadence and maintainer process first.
 
 Any future change to these defaults should update this document and the support guidance.
