@@ -172,11 +172,11 @@ class ProvisionUpcloudServer extends Page implements HasForms
                     ->label('Install push agent automatically after provisioning')
                     ->live()
                     ->visible(fn (): bool => $this->shouldOfferAutomaticPushAgentInstall())
-                    ->helperText('Nodepilot queues the SSH-based push-agent install as soon as the new server record is created.'),
+                    ->helperText('Nodepilot queues the SSH-based push-agent install as soon as the new server record is created. The installer detects supported Linux families on the target host.'),
                 Checkbox::make('autoInstallPushAgentPackageUpgrade')
                     ->label('Run system package update and upgrade first')
                     ->visible(fn (): bool => $this->shouldOfferAutomaticPushAgentInstall() && $this->autoInstallPushAgent)
-                    ->helperText('Uses apt-get update followed by a non-interactive apt-get upgrade before installing the push agent.'),
+                    ->helperText('Uses the detected package manager for the target Linux family before installing the push agent.'),
             ]);
     }
 

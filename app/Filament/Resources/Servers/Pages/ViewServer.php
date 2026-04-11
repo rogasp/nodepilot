@@ -1126,7 +1126,7 @@ class ViewServer extends ViewRecord
             'ssh_bootstrap_hint' => $record->provisioning_state === 'bootstrap_pending'
                 ? 'Automatic bootstrap retries were exhausted while the server was still becoming reachable. Use the Install Push Agent button to retry once SSH is ready.'
                 : ($record->ssh_user === 'root'
-                    ? 'Use the Install Push Agent button to upload the bundled files and run the installer over SSH automatically.'
+                    ? 'Use the Install Push Agent button to upload the bundled files and run the installer over SSH automatically. The installer detects supported Linux families from /etc/os-release.'
                     : 'Switch the server SSH user to root before using the Install Push Agent button for the first bootstrap.'),
             'repo_command' => implode(" \\\n+  ", [
                 'sudo ./scripts/runtime-telemetry-agent/install.sh',
