@@ -30,6 +30,8 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('/api/servers/', $content);
         $this->assertStringContainsString('Authorization', $content);
         $this->assertStringContainsString('Push failed with HTTP', $content);
+        $this->assertStringContainsString('control_state', $content);
+        $this->assertStringContainsString('compute_failure_backoff', $content);
         $this->assertStringContainsString('ngrok-skip-browser-warning', $content);
         $this->assertStringContainsString('NodepilotRuntimeTelemetryAgent/1.0', $content);
     }

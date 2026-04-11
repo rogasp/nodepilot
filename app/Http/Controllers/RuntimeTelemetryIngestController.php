@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Ssh\RuntimeTelemetryData;
 use App\Domain\Telemetry\IngestRuntimeTelemetryService;
+use App\Domain\Telemetry\PushTelemetryLifecycleManager;
 use App\Domain\Telemetry\RuntimeTelemetryIngestException;
 use App\Http\Requests\StoreRuntimeTelemetryRequest;
 use App\Models\Server;
@@ -15,6 +16,7 @@ class RuntimeTelemetryIngestController extends Controller
         StoreRuntimeTelemetryRequest $request,
         Server $server,
         IngestRuntimeTelemetryService $ingestRuntimeTelemetry,
+        PushTelemetryLifecycleManager $lifecycle,
     ): JsonResponse {
         if ($server->runtime_telemetry_transport !== 'push') {
             return response()->json([
@@ -26,6 +28,12 @@ class RuntimeTelemetryIngestController extends Controller
             return response()->json([
                 'message' => 'Invalid runtime telemetry token.',
             ], 401);
+        }
+
+        $server = $lifecycle->resumeIfPauseExpired($server);
+
+        if (! $lifecycle->canAccept($server)) {
+            return response()->json($lifecycle->blockedResponsePayload($server), 409);
         }
 
         try {
@@ -44,15 +52,23 @@ class RuntimeTelemetryIngestController extends Controller
                     mountPoint: (string) $request->string('mount_point'),
                 ),
             );
+
+            $server = $lifecycle->recordSuccess($server->fresh(), $snapshot->collected_at);
         } catch (RuntimeTelemetryIngestException $exception) {
+            $server = $lifecycle->recordFailure($server->fresh(), $exception);
+
             return response()->json([
                 'message' => $exception->getMessage(),
+                'control_state' => $lifecycle->state($server),
+                'retry_after_seconds' => $lifecycle->retryAfterSeconds($server),
+                'reason' => $server->push_reporting_last_error,
             ], 409);
         }
 
         return response()->json([
             'status' => 'accepted',
             'collected_at' => $snapshot->collected_at?->toIso8601String(),
+            'control_state' => $lifecycle->state($server),
         ], 202);
     }
 }

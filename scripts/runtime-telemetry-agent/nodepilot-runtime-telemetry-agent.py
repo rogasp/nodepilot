@@ -14,6 +14,8 @@ NODEPILOT_URL = os.environ.get("NODEPILOT_URL", "")
 SERVER_SLUG = os.environ.get("NODEPILOT_SERVER_SLUG", "")
 INTERVAL_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_INTERVAL", "60"))
 TIMEOUT_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_TIMEOUT", "5"))
+MAX_BACKOFF_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_MAX_BACKOFF", "900"))
+PAUSED_POLL_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_PAUSED_POLL", "300"))
 
 
 def log(message: str) -> None:
@@ -94,7 +96,27 @@ def collect_payload() -> dict[str, int | float | str]:
     }
 
 
-def push_once(endpoint: str) -> None:
+def parse_error_payload(exception: error.HTTPError) -> dict[str, object]:
+    try:
+        raw = exception.read().decode("utf-8")
+    except Exception:
+        return {}
+
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}
+
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def compute_failure_backoff(consecutive_failures: int) -> int:
+    failures = max(1, consecutive_failures)
+
+    return max(1, min(MAX_BACKOFF_SECONDS, INTERVAL_SECONDS * (2 ** (failures - 1))))
+
+
+def push_once(endpoint: str) -> dict[str, object]:
     body = json.dumps(collect_payload()).encode("utf-8")
     headers = {
         "Content-Type": "application/json",
@@ -118,23 +140,52 @@ def push_once(endpoint: str) -> None:
     if status_code != 202:
         raise RuntimeError(f"Unexpected Nodepilot response status: {status_code}")
 
+    try:
+        payload = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        payload = {}
+
+    return payload if isinstance(payload, dict) else {}
+
 
 def main() -> int:
     endpoint = build_endpoint()
+    consecutive_failures = 0
 
     log(f"Starting runtime telemetry push loop to {endpoint}")
 
     while True:
         try:
             push_once(endpoint)
+            consecutive_failures = 0
+            sleep_seconds = max(1, INTERVAL_SECONDS)
         except error.HTTPError as exception:
-            log(f"Push failed with HTTP {exception.code}: {exception.reason}")
-        except error.URLError as exception:
-            log(f"Push failed with connection error: {exception.reason}")
-        except Exception as exception:
-            log(f"Push failed with unexpected error: {exception}")
+            payload = parse_error_payload(exception)
+            control_state = str(payload.get("control_state", "")).lower()
+            retry_after = int(payload.get("retry_after_seconds", 0) or 0)
+            reason = payload.get("reason")
 
-        time.sleep(max(1, INTERVAL_SECONDS))
+            if control_state in {"paused", "stopped"}:
+                sleep_seconds = retry_after if retry_after > 0 else (PAUSED_POLL_SECONDS if control_state == "paused" else MAX_BACKOFF_SECONDS)
+                log(
+                    f"Push reporting {control_state} by Nodepilot"
+                    + (f": {reason}" if isinstance(reason, str) and reason else "")
+                    + f". Next check in {sleep_seconds} seconds."
+                )
+            else:
+                consecutive_failures += 1
+                sleep_seconds = compute_failure_backoff(consecutive_failures)
+                log(f"Push failed with HTTP {exception.code}: {exception.reason}. Backing off for {sleep_seconds} seconds.")
+        except error.URLError as exception:
+            consecutive_failures += 1
+            sleep_seconds = compute_failure_backoff(consecutive_failures)
+            log(f"Push failed with connection error: {exception.reason}. Backing off for {sleep_seconds} seconds.")
+        except Exception as exception:
+            consecutive_failures += 1
+            sleep_seconds = compute_failure_backoff(consecutive_failures)
+            log(f"Push failed with unexpected error: {exception}. Backing off for {sleep_seconds} seconds.")
+
+        time.sleep(max(1, sleep_seconds))
 
 
 if __name__ == "__main__":

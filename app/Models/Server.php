@@ -42,6 +42,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'runtime_refresh_paused_until',
     'runtime_refresh_last_failure_at',
     'runtime_refresh_last_error',
+    'push_reporting_state',
+    'push_reporting_failures',
+    'push_reporting_paused_until',
+    'push_reporting_last_failure_at',
+    'push_reporting_last_error',
+    'push_reporting_last_reported_at',
     'tags',
 ])]
 class Server extends Model
@@ -64,6 +70,10 @@ class Server extends Model
             'runtime_refresh_failures' => 'integer',
             'runtime_refresh_paused_until' => 'datetime',
             'runtime_refresh_last_failure_at' => 'datetime',
+            'push_reporting_failures' => 'integer',
+            'push_reporting_paused_until' => 'datetime',
+            'push_reporting_last_failure_at' => 'datetime',
+            'push_reporting_last_reported_at' => 'datetime',
             'tags' => 'array',
         ];
     }

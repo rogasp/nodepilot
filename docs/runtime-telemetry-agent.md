@@ -87,7 +87,12 @@ The agent:
 - reads uptime, load, memory, and disk directly from the local host
 - POSTs a small JSON payload to the Nodepilot API
 - authenticates with a bearer token
+- uses local backoff when Nodepilot is unreachable or returns errors
+- respects explicit `paused` and `stopped` control responses from Nodepilot
 - does not require the monitored server to expose a public listener
+
+When Nodepilot is temporarily unavailable, the agent backs off locally instead of retrying at the full steady-state interval.
+When Nodepilot explicitly pauses or stops push reporting for a server, the agent logs that control response and reduces its check-in frequency until the lifecycle is reset or resumes.
 
 ## Installation
 

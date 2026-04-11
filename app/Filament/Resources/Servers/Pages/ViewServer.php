@@ -19,6 +19,7 @@ use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
+use App\Domain\Telemetry\PushTelemetryLifecycleManager;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
@@ -174,6 +175,17 @@ class ViewServer extends ViewRecord
                     ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->hasResettableRefreshLifecycle())
                     ->action(function (): void {
                         $this->resetSshRefreshLifecycle();
+                    }),
+                Action::make('resetPushReportingLifecycle')
+                    ->label('Reset Push Reporting Lifecycle')
+                    ->icon(Heroicon::OutlinedArrowPathRoundedSquare)
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalHeading('Reset push reporting lifecycle')
+                    ->modalDescription('Clear push ingest failure counters and allow the agent to resume normal reporting.')
+                    ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->hasResettablePushReportingLifecycle())
+                    ->action(function (): void {
+                        $this->resetPushReportingLifecycle();
                     }),
             ])
                 ->label('Operations')
@@ -369,6 +381,23 @@ class ViewServer extends ViewRecord
         Notification::make()
             ->title('SSH refresh lifecycle reset')
             ->body('Recurring SSH-backed refresh jobs are active again for this server.')
+            ->success()
+            ->send();
+    }
+
+    public function resetPushReportingLifecycle(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('manageActions', $server);
+
+        app(PushTelemetryLifecycleManager::class)->reset($server);
+
+        $this->refreshRecordContext();
+
+        Notification::make()
+            ->title('Push reporting lifecycle reset')
+            ->body('The push agent can resume sending runtime telemetry for this server.')
             ->success()
             ->send();
     }
@@ -635,6 +664,20 @@ class ViewServer extends ViewRecord
             || $lifecycle->failures($server, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME) > 0
             || $lifecycle->state($server, RefreshJobLifecycleManager::SUBSYSTEM_STATUS) !== RefreshJobLifecycleManager::STATE_ACTIVE
             || $lifecycle->state($server, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME) !== RefreshJobLifecycleManager::STATE_ACTIVE;
+    }
+
+    protected function hasResettablePushReportingLifecycle(): bool
+    {
+        $server = $this->recordWithRelations();
+
+        if ($server->runtime_telemetry_transport !== 'push') {
+            return false;
+        }
+
+        $lifecycle = app(PushTelemetryLifecycleManager::class);
+
+        return (int) $server->push_reporting_failures > 0
+            || $lifecycle->state($server) !== PushTelemetryLifecycleManager::STATE_ACTIVE;
     }
 
     protected function canAttemptSshActions(): bool
@@ -1021,6 +1064,7 @@ class ViewServer extends ViewRecord
         $record = $this->recordWithRelations();
         $snapshot = $record->latestStatusSnapshot;
         $lifecycle = app(RefreshJobLifecycleManager::class);
+        $pushLifecycle = app(PushTelemetryLifecycleManager::class)->presentation($record);
         $statusRefresh = $lifecycle->presentation($record, RefreshJobLifecycleManager::SUBSYSTEM_STATUS);
         $runtimeRefresh = $lifecycle->presentation($record, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME);
 
@@ -1030,6 +1074,10 @@ class ViewServer extends ViewRecord
             ['label' => 'Runtime telemetry ingest URL', 'value' => $record->runtime_telemetry_transport === 'push' ? $this->nodepilotBaseUrl().route('api.runtime-telemetry.ingest', ['server' => $record->slug], false) : 'Not used'],
             ['label' => 'Observed status', 'value' => filled($record->last_status) ? str($record->last_status)->replace('_', ' ')->title()->value() : 'Unknown'],
             ['label' => 'Observed last seen', 'value' => $this->formatDisplayDateTime($record->last_seen_at, 'Not observed yet')],
+            ['label' => 'Push reporting lifecycle', 'value' => $record->runtime_telemetry_transport === 'push' ? $pushLifecycle['label'] : 'Not used for SSH transport'],
+            ['label' => 'Push reporting failures', 'value' => $record->runtime_telemetry_transport === 'push' ? (string) $pushLifecycle['failures'] : '0'],
+            ['label' => 'Push reporting reason', 'value' => $record->runtime_telemetry_transport === 'push' ? ($pushLifecycle['reason'] ?? 'No pause or stop reason recorded.') : 'Runtime telemetry arrives through SSH refresh for this server.'],
+            ['label' => 'Push agent last report', 'value' => $record->runtime_telemetry_transport === 'push' ? $this->formatDisplayDateTime($record->push_reporting_last_reported_at, 'No push report received yet') : 'Not used'],
             ['label' => 'Status refresh lifecycle', 'value' => $statusRefresh['label']],
             ['label' => 'Status refresh failures', 'value' => (string) $statusRefresh['failures']],
             ['label' => 'Status refresh reason', 'value' => $statusRefresh['reason'] ?? 'No pause or stop reason recorded.'],
