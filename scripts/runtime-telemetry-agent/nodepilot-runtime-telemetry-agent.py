@@ -17,7 +17,8 @@ INTERVAL_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_INTERVAL", "6
 TIMEOUT_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_TIMEOUT", "5"))
 MAX_BACKOFF_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_MAX_BACKOFF", "900"))
 PAUSED_POLL_SECONDS = int(os.environ.get("NODEPILOT_RUNTIME_TELEMETRY_PAUSED_POLL", "300"))
-STATE_PATH = "/run/nodepilot-runtime-telemetry-agent-state.json"
+STATE_DIRECTORY = "/run/nodepilot-runtime-telemetry-agent"
+STATE_PATH = f"{STATE_DIRECTORY}/state.json"
 
 DEFAULT_SETTINGS = {
     "interval_seconds": INTERVAL_SECONDS,
@@ -72,6 +73,8 @@ def load_state() -> dict[str, object]:
 
 def save_state(state: dict[str, object]) -> None:
     try:
+        os.makedirs(STATE_DIRECTORY, exist_ok=True)
+
         with open(STATE_PATH, "w", encoding="utf-8") as handle:
             json.dump({
                 "settings_revision": state.get("settings_revision"),

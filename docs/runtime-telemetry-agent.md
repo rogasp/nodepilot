@@ -102,7 +102,7 @@ The agent:
 - reports an explicit agent version and collection diagnostics with each successful push
 - uses local backoff when Nodepilot is unreachable or returns errors
 - respects explicit `paused` and `stopped` control responses from Nodepilot
-- caches Nodepilot-provided settings revisions under `/run/nodepilot-runtime-telemetry-agent-state.json`
+- caches Nodepilot-provided settings revisions under `/run/nodepilot-runtime-telemetry-agent/state.json`
 - does not require the monitored server to expose a public listener
 
 When Nodepilot is temporarily unavailable, the agent backs off locally instead of retrying at the full steady-state interval.

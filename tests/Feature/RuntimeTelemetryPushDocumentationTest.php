@@ -18,7 +18,7 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('restart the existing service if it is already running', $content);
         $this->assertStringContainsString('agent_version', $content);
         $this->assertStringContainsString('settings_revision', $content);
-        $this->assertStringContainsString('/run/nodepilot-runtime-telemetry-agent-state.json', $content);
+        $this->assertStringContainsString('/run/nodepilot-runtime-telemetry-agent/state.json', $content);
         $this->assertStringContainsString('/etc/nodepilot/runtime-telemetry-agent.env', $content);
         $this->assertStringContainsString('NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL', $content);
         $this->assertStringContainsString('https://rogasp.ngrok.dev', $content);
@@ -51,6 +51,7 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertIsString($service);
         $this->assertIsString($installer);
         $this->assertStringContainsString('EnvironmentFile=/etc/nodepilot/runtime-telemetry-agent.env', $service);
+        $this->assertStringContainsString('RuntimeDirectory=nodepilot-runtime-telemetry-agent', $service);
         $this->assertStringContainsString('Restart=always', $service);
         $this->assertStringContainsString('systemctl enable nodepilot-runtime-telemetry-agent.service', $installer);
         $this->assertStringContainsString('systemctl restart nodepilot-runtime-telemetry-agent.service', $installer);

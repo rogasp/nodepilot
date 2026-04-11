@@ -11,11 +11,12 @@ EnvironmentFile=/etc/nodepilot/runtime-telemetry-agent.env
 ExecStart=/usr/bin/env python3 /opt/nodepilot/bin/nodepilot-runtime-telemetry-agent.py
 Restart=always
 RestartSec=5
+RuntimeDirectory=nodepilot-runtime-telemetry-agent
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/run /tmp
+ReadWritePaths=/run/nodepilot-runtime-telemetry-agent /tmp
 
 [Install]
 WantedBy=multi-user.target
