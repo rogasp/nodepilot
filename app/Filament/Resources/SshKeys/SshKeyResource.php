@@ -8,6 +8,7 @@ use App\Filament\Resources\SshKeys\Pages\ListSshKeys;
 use App\Filament\Resources\SshKeys\Pages\ViewSshKey;
 use App\Models\SshKey;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Hidden;
@@ -22,6 +23,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Actions\DeleteAction as TableDeleteAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -162,6 +164,10 @@ class SshKeyResource extends Resource
                     ->sortable(),
                 TextColumn::make('algorithm')
                     ->badge(),
+                TextColumn::make('servers_count')
+                    ->counts('servers')
+                    ->label('Servers')
+                    ->badge(),
                 TextColumn::make('fingerprint')
                     ->searchable()
                     ->toggleable(),
@@ -178,8 +184,32 @@ class SshKeyResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
+                TableDeleteAction::make()
+                    ->disabled(fn (SshKey $record): bool => ! static::canDeleteRecord($record))
+                    ->tooltip(fn (SshKey $record): ?string => static::deleteBlockedReason($record)),
             ])
             ->toolbarActions([]);
+    }
+
+    public static function canDeleteRecord(?SshKey $record): bool
+    {
+        return $record instanceof SshKey && $record->canBeDeleted();
+    }
+
+    public static function deleteBlockedReason(?SshKey $record): ?string
+    {
+        if (! $record instanceof SshKey || $record->canBeDeleted()) {
+            return null;
+        }
+
+        return $record->deleteBlockReason();
+    }
+
+    public static function deleteAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->disabled(fn (?SshKey $record): bool => ! static::canDeleteRecord($record))
+            ->tooltip(fn (?SshKey $record): ?string => static::deleteBlockedReason($record));
     }
 
     public static function getRelations(): array

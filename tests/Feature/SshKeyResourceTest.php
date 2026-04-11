@@ -6,11 +6,14 @@ use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\SshKeys\Pages\CreateSshKey;
 use App\Filament\Resources\SshKeys\Pages\EditSshKey;
 use App\Filament\Resources\SshKeys\Pages\ListSshKeys;
+use App\Filament\Resources\SshKeys\Pages\ViewSshKey;
+use App\Models\Server;
 use App\Models\SshKey;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use LogicException;
 use Tests\TestCase;
 
 class SshKeyResourceTest extends TestCase
@@ -148,5 +151,101 @@ class SshKeyResourceTest extends TestCase
         $this->assertSame('system_path', $sshKey->storage_driver);
         $this->assertFalse($sshKey->generated_by_system);
         $this->assertFalse($sshKey->is_active);
+    }
+
+    public function test_admin_can_delete_an_unused_ssh_key_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Unused key',
+            'slug' => 'unused-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:unused-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaUnused unused@example',
+            'private_key_reference' => '/secure/keys/unused',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewSshKey::class, ['record' => $sshKey->getKey()])
+            ->assertActionExists('delete')
+            ->callAction('delete');
+
+        $this->assertDatabaseMissing('ssh_keys', [
+            'id' => $sshKey->getKey(),
+        ]);
+    }
+
+    public function test_admin_sees_delete_blocked_for_an_ssh_key_that_is_still_in_use(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $sshKey = SshKey::create([
+            'name' => 'Attached key',
+            'slug' => 'attached-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:attached-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaAttached attached@example',
+            'private_key_reference' => '/secure/keys/attached',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        Server::create([
+            'name' => 'Attached host',
+            'slug' => 'attached-host',
+            'host' => 'attached-host.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->getKey(),
+            'environment' => 'prod',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewSshKey::class, ['record' => $sshKey->getKey()])
+            ->assertActionExists('delete')
+            ->assertSee('This SSH key is attached to 1 server and cannot be deleted until it is no longer in use.');
+    }
+
+    public function test_model_deletion_is_blocked_when_an_ssh_key_is_attached_to_a_server(): void
+    {
+        $sshKey = SshKey::create([
+            'name' => 'Protected key',
+            'slug' => 'protected-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:protected-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaProtected protected@example',
+            'private_key_reference' => '/secure/keys/protected',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        Server::create([
+            'name' => 'Protected host',
+            'slug' => 'protected-host',
+            'host' => 'protected-host.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'ssh_key_id' => $sshKey->getKey(),
+            'environment' => 'prod',
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('This SSH key is attached to 1 server and cannot be deleted until it is no longer in use.');
+
+        $sshKey->delete();
     }
 }

@@ -14,6 +14,7 @@ class EditSshKey extends EditRecord
     {
         return [
             ViewAction::make(),
+            SshKeyResource::deleteAction(),
         ];
     }
 }
