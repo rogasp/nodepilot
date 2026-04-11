@@ -10,6 +10,7 @@ use App\Models\DiscoveredProviderServer;
 use App\Models\Server;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -30,7 +31,6 @@ class ListServers extends ListRecords
     {
         $actions = [];
         $canCreate = Filament::auth()->user()?->can('create', Server::class) ?? false;
-        $providers = app(ProviderCatalog::class);
 
         if ($canCreate && $this->pendingDiscoveredServerCount() > 0) {
             $actions[] = Action::make('reviewDiscoveredServers')
@@ -44,33 +44,57 @@ class ListServers extends ListRecords
                 ]));
         }
 
-        foreach ($providers->implementedProviderKeys() as $providerKey) {
-            $providerLabel = $providers->providerLabel($providerKey);
-            $adoptUrl = ServerResource::adoptUrlForProvider($providerKey);
-            $provisionUrl = ServerResource::provisionUrlForProvider($providerKey);
+        $adoptActions = $this->providerActions('adopt');
 
-            if ($adoptUrl !== null) {
-                $actions[] = Action::make('adopt'.Str::studly($providerKey).'Server')
-                    ->label(sprintf('Adopt %s server', $providerLabel))
-                    ->icon(Heroicon::OutlinedLink)
-                    ->color('gray')
-                    ->visible(fn (): bool => $canCreate)
-                    ->url($adoptUrl);
-            }
+        if ($canCreate && $adoptActions !== []) {
+            $actions[] = ActionGroup::make($adoptActions)
+                ->label('Adopt')
+                ->icon(Heroicon::OutlinedLink)
+                ->color('gray')
+                ->button();
+        }
 
-            if ($provisionUrl !== null) {
-                $actions[] = Action::make('provision'.Str::studly($providerKey).'Server')
-                    ->label(sprintf('Provision %s server', $providerLabel))
-                    ->icon(Heroicon::OutlinedCloud)
-                    ->color('gray')
-                    ->visible(fn (): bool => $canCreate)
-                    ->url($provisionUrl);
-            }
+        $provisionActions = $this->providerActions('provision');
+
+        if ($canCreate && $provisionActions !== []) {
+            $actions[] = ActionGroup::make($provisionActions)
+                ->label('Provision')
+                ->icon(Heroicon::OutlinedCloud)
+                ->color('gray')
+                ->button();
         }
 
         $actions[] = CreateAction::make();
 
         return $actions;
+    }
+
+    /**
+     * @return list<Action>
+     */
+    private function providerActions(string $mode): array
+    {
+        $providers = app(ProviderCatalog::class);
+
+        return collect($providers->implementedProviderKeys())
+            ->map(function (string $providerKey) use ($providers, $mode): ?Action {
+                $url = $mode === 'adopt'
+                    ? ServerResource::adoptUrlForProvider($providerKey)
+                    : ServerResource::provisionUrlForProvider($providerKey);
+
+                if ($url === null) {
+                    return null;
+                }
+
+                return Action::make($mode.Str::studly($providerKey).'Server')
+                    ->label($providers->providerLabel($providerKey))
+                    ->icon($mode === 'adopt' ? Heroicon::OutlinedLink : Heroicon::OutlinedCloud)
+                    ->color('gray')
+                    ->url($url);
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**

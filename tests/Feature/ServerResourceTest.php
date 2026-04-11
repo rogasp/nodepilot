@@ -336,10 +336,14 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ListServers::class)
-            ->assertSee('Adopt Hetzner Cloud server')
-            ->assertSee('Adopt UpCloud server')
-            ->assertSee('Provision Hetzner Cloud server')
-            ->assertSee('Provision UpCloud server')
+            ->assertSee('Adopt')
+            ->assertSee('Provision')
+            ->assertActionExists('adoptHetznerCloudServer')
+            ->assertActionExists('adoptUpcloudServer')
+            ->assertActionExists('provisionHetznerCloudServer')
+            ->assertActionExists('provisionUpcloudServer')
+            ->assertSee('Hetzner Cloud')
+            ->assertSee('UpCloud')
             ->assertDontSee('Provision Linode server');
     }
 
