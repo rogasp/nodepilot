@@ -7,7 +7,10 @@ use App\Models\Server;
 
 class RefreshProviderMetadataService
 {
-    public function __construct(private readonly ProviderProjectManager $providerProjects) {}
+    public function __construct(
+        private readonly ProviderProjectManager $providerProjects,
+        private readonly ProviderCatalog $providerCatalog,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -25,7 +28,11 @@ class RefreshProviderMetadataService
             throw new ProvisioningException(sprintf('No provider project service is registered for [%s].', $providerKey));
         }
 
-        $metadata = $this->providerProjects->fetchServerMetadata($providerKey, $providerServerId);
+        $metadata = $this->providerCatalog->mergeMetadata(
+            $providerKey,
+            $server->provider_metadata_json,
+            $this->providerProjects->fetchServerMetadata($providerKey, $providerServerId),
+        );
 
         $server->forceFill([
             'provider_metadata_json' => $metadata,

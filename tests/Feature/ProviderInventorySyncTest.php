@@ -96,7 +96,23 @@ class ProviderInventorySyncTest extends TestCase
             'provisioning_source' => 'upcloud',
             'provider_server_id' => '00c78863-db86-44ea-af70-d6edc4d162bf',
             'provisioning_state' => 'managed',
-            'provider_metadata_json' => ['state' => 'maintenance'],
+            'provider_metadata_json' => [
+                'state' => 'maintenance',
+                'nodepilot' => [
+                    'public_ipv4' => '198.51.100.20',
+                    'public_ipv6' => '2001:db8::20',
+                    'image_name' => 'Ubuntu 24.04',
+                    'labels' => [
+                        'managed-by' => 'nodepilot',
+                    ],
+                ],
+                'ip_addresses' => [
+                    'ip_address' => [
+                        ['access' => 'public', 'address' => '198.51.100.20', 'family' => 'IPv4'],
+                        ['access' => 'public', 'address' => '2001:db8::20', 'family' => 'IPv6'],
+                    ],
+                ],
+            ],
             'has_docker' => false,
             'is_active' => true,
         ]);
@@ -228,9 +244,12 @@ class ProviderInventorySyncTest extends TestCase
                         ],
                         'ip_addresses' => [
                             'ip_address' => [
-                                ['access' => 'public', 'address' => '198.51.100.20', 'family' => 'IPv4'],
-                                ['access' => 'public', 'address' => '2001:db8::20', 'family' => 'IPv6'],
+                                ['access' => 'public', 'address' => null, 'family' => 'IPv4'],
+                                ['access' => 'public', 'address' => '', 'family' => 'IPv6'],
                             ],
+                        ],
+                        'nodepilot' => [
+                            'location_code' => 'se-sto1',
                         ],
                     ],
                 ], 200);
@@ -266,7 +285,11 @@ class ProviderInventorySyncTest extends TestCase
 
         $this->assertSame('started', $existingUpCloud->provider_metadata_json['state'] ?? null);
         $this->assertSame('198.51.100.20', $existingUpCloud->provider_metadata_json['nodepilot']['public_ipv4'] ?? null);
+        $this->assertSame('2001:db8::20', $existingUpCloud->provider_metadata_json['nodepilot']['public_ipv6'] ?? null);
+        $this->assertSame('198.51.100.20', data_get($existingUpCloud->provider_metadata_json, 'ip_addresses.ip_address.0.address'));
+        $this->assertSame('2001:db8::20', data_get($existingUpCloud->provider_metadata_json, 'ip_addresses.ip_address.1.address'));
         $this->assertSame('se-sto1', $existingUpCloud->provider_metadata_json['nodepilot']['location_code'] ?? null);
+        $this->assertSame('Ubuntu 24.04', $existingUpCloud->provider_metadata_json['nodepilot']['image_name'] ?? null);
         $this->assertSame('2026-04-10 12:00:00', $existingUpCloud->provider_metadata_refreshed_at?->toDateTimeString());
         $this->assertSame('managed', $existingUpCloud->provisioning_state);
         $this->assertTrue($existingUpCloud->is_active);

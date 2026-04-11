@@ -12,6 +12,7 @@ class SyncProviderInventoryService
 {
     public function __construct(
         private readonly ProviderProjectManager $providerProjects,
+        private readonly ProviderCatalog $providerCatalog,
         private readonly ManagedKnownHostsService $knownHosts,
     ) {}
 
@@ -73,11 +74,11 @@ class SyncProviderInventoryService
     private function syncExistingServer(Server $server, AdoptableServerData $remote, CarbonInterface $syncedAt): bool
     {
         $wasDeleted = $server->provisioning_state === 'deleted';
-        $metadata = $remote->providerMetadata;
-
-        if (! is_array($metadata)) {
-            $metadata = [];
-        }
+        $metadata = $this->providerCatalog->mergeMetadata(
+            $server->provisioning_source,
+            $server->provider_metadata_json,
+            is_array($remote->providerMetadata) ? $remote->providerMetadata : [],
+        );
 
         if (is_array(data_get($metadata, 'nodepilot'))) {
             data_forget($metadata, 'nodepilot.inventory_missing');

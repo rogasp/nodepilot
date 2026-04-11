@@ -2204,6 +2204,57 @@ class ServerResourceTest extends TestCase
             ->assertSee('nodepilot-slug=provider-metadata-host');
     }
 
+    public function test_view_page_surfaces_key_provider_metadata_for_upcloud_servers_with_raw_provider_payloads(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = Server::create([
+            'name' => 'UpCloud Metadata Host',
+            'slug' => 'upcloud-metadata-host',
+            'host' => '198.51.100.31',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'upcloud',
+            'provider_server_id' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+            'provider_metadata_refreshed_at' => '2026-04-10 08:15:00',
+            'provider_metadata_json' => [
+                'state' => 'started',
+                'zone' => 'se-sto1',
+                'plan' => 'DEV-1xCPU-1GB-10GB',
+                'labels' => [
+                    'label' => [
+                        ['key' => 'managed-by', 'value' => 'nodepilot'],
+                        ['key' => 'nodepilot-slug', 'value' => 'upcloud-metadata-host'],
+                        ['key' => 'nodepilot-environment', 'value' => 'prod'],
+                    ],
+                ],
+                'ip_addresses' => [
+                    'ip_address' => [
+                        ['access' => 'public', 'address' => '198.51.100.31', 'family' => 'IPv4'],
+                        ['access' => 'public', 'address' => '2001:db8::31', 'family' => 'IPv6'],
+                    ],
+                ],
+            ],
+            'has_docker' => false,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Stockholm, Sweden (SE-STO1)')
+            ->assertSee('Started')
+            ->assertSee('2026-04-10 08:15:00')
+            ->assertSee('DEV-1XCPU-1GB-10GB')
+            ->assertSee('198.51.100.31')
+            ->assertSee('2001:db8::31')
+            ->assertSee('managed-by=nodepilot')
+            ->assertSee('nodepilot-environment=prod')
+            ->assertSee('nodepilot-slug=upcloud-metadata-host');
+    }
+
     public function test_view_page_hides_runtime_and_latest_status_sections_for_provider_deleted_servers(): void
     {
         $viewer = User::factory()->viewer()->create();

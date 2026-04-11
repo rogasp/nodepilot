@@ -2,6 +2,8 @@
 
 namespace App\Domain\Provisioning;
 
+use Illuminate\Support\Arr;
+
 class ProviderCatalog
 {
     /**
@@ -231,10 +233,18 @@ class ProviderCatalog
             return null;
         }
 
+        $isUpcloud = $providerKey === 'upcloud';
+
         $path = $this->definitions()[$providerKey]['metadata_paths'][$field] ?? null;
 
         if (is_string($path) && $path !== '') {
-            return data_get($providerMetadata, $path);
+            $value = data_get($providerMetadata, $path);
+
+            if ($value !== null && $value !== '') {
+                return $value;
+            }
+
+            return $isUpcloud ? $this->fallbackUpcloudMetadataValue($providerMetadata, $field) : null;
         }
 
         if (is_array($path)) {
@@ -249,9 +259,204 @@ class ProviderCatalog
                     return $value;
                 }
             }
+
+            return $isUpcloud ? $this->fallbackUpcloudMetadataValue($providerMetadata, $field) : null;
+        }
+
+        if ($isUpcloud) {
+            return $this->fallbackUpcloudMetadataValue($providerMetadata, $field);
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $existingMetadata
+     * @param  array<string, mixed>|null  $incomingMetadata
+     * @return array<string, mixed>
+     */
+    public function mergeMetadata(?string $providerKey, ?array $existingMetadata, ?array $incomingMetadata): array
+    {
+        $existingMetadata = is_array($existingMetadata) ? $existingMetadata : [];
+        $incomingMetadata = is_array($incomingMetadata) ? $incomingMetadata : [];
+
+        if ($providerKey !== 'upcloud') {
+            return $incomingMetadata;
+        }
+
+        $mergedMetadata = $incomingMetadata;
+
+        $incomingPublicIpv4 = $this->metadataValue('upcloud', $incomingMetadata, 'public_ipv4');
+        $incomingPublicIpv6 = $this->metadataValue('upcloud', $incomingMetadata, 'public_ipv6');
+        $existingPublicIpv4 = $this->metadataValue('upcloud', $existingMetadata, 'public_ipv4');
+        $existingPublicIpv6 = $this->metadataValue('upcloud', $existingMetadata, 'public_ipv6');
+        $incomingLabels = $this->metadataValue('upcloud', $incomingMetadata, 'labels');
+        $existingLabels = $this->metadataValue('upcloud', $existingMetadata, 'labels');
+        $incomingImageName = $this->metadataValue('upcloud', $incomingMetadata, 'image_name');
+        $existingImageName = $this->metadataValue('upcloud', $existingMetadata, 'image_name');
+        $incomingImageDescription = $this->metadataValue('upcloud', $incomingMetadata, 'image_description');
+        $existingImageDescription = $this->metadataValue('upcloud', $existingMetadata, 'image_description');
+        $incomingLocationCode = $this->locationCode('upcloud', $incomingMetadata);
+        $existingLocationCode = $this->locationCode('upcloud', $existingMetadata);
+
+        if ($incomingPublicIpv4 === null && $existingPublicIpv4 !== null) {
+            $this->preserveUpcloudPath($mergedMetadata, $existingMetadata, 'nodepilot.public_ipv4');
+        }
+
+        if ($incomingPublicIpv6 === null && $existingPublicIpv6 !== null) {
+            $this->preserveUpcloudPath($mergedMetadata, $existingMetadata, 'nodepilot.public_ipv6');
+        }
+
+        if ($incomingPublicIpv4 === null
+            && $incomingPublicIpv6 === null
+            && ($existingPublicIpv4 !== null || $existingPublicIpv6 !== null)) {
+            $this->replaceUpcloudPath($mergedMetadata, $existingMetadata, 'ip_addresses');
+            $this->replaceUpcloudPath($mergedMetadata, $existingMetadata, 'networking');
+        }
+
+        if ($incomingLabels === null && $existingLabels !== null) {
+            $this->replaceUpcloudPath($mergedMetadata, $existingMetadata, 'labels');
+            $this->preserveUpcloudPath($mergedMetadata, $existingMetadata, 'nodepilot.labels');
+        }
+
+        if ($incomingImageName === null && $existingImageName !== null) {
+            $this->preserveUpcloudPath($mergedMetadata, $existingMetadata, 'nodepilot.image_name');
+        }
+
+        if ($incomingImageDescription === null && $existingImageDescription !== null) {
+            $this->preserveUpcloudPath($mergedMetadata, $existingMetadata, 'nodepilot.image_description');
+        }
+
+        if ($incomingLocationCode === null && $existingLocationCode !== null) {
+            $this->preserveUpcloudPath($mergedMetadata, $existingMetadata, 'nodepilot.location_code');
+            $this->preserveUpcloudPath($mergedMetadata, $existingMetadata, 'zone');
+        }
+
+        return $mergedMetadata;
+    }
+
+    private function fallbackUpcloudMetadataValue(array $providerMetadata, string $field): mixed
+    {
+        return match ($field) {
+            'public_ipv4' => $this->upcloudPublicIpAddress($providerMetadata, 'IPv4'),
+            'public_ipv6' => $this->upcloudPublicIpAddress($providerMetadata, 'IPv6'),
+            'labels' => $this->upcloudLabels($providerMetadata),
+            default => null,
+        };
+    }
+
+    private function upcloudPublicIpAddress(array $providerMetadata, string $family): ?string
+    {
+        foreach ($this->upcloudArrayItems(data_get($providerMetadata, 'ip_addresses.ip_address', data_get($providerMetadata, 'ip_addresses', []))) as $ipAddress) {
+            if (($ipAddress['access'] ?? null) !== 'public' || ($ipAddress['family'] ?? null) !== $family) {
+                continue;
+            }
+
+            $address = $ipAddress['address'] ?? null;
+
+            if (is_string($address) && trim($address) !== '') {
+                return trim($address);
+            }
+        }
+
+        foreach ($this->upcloudArrayItems(data_get($providerMetadata, 'networking.interfaces.interface', [])) as $interface) {
+            if (($interface['type'] ?? null) !== 'public') {
+                continue;
+            }
+
+            foreach ($this->upcloudArrayItems(data_get($interface, 'ip_addresses.ip_address', [])) as $ipAddress) {
+                if (($ipAddress['family'] ?? null) !== $family) {
+                    continue;
+                }
+
+                $address = $ipAddress['address'] ?? null;
+
+                if (is_string($address) && trim($address) !== '') {
+                    return trim($address);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $targetMetadata
+     * @param  array<string, mixed>  $existingMetadata
+     */
+    private function preserveUpcloudPath(array &$targetMetadata, array $existingMetadata, string $path): void
+    {
+        $incomingValue = data_get($targetMetadata, $path);
+
+        if ($incomingValue !== null && $incomingValue !== '' && $incomingValue !== []) {
+            return;
+        }
+
+        $existingValue = data_get($existingMetadata, $path);
+
+        if ($existingValue === null || $existingValue === '' || $existingValue === []) {
+            return;
+        }
+
+        data_set($targetMetadata, $path, $existingValue);
+    }
+
+    /**
+     * @param  array<string, mixed>  $targetMetadata
+     * @param  array<string, mixed>  $existingMetadata
+     */
+    private function replaceUpcloudPath(array &$targetMetadata, array $existingMetadata, string $path): void
+    {
+        $existingValue = data_get($existingMetadata, $path);
+
+        if ($existingValue === null || $existingValue === '' || $existingValue === []) {
+            return;
+        }
+
+        data_set($targetMetadata, $path, $existingValue);
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    private function upcloudLabels(array $providerMetadata): ?array
+    {
+        $labels = [];
+
+        foreach ($this->upcloudArrayItems(data_get($providerMetadata, 'labels.label', [])) as $label) {
+            $key = trim((string) ($label['key'] ?? ''));
+            $value = trim((string) ($label['value'] ?? ''));
+
+            if ($key === '' || $value === '') {
+                continue;
+            }
+
+            $labels[$key] = $value;
+        }
+
+        if ($labels === []) {
+            return null;
+        }
+
+        ksort($labels);
+
+        return $labels;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function upcloudArrayItems(mixed $value): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+
+        if (Arr::isAssoc($value)) {
+            return [$value];
+        }
+
+        return array_values(array_filter($value, 'is_array'));
     }
 
     public function locationCode(?string $providerKey, ?array $providerMetadata): ?string
