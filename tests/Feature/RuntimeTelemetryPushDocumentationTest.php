@@ -16,6 +16,10 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('does not require the monitored server to expose a public listener', $content);
         $this->assertStringContainsString('systemctl enable nodepilot-runtime-telemetry-agent.service', $content);
         $this->assertStringContainsString('restart the existing service if it is already running', $content);
+        $this->assertStringContainsString('Debian', $content);
+        $this->assertStringContainsString('Fedora', $content);
+        $this->assertStringContainsString('openSUSE', $content);
+        $this->assertStringContainsString('/etc/os-release', $content);
         $this->assertStringContainsString('agent_version', $content);
         $this->assertStringContainsString('settings_revision', $content);
         $this->assertStringContainsString('/run/nodepilot-runtime-telemetry-agent/state.json', $content);
@@ -53,6 +57,11 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('EnvironmentFile=/etc/nodepilot/runtime-telemetry-agent.env', $service);
         $this->assertStringContainsString('RuntimeDirectory=nodepilot-runtime-telemetry-agent', $service);
         $this->assertStringContainsString('Restart=always', $service);
+        $this->assertStringContainsString('source /etc/os-release', $installer);
+        $this->assertStringContainsString('dnf upgrade -y', $installer);
+        $this->assertStringContainsString('zypper --non-interactive update', $installer);
+        $this->assertStringContainsString('--package-upgrade|--apt-upgrade', $installer);
+        $this->assertStringContainsString('Unsupported Linux distribution for Nodepilot bootstrap.', $installer);
         $this->assertStringContainsString('systemctl enable nodepilot-runtime-telemetry-agent.service', $installer);
         $this->assertStringContainsString('systemctl restart nodepilot-runtime-telemetry-agent.service', $installer);
         $this->assertStringContainsString('systemctl start nodepilot-runtime-telemetry-agent.service', $installer);

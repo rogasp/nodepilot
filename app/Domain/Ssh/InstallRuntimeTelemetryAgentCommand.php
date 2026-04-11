@@ -85,7 +85,7 @@ final readonly class InstallRuntimeTelemetryAgentCommand implements SshCommand
                 '--server-slug '.escapeshellarg($this->server->slug),
                 '--token '.escapeshellarg($this->ingestToken),
                 '--interval '.escapeshellarg((string) $this->intervalSeconds),
-                $this->performPackageUpgrade ? '--apt-upgrade' : null,
+                $this->performPackageUpgrade ? '--package-upgrade' : null,
             ]),
         ]);
     }

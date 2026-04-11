@@ -345,6 +345,44 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
         $this->assertSame(180, $command->timeoutSeconds());
     }
 
+    public function test_install_command_uses_the_generic_package_upgrade_flag(): void
+    {
+        $server = $this->createServerWithSshKey('install-package-upgrade-flag-host');
+
+        $command = new InstallRuntimeTelemetryAgentCommand(
+            server: $server,
+            nodepilotBaseUrl: 'https://nodepilot.example.com',
+            ingestToken: 'test-token',
+            intervalSeconds: 60,
+            performPackageUpgrade: true,
+            agentScript: '#!/usr/bin/env python3',
+            serviceUnit: '[Unit]',
+            installScript: '#!/bin/sh',
+        );
+
+        $this->assertStringContainsString('--package-upgrade', $command->command()[2]);
+        $this->assertStringNotContainsString('--apt-upgrade', $command->command()[2]);
+    }
+
+    public function test_install_command_omits_the_package_upgrade_flag_when_disabled(): void
+    {
+        $server = $this->createServerWithSshKey('install-package-upgrade-disabled-host');
+
+        $command = new InstallRuntimeTelemetryAgentCommand(
+            server: $server,
+            nodepilotBaseUrl: 'https://nodepilot.example.com',
+            ingestToken: 'test-token',
+            intervalSeconds: 60,
+            performPackageUpgrade: false,
+            agentScript: '#!/usr/bin/env python3',
+            serviceUnit: '[Unit]',
+            installScript: '#!/bin/sh',
+        );
+
+        $this->assertStringNotContainsString('--package-upgrade', $command->command()[2]);
+        $this->assertStringNotContainsString('--apt-upgrade', $command->command()[2]);
+    }
+
     protected function createServerWithSshKey(string $slug): Server
     {
         $privateKeyPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('nodepilot-install-job-', true);

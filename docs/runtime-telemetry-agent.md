@@ -137,8 +137,18 @@ sudo ./scripts/runtime-telemetry-agent/install.sh \
   --interval 60
 ```
 
+If you want the installer to refresh system packages first, pass:
+
+```bash
+--package-upgrade
+```
+
 This installer will:
 
+- detect the Linux family from `/etc/os-release`
+- support Debian/Ubuntu through `apt-get`
+- support Fedora, Rocky, AlmaLinux, and other RHEL-compatible families through `dnf`
+- support openSUSE and SUSE-style families through `zypper`
 - create the `nodepilot-agent` system user if it does not exist
 - install the Python agent to `/opt/nodepilot/bin/nodepilot-runtime-telemetry-agent.py`
 - write the environment file to `/etc/nodepilot/runtime-telemetry-agent.env`
@@ -146,6 +156,8 @@ This installer will:
 - run `systemctl enable nodepilot-runtime-telemetry-agent.service`
 - restart the existing service if it is already running so updated agent code and settings take effect immediately
 - otherwise start the service for first-time installs
+
+If the installer detects an unsupported Linux distribution, it fails early with a clear message instead of assuming Debian-style package and user-management behavior.
 
 If you are using a restricted inbound path such as your current `ngrok` setup, that is fine.
 The monitored server only needs outbound HTTPS access to the Nodepilot URL.
