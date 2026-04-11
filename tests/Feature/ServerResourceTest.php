@@ -1428,6 +1428,11 @@ class ServerResourceTest extends TestCase
                         'nodepilot' => [
                             'image_name' => 'Ubuntu 24.04',
                         ],
+                        'storage_devices' => [
+                            'storage_device' => [
+                                ['title' => 'Ubuntu 24.04'],
+                            ],
+                        ],
                     ],
                 ], 200);
             }
@@ -1441,15 +1446,6 @@ class ServerResourceTest extends TestCase
                         'zone' => 'se-sto1',
                         'plan' => '2xCPU-4GB',
                         'labels' => $request['server']['labels'] ?? ['label' => []],
-                        'ip_addresses' => [
-                            'ip_address' => [
-                                ['access' => 'public', 'address' => '198.51.100.31', 'family' => 'IPv4'],
-                                ['access' => 'public', 'address' => '2001:db8::31', 'family' => 'IPv6'],
-                            ],
-                        ],
-                        'nodepilot' => [
-                            'image_name' => 'Ubuntu 24.04',
-                        ],
                     ],
                 ], 200);
             }
@@ -1485,6 +1481,7 @@ class ServerResourceTest extends TestCase
         $this->assertSame($sshKey->getKey(), $server->ssh_key_id);
         $this->assertSame('push', $server->runtime_telemetry_transport);
         $this->assertSame('adopt-token', $server->runtime_telemetry_token);
+        $this->assertNotNull($server->provisioned_at);
         $this->assertSame('Ubuntu 24.04', $server->provider_metadata_json['nodepilot']['image_name'] ?? null);
         $this->assertSame('nodepilot', $server->provider_metadata_json['nodepilot']['labels']['managed-by'] ?? null);
         $this->assertSame('existing-upcloud-01', $server->provider_metadata_json['nodepilot']['labels']['nodepilot-slug'] ?? null);

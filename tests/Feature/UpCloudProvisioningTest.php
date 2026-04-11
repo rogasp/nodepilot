@@ -185,6 +185,11 @@ class UpCloudProvisioningTest extends TestCase
                         'server' => [
                             'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
                             'state' => 'started',
+                            'storage_devices' => [
+                                'storage_device' => [
+                                    ['title' => 'Ubuntu Server 24.04 LTS'],
+                                ],
+                            ],
                             'labels' => [
                                 'label' => [
                                     ['key' => 'managed-by', 'value' => 'nodepilot'],
@@ -210,6 +215,11 @@ class UpCloudProvisioningTest extends TestCase
                         'server' => [
                             'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
                             'state' => 'started',
+                            'storage_devices' => [
+                                'storage_device' => [
+                                    ['title' => 'Ubuntu Server 24.04 LTS'],
+                                ],
+                            ],
                             'labels' => [
                                 'label' => [
                                     ['key' => 'managed-by', 'value' => 'nodepilot'],
@@ -258,6 +268,7 @@ class UpCloudProvisioningTest extends TestCase
 
         $this->assertSame('00c78863-db86-44ea-af70-d6edc4d162bf', $server['uuid'] ?? null);
         $this->assertSame('team', $server['labels']['label'][0]['key'] ?? null);
+        $this->assertSame('Ubuntu Server 24.04 LTS', $server['nodepilot']['image_name'] ?? null);
 
         Http::assertSent(function ($request): bool {
             return $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/stop';
@@ -364,6 +375,11 @@ class UpCloudProvisioningTest extends TestCase
                             ['access' => 'public', 'address' => '2001:db8::50', 'family' => 'IPv6'],
                         ],
                     ],
+                    'storage_devices' => [
+                        'storage_device' => [
+                            ['title' => 'Ubuntu Server 24.04 LTS'],
+                        ],
+                    ],
                 ],
             ], 200),
         ]);
@@ -374,6 +390,7 @@ class UpCloudProvisioningTest extends TestCase
         $this->assertSame('2001:db8::50', $metadata['nodepilot']['public_ipv6'] ?? null);
         $this->assertSame('se-sto1', $metadata['nodepilot']['location_code'] ?? null);
         $this->assertSame('nodepilot', $metadata['nodepilot']['labels']['managed-by'] ?? null);
+        $this->assertSame('Ubuntu Server 24.04 LTS', $metadata['nodepilot']['image_name'] ?? null);
     }
 
     public function test_upcloud_driver_list_servers_fetches_details_for_each_listed_server(): void

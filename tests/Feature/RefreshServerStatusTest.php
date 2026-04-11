@@ -119,6 +119,39 @@ class RefreshServerStatusTest extends TestCase
         ]);
     }
 
+    public function test_service_promotes_awaiting_ssh_servers_to_managed_after_a_successful_refresh(): void
+    {
+        Carbon::setTestNow('2026-04-06 12:00:00');
+
+        $server = $this->createServerWithSshKey('awaiting-ssh-status-host');
+        $server->forceFill([
+            'provisioning_state' => 'awaiting_ssh',
+            'managed_at' => null,
+        ])->save();
+
+        $collector = \Mockery::mock(ReadOnlyServerStatusCollector::class);
+        $collector->shouldReceive('collect')
+            ->once()
+            ->andReturn($this->sampleStatusData());
+
+        $dockerSnapshots = \Mockery::mock(RefreshDockerContainerSnapshotsService::class);
+        $dockerSnapshots->shouldReceive('refresh')->once();
+
+        $service = new RefreshServerStatusService(
+            $collector,
+            app(ServerStatusSnapshotStore::class),
+            $dockerSnapshots,
+            app(DockerContainerSnapshotStore::class),
+        );
+
+        $service->refresh($server);
+
+        $server->refresh();
+
+        $this->assertSame('managed', $server->provisioning_state);
+        $this->assertSame('2026-04-06 12:00:00', $server->managed_at?->toDateTimeString());
+    }
+
     public function test_service_marks_connection_failures_on_the_server_record(): void
     {
         $server = $this->createServerWithSshKey('failed-status-host');

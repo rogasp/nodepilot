@@ -32,11 +32,19 @@ class RefreshServerStatusService
         $snapshot = $this->snapshotStore->store($server, $statusData);
 
         $hasDocker = $snapshot->docker_version !== null;
+        $shouldMarkManaged = in_array($server->provisioning_state, ['awaiting_ssh', 'bootstrap_pending'], true);
+        $managedAt = $server->managed_at;
+
+        if (($shouldMarkManaged || $server->provisioning_state === 'managed') && $managedAt === null) {
+            $managedAt = $snapshot->collected_at;
+        }
 
         $server->forceFill([
             'last_status' => 'online',
             'last_seen_at' => $snapshot->collected_at,
             'has_docker' => $hasDocker,
+            'provisioning_state' => $shouldMarkManaged ? 'managed' : $server->provisioning_state,
+            'managed_at' => $managedAt,
         ])->save();
 
         if ($hasDocker) {

@@ -338,6 +338,7 @@ class ProviderCatalog
     private function fallbackUpcloudMetadataValue(array $providerMetadata, string $field): mixed
     {
         return match ($field) {
+            'image_description', 'image_name' => $this->upcloudImageName($providerMetadata),
             'public_ipv4' => $this->upcloudPublicIpAddress($providerMetadata, 'IPv4'),
             'public_ipv6' => $this->upcloudPublicIpAddress($providerMetadata, 'IPv6'),
             'labels' => $this->upcloudLabels($providerMetadata),
@@ -374,6 +375,24 @@ class ProviderCatalog
                 if (is_string($address) && trim($address) !== '') {
                     return trim($address);
                 }
+            }
+        }
+
+        return null;
+    }
+
+    private function upcloudImageName(array $providerMetadata): ?string
+    {
+        $candidates = [
+            data_get($providerMetadata, 'nodepilot.image_name'),
+            data_get($providerMetadata, 'nodepilot.image_description'),
+            data_get($providerMetadata, 'storage_devices.storage_device.0.title'),
+            data_get($providerMetadata, 'storage_devices.storage_device.title'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return trim($candidate);
             }
         }
 

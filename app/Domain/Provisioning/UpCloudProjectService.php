@@ -93,6 +93,8 @@ class UpCloudProjectService implements ProviderProjectService
      */
     public function syncServerLabels(string $serverId, array $labels): array
     {
+        $existingServer = $this->server($serverId);
+
         $response = $this->client->put(sprintf('/server/%s', rawurlencode($serverId)), [
             'server' => [
                 'labels' => [
@@ -108,15 +110,16 @@ class UpCloudProjectService implements ProviderProjectService
         $server = Arr::get($this->payload($response), 'server');
 
         if (! is_array($server)) {
-            return $this->hydrateServerMetadata([
-                'uuid' => $serverId,
+            $server = array_replace_recursive($existingServer, [
                 'labels' => [
                     'label' => $this->labelBuilder->labelBlocks($labels),
                 ],
             ]);
+
+            return $this->hydrateServerMetadata($server);
         }
 
-        return $this->hydrateServerMetadata($server);
+        return $this->hydrateServerMetadata(array_replace_recursive($existingServer, $server));
     }
 
     /**
@@ -193,9 +196,11 @@ class UpCloudProjectService implements ProviderProjectService
      */
     private function hydrateServerMetadata(array $server): array
     {
+        $imageName = $this->imageName($server);
+
         $server['nodepilot'] = [
-            'image_description' => Arr::get($server, 'nodepilot.image_description'),
-            'image_name' => Arr::get($server, 'nodepilot.image_name'),
+            'image_description' => Arr::get($server, 'nodepilot.image_description') ?? $imageName,
+            'image_name' => $imageName,
             'labels' => $this->labelsToMap(Arr::get($server, 'labels.label', [])),
             'location_code' => Arr::get($server, 'zone'),
             'public_ipv4' => $this->ipAddress($server, 'public', 'IPv4'),
@@ -224,6 +229,24 @@ class UpCloudProjectService implements ProviderProjectService
         $address = $ipAddress['address'] ?? null;
 
         return is_string($address) && trim($address) !== '' ? trim($address) : null;
+    }
+
+    private function imageName(array $server): ?string
+    {
+        $candidates = [
+            Arr::get($server, 'nodepilot.image_name'),
+            Arr::get($server, 'nodepilot.image_description'),
+            Arr::get($server, 'storage_devices.storage_device.0.title'),
+            Arr::get($server, 'storage_devices.storage_device.title'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return trim($candidate);
+            }
+        }
+
+        return null;
     }
 
     /**

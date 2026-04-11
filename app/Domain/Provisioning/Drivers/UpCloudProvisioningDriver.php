@@ -235,9 +235,11 @@ class UpCloudProvisioningDriver implements ExistingServerAdoptionDriver, Provide
      */
     private function normalizeServerMetadata(array $server): array
     {
+        $imageName = $this->imageName($server);
+
         $server['nodepilot'] = [
-            'image_description' => Arr::get($server, 'nodepilot.image_description'),
-            'image_name' => Arr::get($server, 'nodepilot.image_name'),
+            'image_description' => Arr::get($server, 'nodepilot.image_description') ?? $imageName,
+            'image_name' => $imageName,
             'labels' => $this->labelsToMap(Arr::get($server, 'labels.label', [])),
             'location_code' => Arr::get($server, 'zone'),
             'public_ipv4' => $this->ipAddress($server, 'public', 'IPv4'),
@@ -266,6 +268,24 @@ class UpCloudProvisioningDriver implements ExistingServerAdoptionDriver, Provide
         $address = $ipAddress['address'] ?? null;
 
         return is_string($address) && trim($address) !== '' ? trim($address) : null;
+    }
+
+    private function imageName(array $server): ?string
+    {
+        $candidates = [
+            Arr::get($server, 'nodepilot.image_name'),
+            Arr::get($server, 'nodepilot.image_description'),
+            Arr::get($server, 'storage_devices.storage_device.0.title'),
+            Arr::get($server, 'storage_devices.storage_device.title'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return trim($candidate);
+            }
+        }
+
+        return null;
     }
 
     /**

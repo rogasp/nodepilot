@@ -486,7 +486,7 @@ class AdoptUpcloudServer extends Page implements HasForms
                         'provider_server_id' => $adoptedServer->providerServerId,
                         'provisioning_state' => 'awaiting_ssh',
                         'provider_metadata_json' => $providerMetadata,
-                        'provisioned_at' => $existingInventoryServer->provisioned_at ?? $this->providerProvisionedAt($adoptedServer->providerMetadata),
+                        'provisioned_at' => $existingInventoryServer->provisioned_at ?? $this->providerProvisionedAt($adoptedServer->providerMetadata) ?? now(),
                     ])->save();
 
                     $server = $existingInventoryServer->fresh();
@@ -510,7 +510,7 @@ class AdoptUpcloudServer extends Page implements HasForms
                         'environment' => $validated['environment'],
                         'has_docker' => false,
                         'is_active' => true,
-                        'provisioned_at' => $this->providerProvisionedAt($adoptedServer->providerMetadata),
+                        'provisioned_at' => $this->providerProvisionedAt($adoptedServer->providerMetadata) ?? now(),
                         'tags' => null,
                     ]);
                 }
