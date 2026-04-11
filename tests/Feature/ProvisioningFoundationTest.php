@@ -200,6 +200,18 @@ class ProvisioningFoundationTest extends TestCase
                         ];
                     }
 
+                    public function startServer(string $serverId): void
+                    {
+                    }
+
+                    public function stopServer(string $serverId): void
+                    {
+                    }
+
+                    public function restartServer(string $serverId): void
+                    {
+                    }
+
                     public function deleteServer(string $serverId): void
                     {
                     }

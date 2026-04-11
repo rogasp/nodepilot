@@ -416,6 +416,38 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             && $request->method() === 'DELETE');
     }
 
+    public function test_project_service_can_request_start_stop_and_restart_for_an_existing_server(): void
+    {
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456/actions/poweron' => Http::response(['action' => ['id' => 1]], 201),
+            'https://api.hetzner.cloud/v1/servers/123456/actions/shutdown' => Http::response(['action' => ['id' => 2]], 201),
+            'https://api.hetzner.cloud/v1/servers/123456/actions/reboot' => Http::response(['action' => ['id' => 3]], 201),
+        ]);
+
+        $service = app(HetznerCloudProjectService::class);
+
+        $service->startServer('123456');
+        $service->stopServer('123456');
+        $service->restartServer('123456');
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/123456/actions/poweron'
+            && $request->method() === 'POST');
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/123456/actions/shutdown'
+            && $request->method() === 'POST');
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://api.hetzner.cloud/v1/servers/123456/actions/reboot'
+            && $request->method() === 'POST');
+    }
+
     public function test_project_service_can_clear_only_nodepilot_labels_from_an_existing_server(): void
     {
         ProviderCredential::create([

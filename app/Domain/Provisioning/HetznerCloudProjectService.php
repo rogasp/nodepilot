@@ -66,6 +66,21 @@ class HetznerCloudProjectService implements ProviderProjectService
         return $this->server($serverId);
     }
 
+    public function startServer(string $serverId): void
+    {
+        $this->triggerServerAction($serverId, 'poweron', 'server start');
+    }
+
+    public function stopServer(string $serverId): void
+    {
+        $this->triggerServerAction($serverId, 'shutdown', 'server stop');
+    }
+
+    public function restartServer(string $serverId): void
+    {
+        $this->triggerServerAction($serverId, 'reboot', 'server restart');
+    }
+
     public function deleteServer(string $serverId): void
     {
         $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
@@ -332,6 +347,18 @@ class HetznerCloudProjectService implements ProviderProjectService
         }
 
         return $token;
+    }
+
+    private function triggerServerAction(string $serverId, string $endpoint, string $action): void
+    {
+        $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
+            ->acceptJson()
+            ->withToken($this->apiToken())
+            ->post(sprintf('/servers/%s/actions/%s', rawurlencode($serverId), $endpoint));
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, $action));
+        }
     }
 
     protected function failureMessage($response, string $action): string

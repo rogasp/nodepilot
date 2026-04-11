@@ -31,6 +31,21 @@ class ProviderProjectManager
         $this->service($providerKey)->deleteServer($serverId);
     }
 
+    public function startServer(string $providerKey, string $serverId): void
+    {
+        $this->service($providerKey)->startServer($serverId);
+    }
+
+    public function stopServer(string $providerKey, string $serverId): void
+    {
+        $this->service($providerKey)->stopServer($serverId);
+    }
+
+    public function restartServer(string $providerKey, string $serverId): void
+    {
+        $this->service($providerKey)->restartServer($serverId);
+    }
+
     /**
      * @return list<AdoptableServerData>
      */

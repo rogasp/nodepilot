@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Servers;
 use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Domain\Provisioning\ProviderProjectManager;
+use App\Domain\Provisioning\ProviderServerPowerActionService;
 use App\Domain\Ssh\SshKeyProvisioner;
 use App\Domain\Ssh\Exceptions\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
@@ -958,6 +960,33 @@ class ServerResource extends Resource
                         ->label('Open')
                         ->dropdown(false),
                     ActionGroup::make([
+                        Action::make('startProviderServer')
+                            ->label('Start Server')
+                            ->icon(Heroicon::OutlinedPlay)
+                            ->color('success')
+                            ->requiresConfirmation()
+                            ->modalHeading(fn (Server $record): string => sprintf('Start %s server', static::formattedProvisioningSource($record)))
+                            ->modalDescription(fn (Server $record): string => static::providerPowerActionDescription($record, 'start'))
+                            ->visible(fn (Server $record): bool => static::canStartProviderServer($record))
+                            ->action(fn (Server $record): bool => static::requestProviderPowerAction($record, 'start')),
+                        Action::make('stopProviderServer')
+                            ->label('Stop Server')
+                            ->icon(Heroicon::OutlinedPause)
+                            ->color('warning')
+                            ->requiresConfirmation()
+                            ->modalHeading(fn (Server $record): string => sprintf('Stop %s server', static::formattedProvisioningSource($record)))
+                            ->modalDescription(fn (Server $record): string => static::providerPowerActionDescription($record, 'stop'))
+                            ->visible(fn (Server $record): bool => static::canStopProviderServer($record))
+                            ->action(fn (Server $record): bool => static::requestProviderPowerAction($record, 'stop')),
+                        Action::make('restartProviderServer')
+                            ->label('Restart Server')
+                            ->icon(Heroicon::OutlinedArrowPath)
+                            ->color('gray')
+                            ->requiresConfirmation()
+                            ->modalHeading(fn (Server $record): string => sprintf('Restart %s server', static::formattedProvisioningSource($record)))
+                            ->modalDescription(fn (Server $record): string => static::providerPowerActionDescription($record, 'restart'))
+                            ->visible(fn (Server $record): bool => static::canRestartProviderServer($record))
+                            ->action(fn (Server $record): bool => static::requestProviderPowerAction($record, 'restart')),
                         Action::make('viewContainerLogs')
                             ->label('Container Logs')
                             ->icon(Heroicon::OutlinedDocumentText)
@@ -1294,6 +1323,31 @@ class ServerResource extends Resource
         return sprintf('Delete the linked server in %s and remove this Nodepilot record. This action cannot be undone. Type %s to confirm.', static::formattedProvisioningSource($record), static::deleteConfirmationPhrase($record));
     }
 
+    public static function canStartProviderServer(Server $record): bool
+    {
+        return static::canPerformProviderPowerAction($record, 'start');
+    }
+
+    public static function canStopProviderServer(Server $record): bool
+    {
+        return static::canPerformProviderPowerAction($record, 'stop');
+    }
+
+    public static function canRestartProviderServer(Server $record): bool
+    {
+        return static::canPerformProviderPowerAction($record, 'restart');
+    }
+
+    public static function providerPowerActionDescription(Server $record, string $action): string
+    {
+        return sprintf(
+            'Send a %s request to the linked %s server. This action is only shown when the saved provider state is %s.',
+            strtolower(static::providerPowerActionLabel($action)),
+            static::formattedProvisioningSource($record),
+            static::providerPowerActionExpectedStatesLabel($record, $action),
+        );
+    }
+
     protected static function canDeleteProviderServerRecord(Server $record): bool
     {
         return (Filament::auth()->user()?->can('delete', $record) ?? false)
@@ -1315,6 +1369,59 @@ class ServerResource extends Resource
     protected static function canAttemptSshActions(Server $record): bool
     {
         return $record->provisioning_state !== 'deleted' && $record->is_active;
+    }
+
+    public static function requestProviderPowerAction(Server $record, string $action): bool
+    {
+        $user = Filament::auth()->user();
+
+        if (! static::canPerformProviderPowerAction($record, $action)) {
+            Notification::make()
+                ->title(sprintf('%s unavailable', static::providerPowerActionLabel($action)))
+                ->body(sprintf(
+                    '%s is only available when the saved provider status is %s for a supported provider-linked server.',
+                    static::providerPowerActionLabel($action),
+                    static::providerPowerActionExpectedStatesLabel($record, $action),
+                ))
+                ->danger()
+                ->send();
+
+            return false;
+        }
+
+        try {
+            $message = match ($action) {
+                'start' => app(ProviderServerPowerActionService::class)->start($record, $user instanceof User ? $user : null),
+                'stop' => app(ProviderServerPowerActionService::class)->stop($record, $user instanceof User ? $user : null),
+                'restart' => app(ProviderServerPowerActionService::class)->restart($record, $user instanceof User ? $user : null),
+                default => throw new ProvisioningException(sprintf('Unsupported provider power action [%s].', $action)),
+            };
+        } catch (ProvisioningException $exception) {
+            Log::warning('Provider server power action failed.', [
+                'server_id' => $record->getKey(),
+                'provider_key' => $record->provisioning_source,
+                'provider_server_id' => $record->provider_server_id,
+                'power_action' => $action,
+                'exception_class' => $exception::class,
+                'exception_message' => $exception->getMessage(),
+            ]);
+
+            Notification::make()
+                ->title(sprintf('%s request failed', static::providerPowerActionLabel($action)))
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return false;
+        }
+
+        Notification::make()
+            ->title(sprintf('%s requested', static::providerPowerActionLabel($action)))
+            ->body($message)
+            ->success()
+            ->send();
+
+        return true;
     }
 
     protected static function runTestConnectionForRecord(Server $record): bool
@@ -1393,6 +1500,71 @@ class ServerResource extends Resource
             ->send();
 
         return true;
+    }
+
+    protected static function canPerformProviderPowerAction(Server $record, string $action): bool
+    {
+        return (Filament::auth()->user()?->can('manageActions', $record) ?? false)
+            && filled($record->provider_server_id)
+            && ($record->provisioning_source ?? 'manual') !== 'manual'
+            && $record->provisioning_state !== 'deleted'
+            && app(ProviderProjectManager::class)->supports($record->provisioning_source)
+            && app(ProviderCatalog::class)->supports($record->provisioning_source, static::providerPowerActionCapability($action))
+            && in_array(static::normalizedProviderLifecycleState($record), static::providerPowerActionAllowedStates($record, $action), true);
+    }
+
+    protected static function providerPowerActionCapability(string $action): string
+    {
+        return match ($action) {
+            'start' => ProviderCapability::CAN_START,
+            'stop' => ProviderCapability::CAN_STOP,
+            'restart' => ProviderCapability::CAN_RESTART,
+            default => throw new \InvalidArgumentException(sprintf('Unsupported provider power action [%s].', $action)),
+        };
+    }
+
+    protected static function providerPowerActionLabel(string $action): string
+    {
+        return match ($action) {
+            'start' => 'Start',
+            'stop' => 'Stop',
+            'restart' => 'Restart',
+            default => str($action)->replace('_', ' ')->title()->value(),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected static function providerPowerActionAllowedStates(Server $record, string $action): array
+    {
+        return match ($record->provisioning_source) {
+            'hetzner_cloud' => match ($action) {
+                'start' => ['off'],
+                'stop', 'restart' => ['running'],
+                default => [],
+            },
+            'upcloud' => match ($action) {
+                'start' => ['stopped'],
+                'stop', 'restart' => ['started'],
+                default => [],
+            },
+            default => [],
+        };
+    }
+
+    protected static function providerPowerActionExpectedStatesLabel(Server $record, string $action): string
+    {
+        $labels = array_map(
+            fn (string $state): string => str($state)->replace('_', ' ')->title()->value(),
+            static::providerPowerActionAllowedStates($record, $action),
+        );
+
+        return match (count($labels)) {
+            0 => 'a supported state',
+            1 => $labels[0],
+            default => implode(' or ', $labels),
+        };
     }
 
     protected static function deleteProviderServerForTable(Server $record): bool

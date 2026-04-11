@@ -393,6 +393,63 @@ class UpCloudProvisioningTest extends TestCase
         $this->assertSame('Ubuntu Server 24.04 LTS', $metadata['nodepilot']['image_name'] ?? null);
     }
 
+    public function test_upcloud_project_service_can_request_start_stop_and_restart_for_an_existing_server(): void
+    {
+        ProviderCredential::create([
+            'name' => 'UpCloud Primary',
+            'slug' => 'upcloud-primary',
+            'provider_key' => 'upcloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'upcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/start' => Http::response([
+                'server' => [
+                    'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                    'state' => 'started',
+                ],
+            ], 200),
+            'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/stop' => Http::response([
+                'server' => [
+                    'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                    'state' => 'started',
+                ],
+            ], 200),
+            'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/restart' => Http::response([
+                'server' => [
+                    'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                    'state' => 'started',
+                ],
+            ], 200),
+        ]);
+
+        $service = app(UpCloudProjectService::class);
+
+        $service->startServer('00c78863-db86-44ea-af70-d6edc4d162bf');
+        $service->stopServer('00c78863-db86-44ea-af70-d6edc4d162bf');
+        $service->restartServer('00c78863-db86-44ea-af70-d6edc4d162bf');
+
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/start'
+            && $request['server']['start_type'] === 'async');
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/stop'
+            && $request['stop_server'] === [
+                'stop_type' => 'soft',
+                'timeout' => '60',
+            ]);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf/restart'
+            && $request['restart_server'] === [
+                'stop_type' => 'soft',
+                'timeout' => '60',
+                'timeout_action' => 'ignore',
+            ]);
+    }
+
     public function test_upcloud_driver_list_servers_fetches_details_for_each_listed_server(): void
     {
         ProviderCredential::create([

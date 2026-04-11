@@ -112,6 +112,39 @@ class ViewServer extends ViewRecord
                     ->action(function (): void {
                         $this->refreshProviderMetadata();
                     }),
+                Action::make('startProviderServer')
+                    ->label('Start Server')
+                    ->icon(Heroicon::OutlinedPlay)
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (): string => sprintf('Start %s server', ServerResource::formattedProvisioningSource($this->getRecord())))
+                    ->modalDescription(fn (): string => ServerResource::providerPowerActionDescription($this->getRecord(), 'start'))
+                    ->visible(fn (): bool => ServerResource::canStartProviderServer($this->getRecord()))
+                    ->action(function (): void {
+                        $this->startProviderServer();
+                    }),
+                Action::make('stopProviderServer')
+                    ->label('Stop Server')
+                    ->icon(Heroicon::OutlinedPause)
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (): string => sprintf('Stop %s server', ServerResource::formattedProvisioningSource($this->getRecord())))
+                    ->modalDescription(fn (): string => ServerResource::providerPowerActionDescription($this->getRecord(), 'stop'))
+                    ->visible(fn (): bool => ServerResource::canStopProviderServer($this->getRecord()))
+                    ->action(function (): void {
+                        $this->stopProviderServer();
+                    }),
+                Action::make('restartProviderServer')
+                    ->label('Restart Server')
+                    ->icon(Heroicon::OutlinedArrowPath)
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (): string => sprintf('Restart %s server', ServerResource::formattedProvisioningSource($this->getRecord())))
+                    ->modalDescription(fn (): string => ServerResource::providerPowerActionDescription($this->getRecord(), 'restart'))
+                    ->visible(fn (): bool => ServerResource::canRestartProviderServer($this->getRecord()))
+                    ->action(function (): void {
+                        $this->restartProviderServer();
+                    }),
                 Action::make('viewContainerLogs')
                     ->label('Container Logs')
                     ->icon(Heroicon::OutlinedDocumentText)
@@ -348,6 +381,36 @@ class ViewServer extends ViewRecord
             ->body(trim($result->output) !== '' ? trim($result->output) : 'The runtime telemetry push agent was installed successfully.')
             ->success()
             ->send();
+    }
+
+    public function startProviderServer(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('manageActions', $server);
+
+        ServerResource::requestProviderPowerAction($server, 'start');
+        $this->refreshRecordContext();
+    }
+
+    public function stopProviderServer(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('manageActions', $server);
+
+        ServerResource::requestProviderPowerAction($server, 'stop');
+        $this->refreshRecordContext();
+    }
+
+    public function restartProviderServer(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('manageActions', $server);
+
+        ServerResource::requestProviderPowerAction($server, 'restart');
+        $this->refreshRecordContext();
     }
 
     public function deleteProviderServer(): void

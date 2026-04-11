@@ -10,6 +10,12 @@ final class ProviderCapability
 
     public const CAN_DELETE = 'can_delete';
 
+    public const CAN_START = 'can_start';
+
+    public const CAN_STOP = 'can_stop';
+
+    public const CAN_RESTART = 'can_restart';
+
     public const MANAGE_ONLY = 'manage_only';
 
     public const SUPPORTS_HOURLY_BILLING = 'supports_hourly_billing';
@@ -23,6 +29,9 @@ final class ProviderCapability
             self::CAN_CREATE,
             self::CAN_ADOPT,
             self::CAN_DELETE,
+            self::CAN_START,
+            self::CAN_STOP,
+            self::CAN_RESTART,
             self::MANAGE_ONLY,
             self::SUPPORTS_HOURLY_BILLING,
         ];
@@ -37,6 +46,9 @@ final class ProviderCapability
             self::CAN_CREATE => 'Can create',
             self::CAN_ADOPT => 'Can adopt',
             self::CAN_DELETE => 'Can delete',
+            self::CAN_START => 'Can start',
+            self::CAN_STOP => 'Can stop',
+            self::CAN_RESTART => 'Can restart',
             self::MANAGE_ONLY => 'Manage only',
             self::SUPPORTS_HOURLY_BILLING => 'Supports hourly billing',
         ];

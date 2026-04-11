@@ -6,6 +6,7 @@ use App\Domain\Provisioning\AdoptableServerData;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\HetznerCloudCatalogService;
 use App\Domain\Provisioning\HetznerCloudProjectService;
+use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\RefreshProviderMetadataService;
 use App\Domain\Provisioning\ServerAdoptionManager;
@@ -2489,6 +2490,172 @@ class ServerResourceTest extends TestCase
         $this->assertDatabaseHas('servers', [
             'id' => $server->getKey(),
             'provider_metadata_refreshed_at' => '2026-04-10 09:30:00',
+        ]);
+    }
+
+    public function test_provider_power_actions_are_visible_only_for_supported_provider_states(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $runningHetzner = $this->createProviderBackedServerWithManagedSshKey('provider-power-running-hetzner', 'hetzner_cloud', '101');
+        $runningHetzner->forceFill([
+            'provider_metadata_json' => ['status' => 'running'],
+            'provisioning_state' => 'managed',
+        ])->save();
+
+        $stoppedUpcloud = $this->createProviderBackedServerWithManagedSshKey('provider-power-stopped-upcloud', 'upcloud', '102');
+        $stoppedUpcloud->forceFill([
+            'provider_metadata_json' => ['state' => 'stopped'],
+            'provisioning_state' => 'managed',
+        ])->save();
+
+        $maintenanceUpcloud = $this->createProviderBackedServerWithManagedSshKey('provider-power-maintenance-upcloud', 'upcloud', '103');
+        $maintenanceUpcloud->forceFill([
+            'provider_metadata_json' => ['state' => 'maintenance'],
+            'provisioning_state' => 'managed',
+        ])->save();
+
+        $deletedHetzner = $this->createProviderBackedServerWithManagedSshKey('provider-power-deleted-hetzner', 'hetzner_cloud', '104');
+        $deletedHetzner->forceFill([
+            'provider_metadata_json' => ['status' => 'running'],
+            'provisioning_state' => 'deleted',
+        ])->save();
+
+        $manualServer = $this->createServerWithManagedSshKey('provider-power-manual');
+
+        $manager = \Mockery::mock(ProviderProjectManager::class);
+        $manager->shouldReceive('supports')->andReturnTrue();
+        $this->app->instance(ProviderProjectManager::class, $manager);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ListServers::class)
+            ->assertTableActionHidden('startProviderServer', $runningHetzner)
+            ->assertTableActionVisible('stopProviderServer', $runningHetzner)
+            ->assertTableActionVisible('restartProviderServer', $runningHetzner)
+            ->assertTableActionVisible('startProviderServer', $stoppedUpcloud)
+            ->assertTableActionHidden('stopProviderServer', $stoppedUpcloud)
+            ->assertTableActionHidden('restartProviderServer', $stoppedUpcloud)
+            ->assertTableActionHidden('startProviderServer', $maintenanceUpcloud)
+            ->assertTableActionHidden('stopProviderServer', $maintenanceUpcloud)
+            ->assertTableActionHidden('restartProviderServer', $deletedHetzner)
+            ->assertTableActionHidden('startProviderServer', $manualServer);
+
+        Livewire::test(ViewServer::class, ['record' => $runningHetzner->getKey()])
+            ->assertActionHidden('startProviderServer')
+            ->assertActionExists('stopProviderServer')
+            ->assertActionExists('restartProviderServer');
+
+        Livewire::test(ViewServer::class, ['record' => $stoppedUpcloud->getKey()])
+            ->assertActionExists('startProviderServer')
+            ->assertActionHidden('stopProviderServer')
+            ->assertActionHidden('restartProviderServer');
+    }
+
+    public function test_admin_can_request_provider_start_from_the_list_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createProviderBackedServerWithManagedSshKey('provider-power-table-start', 'upcloud', 'up-start-101');
+        $server->forceFill([
+            'provider_metadata_json' => ['state' => 'stopped'],
+            'provisioning_state' => 'managed',
+        ])->save();
+
+        $manager = \Mockery::mock(ProviderProjectManager::class);
+        $manager->shouldReceive('supports')->andReturnTrue();
+        $manager->shouldReceive('startServer')
+            ->once()
+            ->with('upcloud', 'up-start-101');
+        $this->app->instance(ProviderProjectManager::class, $manager);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ListServers::class)
+            ->assertTableActionVisible('startProviderServer', $server)
+            ->callTableAction('startProviderServer', $server);
+
+        $action = ServerAction::query()
+            ->whereBelongsTo($server)
+            ->where('action_type', 'server.power.start')
+            ->latest('id')
+            ->first();
+
+        $this->assertInstanceOf(ServerAction::class, $action);
+        $this->assertSame(ServerAction::STATUS_SUCCEEDED, $action->status);
+        $this->assertSame($admin->id, $action->user_id);
+        $this->assertStringContainsString('Requested start', (string) $action->output_text);
+    }
+
+    public function test_admin_can_request_provider_restart_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createProviderBackedServerWithManagedSshKey('provider-power-view-restart', 'hetzner_cloud', 'restart-101');
+        $server->forceFill([
+            'provider_metadata_json' => ['status' => 'running'],
+            'provisioning_state' => 'managed',
+        ])->save();
+
+        $manager = \Mockery::mock(ProviderProjectManager::class);
+        $manager->shouldReceive('supports')->andReturnTrue();
+        $manager->shouldReceive('restartServer')
+            ->once()
+            ->with('hetzner_cloud', 'restart-101');
+        $this->app->instance(ProviderProjectManager::class, $manager);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionHidden('startProviderServer')
+            ->assertActionExists('restartProviderServer')
+            ->callAction('restartProviderServer');
+
+        $action = ServerAction::query()
+            ->whereBelongsTo($server)
+            ->where('action_type', 'server.power.restart')
+            ->latest('id')
+            ->first();
+
+        $this->assertInstanceOf(ServerAction::class, $action);
+        $this->assertSame(ServerAction::STATUS_SUCCEEDED, $action->status);
+        $this->assertSame($admin->id, $action->user_id);
+        $this->assertStringContainsString('Requested restart', (string) $action->output_text);
+    }
+
+    public function test_failed_provider_power_requests_are_logged_on_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createProviderBackedServerWithManagedSshKey('provider-power-view-stop-failure', 'upcloud', 'stop-101');
+        $server->forceFill([
+            'provider_metadata_json' => ['state' => 'started'],
+            'provisioning_state' => 'managed',
+        ])->save();
+
+        $manager = \Mockery::mock(ProviderProjectManager::class);
+        $manager->shouldReceive('supports')->andReturnTrue();
+        $manager->shouldReceive('stopServer')
+            ->once()
+            ->with('upcloud', 'stop-101')
+            ->andThrow(new ProvisioningException('UpCloud server stop failed.'));
+        $this->app->instance(ProviderProjectManager::class, $manager);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('stopProviderServer')
+            ->callAction('stopProviderServer');
+
+        $action = ServerAction::query()
+            ->whereBelongsTo($server)
+            ->where('action_type', 'server.power.stop')
+            ->latest('id')
+            ->first();
+
+        $this->assertInstanceOf(ServerAction::class, $action);
+        $this->assertSame(ServerAction::STATUS_FAILED, $action->status);
+        $this->assertSame($admin->id, $action->user_id);
+        $this->assertSame('UpCloud server stop failed.', $action->error_text);
+        $this->assertDatabaseHas('servers', [
+            'id' => $server->getKey(),
         ]);
     }
 

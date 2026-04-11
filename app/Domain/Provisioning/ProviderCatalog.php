@@ -27,6 +27,9 @@ class ProviderCatalog
                     ProviderCapability::CAN_CREATE,
                     ProviderCapability::CAN_ADOPT,
                     ProviderCapability::CAN_DELETE,
+                    ProviderCapability::CAN_START,
+                    ProviderCapability::CAN_STOP,
+                    ProviderCapability::CAN_RESTART,
                     ProviderCapability::SUPPORTS_HOURLY_BILLING,
                 ]),
                 'credential_types' => [
@@ -65,6 +68,9 @@ class ProviderCatalog
                     ProviderCapability::CAN_CREATE,
                     ProviderCapability::CAN_ADOPT,
                     ProviderCapability::CAN_DELETE,
+                    ProviderCapability::CAN_START,
+                    ProviderCapability::CAN_STOP,
+                    ProviderCapability::CAN_RESTART,
                     ProviderCapability::SUPPORTS_HOURLY_BILLING,
                 ]),
                 'credential_types' => [

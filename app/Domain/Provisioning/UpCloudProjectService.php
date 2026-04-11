@@ -44,6 +44,48 @@ class UpCloudProjectService implements ProviderProjectService
         return $this->hydrateServerMetadata($this->server($serverId));
     }
 
+    public function startServer(string $serverId): void
+    {
+        $response = $this->client->post(sprintf('/server/%s/start', rawurlencode($serverId)), [
+            'server' => [
+                'start_type' => 'async',
+            ],
+        ]);
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'server start'));
+        }
+    }
+
+    public function stopServer(string $serverId): void
+    {
+        $response = $this->client->post(sprintf('/server/%s/stop', rawurlencode($serverId)), [
+            'stop_server' => [
+                'stop_type' => 'soft',
+                'timeout' => '60',
+            ],
+        ]);
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'server stop'));
+        }
+    }
+
+    public function restartServer(string $serverId): void
+    {
+        $response = $this->client->post(sprintf('/server/%s/restart', rawurlencode($serverId)), [
+            'restart_server' => [
+                'stop_type' => 'soft',
+                'timeout' => '60',
+                'timeout_action' => 'ignore',
+            ],
+        ]);
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'server restart'));
+        }
+    }
+
     public function deleteServer(string $serverId): void
     {
         $server = $this->server($serverId);
