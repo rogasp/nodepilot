@@ -22,7 +22,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
           extensions: mbstring, pdo_sqlite, sqlite3
           coverage: none
 
@@ -48,7 +48,7 @@ jobs:
           php artisan key:generate --ansi
 
       - name: Run test suite
-        run: php artisan test --env=testing --without-tty
+        run: php artisan test --env=testing
 
   lint:
     name: lint
@@ -61,7 +61,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
           coverage: none
 
       - name: Cache Composer dependencies
