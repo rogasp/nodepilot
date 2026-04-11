@@ -110,3 +110,31 @@ Before asking for verification, provide a concise summary of:
 - any limitations, assumptions, or follow-up items
 
 After the user verifies the issue, the issue can be closed in GitHub.
+
+## Dependabot Pull Requests
+
+Dependabot pull requests use a lighter review path than feature work, but they still require an explicit decision.
+
+Recommended handling:
+
+1. Confirm the pull request only updates dependency manifest or lock files.
+2. Read the release notes summary for the dependency, especially for runtime or security-sensitive packages.
+3. Require green CI before merge.
+4. Prefer squash merge.
+5. Treat patch and minor updates with green CI as normal low-risk merges.
+6. Treat major version updates, broad dependency sets, or failed CI as manual review items.
+
+For Nodepilot specifically:
+
+- patch or minor dependency bumps with green CI can normally be merged
+- runtime-critical packages such as Laravel, Filament, Livewire, Vite, and Axios still deserve a quick release-notes review before merge
+- security-related dependency updates should be prioritised
+
+After merging a dependency update pull request, sync the local branch and dependency tree:
+
+```bash
+git pull --ff-only origin main
+./vendor/bin/sail npm ci
+```
+
+Use the Sail command when Node.js or npm is not installed directly on the host machine.
