@@ -14,7 +14,8 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('POST /api/servers/{server-slug}/runtime-telemetry', $content);
         $this->assertStringContainsString('Push agent to Nodepilot', $content);
         $this->assertStringContainsString('does not require the monitored server to expose a public listener', $content);
-        $this->assertStringContainsString('systemctl enable --now nodepilot-runtime-telemetry-agent.service', $content);
+        $this->assertStringContainsString('systemctl enable nodepilot-runtime-telemetry-agent.service', $content);
+        $this->assertStringContainsString('restart the existing service if it is already running', $content);
         $this->assertStringContainsString('/etc/nodepilot/runtime-telemetry-agent.env', $content);
         $this->assertStringContainsString('NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL', $content);
         $this->assertStringContainsString('https://rogasp.ngrok.dev', $content);
@@ -45,7 +46,9 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertIsString($installer);
         $this->assertStringContainsString('EnvironmentFile=/etc/nodepilot/runtime-telemetry-agent.env', $service);
         $this->assertStringContainsString('Restart=always', $service);
-        $this->assertStringContainsString('systemctl enable --now nodepilot-runtime-telemetry-agent.service', $installer);
+        $this->assertStringContainsString('systemctl enable nodepilot-runtime-telemetry-agent.service', $installer);
+        $this->assertStringContainsString('systemctl restart nodepilot-runtime-telemetry-agent.service', $installer);
+        $this->assertStringContainsString('systemctl start nodepilot-runtime-telemetry-agent.service', $installer);
         $this->assertStringContainsString('NODEPILOT_RUNTIME_TELEMETRY_TOKEN', $installer);
     }
 }

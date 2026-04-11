@@ -129,7 +129,9 @@ This installer will:
 - install the Python agent to `/opt/nodepilot/bin/nodepilot-runtime-telemetry-agent.py`
 - write the environment file to `/etc/nodepilot/runtime-telemetry-agent.env`
 - install `nodepilot-runtime-telemetry-agent.service`
-- run `systemctl enable --now nodepilot-runtime-telemetry-agent.service`
+- run `systemctl enable nodepilot-runtime-telemetry-agent.service`
+- restart the existing service if it is already running so updated agent code and settings take effect immediately
+- otherwise start the service for first-time installs
 
 If you are using a restricted inbound path such as your current `ngrok` setup, that is fine.
 The monitored server only needs outbound HTTPS access to the Nodepilot URL.

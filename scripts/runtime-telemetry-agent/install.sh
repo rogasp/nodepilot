@@ -115,7 +115,13 @@ chown root:"$AGENT_USER" "$ENV_PATH"
 chmod 0640 "$ENV_PATH"
 
 systemctl daemon-reload
-systemctl enable --now nodepilot-runtime-telemetry-agent.service
+systemctl enable nodepilot-runtime-telemetry-agent.service
+
+if systemctl is-active --quiet nodepilot-runtime-telemetry-agent.service; then
+    systemctl restart nodepilot-runtime-telemetry-agent.service
+else
+    systemctl start nodepilot-runtime-telemetry-agent.service
+fi
 
 echo "Installed Nodepilot runtime telemetry agent."
 echo "Service: nodepilot-runtime-telemetry-agent.service"
