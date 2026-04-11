@@ -13,6 +13,7 @@ class SyncProviderInventoryService
     public function __construct(
         private readonly ProviderProjectManager $providerProjects,
         private readonly ProviderCatalog $providerCatalog,
+        private readonly DiscoveredProviderServerRegistry $discoveredServers,
         private readonly ManagedKnownHostsService $knownHosts,
     ) {}
 
@@ -62,6 +63,17 @@ class SyncProviderInventoryService
                 $deleted++;
             }
         }
+
+        $remainingRemoteServers = $remoteServers->values();
+
+        $this->discoveredServers->upsertPending($providerKey, $remainingRemoteServers, $syncedAt);
+        $this->discoveredServers->resolveMissingPending(
+            $providerKey,
+            $remainingRemoteServers
+                ->map(fn (AdoptableServerData $server): string => $server->providerServerId)
+                ->all(),
+            $syncedAt,
+        );
 
         return [
             'provider' => $providerKey,

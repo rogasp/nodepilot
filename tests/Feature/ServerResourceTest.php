@@ -10,6 +10,7 @@ use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\RefreshProviderMetadataService;
 use App\Domain\Provisioning\ServerAdoptionManager;
+use App\Models\DiscoveredProviderServer;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ManagedKnownHostsService;
@@ -339,6 +340,55 @@ class ServerResourceTest extends TestCase
             ->assertSee('Provision Hetzner Cloud server')
             ->assertSee('Provision UpCloud server')
             ->assertDontSee('Provision Linode server');
+    }
+
+    public function test_list_page_shows_pending_discovered_server_notice_and_modal_contents(): void
+    {
+        $admin = User::factory()->admin()->create();
+        SshKey::create([
+            'name' => 'Discovery key',
+            'slug' => 'discovery-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:discovery-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaDiscovery discovery@example',
+            'private_key_reference' => '/secure/keys/discovery',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        $discovered = DiscoveredProviderServer::create([
+            'provider_key' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'server_name' => 'Discovered Hetzner',
+            'preferred_host' => '203.0.113.50',
+            'public_ipv4' => '203.0.113.50',
+            'region' => 'fsn1',
+            'image' => 'ubuntu-24.04',
+            'provider_status' => 'running',
+            'first_discovered_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        $component = Livewire::test(ListServers::class)
+            ->assertSee('You have 1 discovered servers')
+            ->assertActionExists('reviewDiscoveredServers');
+
+        $this->assertSame([
+            [
+                'id' => (string) $discovered->getKey(),
+                'name' => 'Discovered Hetzner',
+                'provider' => 'Hetzner Cloud',
+                'host' => '203.0.113.50',
+                'location' => 'FSN1',
+                'image' => 'ubuntu-24.04',
+                'status' => 'running',
+                'actionable' => true,
+                'reason' => null,
+            ],
+        ], $component->instance()->pendingDiscoveredServers());
     }
 
     public function test_list_page_exposes_requested_filters(): void
@@ -1665,6 +1715,215 @@ class ServerResourceTest extends TestCase
                 ['key' => 'nodepilot-environment', 'value' => 'prod'],
                 ['key' => 'nodepilot-slug', 'value' => 'existing-upcloud-01'],
             ]);
+    }
+
+    public function test_admin_can_add_a_discovered_hetzner_server_with_ssh_only_from_the_list_page(): void
+    {
+        Queue::fake();
+
+        $admin = User::factory()->admin()->create();
+
+        SshKey::create([
+            'name' => 'Discovery key',
+            'slug' => 'discovery-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:discovery-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaDiscovery discovery@example',
+            'private_key_reference' => '/secure/keys/discovery',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        $discovered = DiscoveredProviderServer::create([
+            'provider_key' => 'hetzner_cloud',
+            'provider_server_id' => '123456',
+            'server_name' => 'Discovered Hetzner',
+            'preferred_host' => '203.0.113.50',
+            'public_ipv4' => '203.0.113.50',
+            'region' => 'fsn1',
+            'image' => 'ubuntu-24.04',
+            'provider_metadata_json' => [
+                'id' => 123456,
+                'name' => 'Discovered Hetzner',
+                'created' => '2026-04-10T10:30:00+00:00',
+                'labels' => [],
+            ],
+            'first_discovered_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers/123456' => Http::response([
+                'server' => [
+                    'id' => 123456,
+                    'name' => 'Discovered Hetzner',
+                    'created' => '2026-04-10T10:30:00+00:00',
+                    'labels' => [
+                        'managed-by' => 'nodepilot',
+                        'nodepilot-slug' => 'discovered-hetzner',
+                        'nodepilot-environment' => 'prod',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ListServers::class)
+            ->call('addDiscoveredServer', (string) $discovered->getKey(), 'ssh')
+            ->assertHasNoErrors();
+
+        $server = Server::query()->where('provider_server_id', '123456')->firstOrFail();
+
+        $this->assertSame('Discovered Hetzner', $server->name);
+        $this->assertSame('discovered-hetzner', $server->slug);
+        $this->assertSame('hetzner_cloud', $server->provisioning_source);
+        $this->assertSame('awaiting_ssh', $server->provisioning_state);
+        $this->assertSame('203.0.113.50', $server->host);
+        $this->assertSame('root', $server->ssh_user);
+        $this->assertSame('ssh', $server->runtime_telemetry_transport);
+        $this->assertNull($server->runtime_telemetry_token);
+        $this->assertSame('prod', $server->environment);
+        $this->assertSame('nodepilot', $server->provider_metadata_json['labels']['managed-by'] ?? null);
+
+        $discovered->refresh();
+        $this->assertSame('adopted', $discovered->resolution);
+        $this->assertNotNull($discovered->resolved_at);
+        $this->assertSame($server->getKey(), $discovered->adopted_server_id);
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->getKey(),
+            'user_id' => $admin->getKey(),
+            'action_type' => 'server.adopt',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+        ]);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_admin_can_add_a_discovered_upcloud_server_with_push_script_from_the_list_page(): void
+    {
+        Queue::fake();
+
+        $admin = User::factory()->admin()->create();
+
+        SshKey::create([
+            'name' => 'Discovery key',
+            'slug' => 'discovery-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:discovery-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaDiscovery discovery@example',
+            'private_key_reference' => '/secure/keys/discovery',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'UpCloud Primary',
+            'slug' => 'upcloud-primary',
+            'provider_key' => 'upcloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'upcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        $discovered = DiscoveredProviderServer::create([
+            'provider_key' => 'upcloud',
+            'provider_server_id' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+            'server_name' => 'Discovered UpCloud',
+            'preferred_host' => '198.51.100.31',
+            'public_ipv4' => '198.51.100.31',
+            'region' => 'se-sto1',
+            'image' => 'Ubuntu 24.04',
+            'provider_metadata_json' => [
+                'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                'title' => 'Discovered UpCloud',
+                'nodepilot' => [
+                    'labels' => [],
+                ],
+            ],
+            'first_discovered_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        Http::fake(function ($request) {
+            if ($request->method() === 'GET' && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf') {
+                return Http::response([
+                    'server' => [
+                        'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                        'title' => 'Discovered UpCloud',
+                        'state' => 'started',
+                        'zone' => 'se-sto1',
+                        'labels' => [
+                            'label' => [
+                                ['key' => 'managed-by', 'value' => 'nodepilot'],
+                                ['key' => 'nodepilot-environment', 'value' => 'prod'],
+                                ['key' => 'nodepilot-slug', 'value' => 'discovered-upcloud'],
+                            ],
+                        ],
+                    ],
+                ], 200);
+            }
+
+            if ($request->method() === 'PUT' && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf') {
+                return Http::response([
+                    'server' => [
+                        'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                        'title' => 'Discovered UpCloud',
+                        'labels' => $request['server']['labels'] ?? ['label' => []],
+                    ],
+                ], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ListServers::class)
+            ->call('addDiscoveredServer', (string) $discovered->getKey(), 'push')
+            ->assertHasNoErrors();
+
+        $server = Server::query()->where('provider_server_id', '00c78863-db86-44ea-af70-d6edc4d162bf')->firstOrFail();
+
+        $this->assertSame('Discovered UpCloud', $server->name);
+        $this->assertSame('discovered-upcloud', $server->slug);
+        $this->assertSame('upcloud', $server->provisioning_source);
+        $this->assertSame('push', $server->runtime_telemetry_transport);
+        $this->assertNotNull($server->runtime_telemetry_token);
+        $this->assertSame('root', $server->ssh_user);
+        $this->assertSame('prod', $server->environment);
+        $this->assertSame('nodepilot', $server->provider_metadata_json['nodepilot']['labels']['managed-by'] ?? null);
+
+        $discovered->refresh();
+        $this->assertSame('adopted', $discovered->resolution);
+        $this->assertNotNull($discovered->resolved_at);
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->getKey(),
+            'user_id' => $admin->getKey(),
+            'action_type' => 'server.adopt',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+        ]);
+
+        Queue::assertPushed(InstallRuntimeTelemetryAgentJob::class, function (InstallRuntimeTelemetryAgentJob $job) use ($server, $admin): bool {
+            return $job->server->is($server)
+                && $job->user?->is($admin)
+                && $job->performPackageUpgrade === true;
+        });
     }
 
     public function test_adoption_blocks_a_hetzner_server_that_is_already_linked_in_nodepilot(): void

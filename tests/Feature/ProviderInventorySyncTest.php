@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\DiscoveredProviderServer;
 use App\Domain\Provisioning\SyncProviderInventoryService;
 use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Models\ContainerSnapshot;
@@ -314,5 +315,79 @@ class ProviderInventorySyncTest extends TestCase
         $this->assertSame(0, $missingUpCloud->statuses()->count());
         $this->assertSame(0, $missingUpCloud->containerSnapshots()->count());
         $this->assertSame(0, $missingUpCloud->dockerProjects()->count());
+    }
+
+    public function test_inventory_sync_upserts_discovered_provider_servers_and_resolves_stale_pending_entries(): void
+    {
+        Carbon::setTestNow('2026-04-11 09:00:00');
+
+        ProviderCredential::create([
+            'name' => 'Hetzner Primary',
+            'slug' => 'hetzner-primary',
+            'provider_key' => 'hetzner_cloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'hcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        DiscoveredProviderServer::create([
+            'provider_key' => 'hetzner_cloud',
+            'provider_server_id' => 'old-remote',
+            'server_name' => 'Old Remote',
+            'preferred_host' => '203.0.113.200',
+            'first_discovered_at' => now()->subDay(),
+            'last_seen_at' => now()->subDay(),
+        ]);
+
+        Http::fake([
+            'https://api.hetzner.cloud/v1/servers?page=1&per_page=50' => Http::response([
+                'servers' => [
+                    [
+                        'id' => 111111,
+                        'name' => 'Freshly Discovered',
+                        'status' => 'running',
+                        'server_type' => ['name' => 'cx22'],
+                        'image' => ['name' => 'ubuntu-24.04'],
+                        'public_net' => [
+                            'ipv4' => ['ip' => '203.0.113.111'],
+                            'ipv6' => ['ip' => '2001:db8::111'],
+                        ],
+                        'datacenter' => [
+                            'location' => ['name' => 'fsn1'],
+                        ],
+                    ],
+                ],
+                'meta' => ['pagination' => ['next_page' => null]],
+            ], 200),
+        ]);
+
+        $knownHosts = \Mockery::mock(ManagedKnownHostsService::class);
+        $knownHosts->shouldReceive('removeHost')->never();
+        $this->app->instance(ManagedKnownHostsService::class, $knownHosts);
+
+        app(SyncProviderInventoryService::class)->syncProvider('hetzner_cloud');
+
+        $fresh = DiscoveredProviderServer::query()
+            ->where('provider_key', 'hetzner_cloud')
+            ->where('provider_server_id', '111111')
+            ->firstOrFail();
+
+        $stale = DiscoveredProviderServer::query()
+            ->where('provider_key', 'hetzner_cloud')
+            ->where('provider_server_id', 'old-remote')
+            ->firstOrFail();
+
+        $this->assertSame('Freshly Discovered', $fresh->server_name);
+        $this->assertSame('203.0.113.111', $fresh->preferred_host);
+        $this->assertSame('203.0.113.111', $fresh->public_ipv4);
+        $this->assertSame('fsn1', $fresh->region);
+        $this->assertSame('running', $fresh->provider_status);
+        $this->assertSame('2026-04-11 09:00:00', $fresh->first_discovered_at?->toDateTimeString());
+        $this->assertSame('2026-04-11 09:00:00', $fresh->last_seen_at?->toDateTimeString());
+        $this->assertNull($fresh->resolved_at);
+
+        $this->assertSame('provider_missing', $stale->resolution);
+        $this->assertSame('2026-04-11 09:00:00', $stale->resolved_at?->toDateTimeString());
     }
 }
