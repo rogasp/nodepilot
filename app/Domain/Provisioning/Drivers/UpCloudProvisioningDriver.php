@@ -2,6 +2,8 @@
 
 namespace App\Domain\Provisioning\Drivers;
 
+use App\Domain\Provisioning\AdoptableServerData;
+use App\Domain\Provisioning\ExistingServerAdoptionDriver;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\ProviderDriver;
 use App\Domain\Provisioning\ProvisionedServerData;
@@ -11,7 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
 use Throwable;
 
-class UpCloudProvisioningDriver implements ProviderDriver
+class UpCloudProvisioningDriver implements ExistingServerAdoptionDriver, ProviderDriver
 {
     public function __construct(private readonly UpCloudApiClient $client) {}
 
@@ -24,6 +26,8 @@ class UpCloudProvisioningDriver implements ProviderDriver
     {
         return [
             'create_server',
+            'adopt_existing_server',
+            'list_servers',
             'delete_server',
             'list_regions',
             'list_instance_types',
@@ -31,6 +35,40 @@ class UpCloudProvisioningDriver implements ProviderDriver
             'inject_ssh_key',
             'set_user_data',
         ];
+    }
+
+    /**
+     * @return list<AdoptableServerData>
+     */
+    public function listServers(): array
+    {
+        $response = $this->client->get('/server');
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'existing server lookup'));
+        }
+
+        return array_map(
+            fn (array $server): AdoptableServerData => $this->normalizeExistingServer($server),
+            $this->arrayItems(Arr::get($this->payload($response), 'servers.server', [])),
+        );
+    }
+
+    public function adoptServer(string $providerServerId): ProvisionedServerData
+    {
+        $response = $this->client->get(sprintf('/server/%s', rawurlencode($providerServerId)));
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, 'existing server adoption'));
+        }
+
+        $server = Arr::get($this->payload($response), 'server');
+
+        if (! is_array($server)) {
+            throw new ProvisioningException('UpCloud response did not include a valid existing server payload.');
+        }
+
+        return $this->normalizeExistingServer($server)->toProvisionedServerData('root');
     }
 
     public function createServer(array $input): ProvisionedServerData
@@ -150,6 +188,47 @@ class UpCloudProvisioningDriver implements ProviderDriver
             provisioningState: 'provisioned',
             providerMetadata: $server,
         );
+    }
+
+    private function normalizeExistingServer(array $server): AdoptableServerData
+    {
+        $server = $this->normalizeServerMetadata($server);
+        $publicIpv4 = $this->ipAddress($server, 'public', 'IPv4');
+        $publicIpv6 = $this->ipAddress($server, 'public', 'IPv6');
+        $region = Arr::get($server, 'zone');
+
+        return new AdoptableServerData(
+            providerKey: $this->key(),
+            providerServerId: (string) Arr::get($server, 'uuid'),
+            serverName: (string) Arr::get($server, 'title', 'Unnamed server'),
+            preferredHost: $publicIpv4 ?? $publicIpv6,
+            publicIpv4: $publicIpv4,
+            publicIpv6: $publicIpv6,
+            privateNetworks: $this->privateNetworks($server),
+            region: is_string($region) && trim($region) !== '' ? trim($region) : null,
+            image: is_string(Arr::get($server, 'nodepilot.image_name')) ? Arr::get($server, 'nodepilot.image_name') : null,
+            instanceType: is_string(Arr::get($server, 'plan')) ? Arr::get($server, 'plan') : null,
+            status: is_string(Arr::get($server, 'state')) ? Arr::get($server, 'state') : null,
+            providerMetadata: $server,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     * @return array<string, mixed>
+     */
+    private function normalizeServerMetadata(array $server): array
+    {
+        $server['nodepilot'] = [
+            'image_description' => Arr::get($server, 'nodepilot.image_description'),
+            'image_name' => Arr::get($server, 'nodepilot.image_name'),
+            'labels' => $this->labelsToMap(Arr::get($server, 'labels.label', [])),
+            'location_code' => Arr::get($server, 'zone'),
+            'public_ipv4' => $this->ipAddress($server, 'public', 'IPv4'),
+            'public_ipv6' => $this->ipAddress($server, 'public', 'IPv6'),
+        ];
+
+        return $server;
     }
 
     private function ipAddress(array $server, string $interfaceType, string $family): ?string

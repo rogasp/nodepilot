@@ -26,6 +26,7 @@ use App\Domain\Ssh\SshExecutionResult;
 use App\Domain\Ssh\SshKeyProvisioner;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\AdoptHetznerServer;
+use App\Filament\Resources\Servers\Pages\AdoptUpcloudServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
@@ -334,9 +335,9 @@ class ServerResourceTest extends TestCase
 
         Livewire::test(ListServers::class)
             ->assertSee('Adopt Hetzner Cloud server')
+            ->assertSee('Adopt UpCloud server')
             ->assertSee('Provision Hetzner Cloud server')
             ->assertSee('Provision UpCloud server')
-            ->assertDontSee('Adopt UpCloud server')
             ->assertDontSee('Provision Linode server');
     }
 
@@ -463,6 +464,42 @@ class ServerResourceTest extends TestCase
             ->assertSee('existing-web-01')
             ->assertSee('203.0.113.21')
             ->assertSee('Adopt Hetzner server');
+    }
+
+    public function test_admin_can_access_the_upcloud_adoption_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $adoption = \Mockery::mock(ServerAdoptionManager::class);
+        $adoption->shouldReceive('listServers')
+            ->zeroOrMoreTimes()
+            ->with('upcloud')
+            ->andReturn([
+                new AdoptableServerData(
+                    providerKey: 'upcloud',
+                    providerServerId: '00c78863-db86-44ea-af70-d6edc4d162bf',
+                    serverName: 'existing-upcloud-01',
+                    preferredHost: '198.51.100.31',
+                    publicIpv4: '198.51.100.31',
+                    publicIpv6: '2001:db8::31',
+                    privateNetworks: ['10.20.0.5'],
+                    region: 'se-sto1',
+                    image: 'Ubuntu 24.04',
+                    instanceType: '2xCPU-4GB',
+                    status: 'started',
+                    providerMetadata: ['uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf'],
+                ),
+            ]);
+        $this->app->instance(ServerAdoptionManager::class, $adoption);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AdoptUpcloudServer::class)
+            ->assertStatus(200)
+            ->assertSee('Existing UpCloud server')
+            ->assertSee('existing-upcloud-01')
+            ->assertSee('198.51.100.31')
+            ->assertSee('Adopt UpCloud server');
     }
 
     public function test_admin_can_switch_to_app_images_on_the_provisioning_page(): void
@@ -1323,6 +1360,158 @@ class ServerResourceTest extends TestCase
                 'managed-by' => 'nodepilot',
                 'nodepilot-slug' => 'existing-web-01',
                 'nodepilot-environment' => 'prod',
+            ]);
+    }
+
+    public function test_admin_can_adopt_an_existing_upcloud_server_from_the_full_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Queue::fake();
+        $sshKey = SshKey::create([
+            'name' => 'UpCloud adopt key',
+            'slug' => 'upcloud-adopt-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:upcloud-adopt-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaUpCloudAdopt adopt@example',
+            'private_key_reference' => '/secure/keys/upcloud-adopt',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        ProviderCredential::create([
+            'name' => 'UpCloud Primary',
+            'slug' => 'upcloud-primary',
+            'provider_key' => 'upcloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'upcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake(function ($request) {
+            if ($request->method() === 'GET' && $request->url() === 'https://api.upcloud.com/1.3/server') {
+                return Http::response([
+                    'servers' => [
+                        'server' => [
+                            [
+                                'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                                'title' => 'existing-upcloud-01',
+                                'state' => 'started',
+                                'zone' => 'se-sto1',
+                                'plan' => '2xCPU-4GB',
+                                'labels' => ['label' => []],
+                                'ip_addresses' => [
+                                    'ip_address' => [
+                                        ['access' => 'public', 'address' => '198.51.100.31', 'family' => 'IPv4'],
+                                        ['access' => 'public', 'address' => '2001:db8::31', 'family' => 'IPv6'],
+                                    ],
+                                ],
+                                'nodepilot' => [
+                                    'image_name' => 'Ubuntu 24.04',
+                                ],
+                            ],
+                        ],
+                    ],
+                ], 200);
+            }
+
+            if ($request->method() === 'GET' && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf') {
+                return Http::response([
+                    'server' => [
+                        'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                        'title' => 'existing-upcloud-01',
+                        'state' => 'started',
+                        'zone' => 'se-sto1',
+                        'plan' => '2xCPU-4GB',
+                        'labels' => ['label' => []],
+                        'ip_addresses' => [
+                            'ip_address' => [
+                                ['access' => 'public', 'address' => '198.51.100.31', 'family' => 'IPv4'],
+                                ['access' => 'public', 'address' => '2001:db8::31', 'family' => 'IPv6'],
+                            ],
+                        ],
+                        'nodepilot' => [
+                            'image_name' => 'Ubuntu 24.04',
+                        ],
+                    ],
+                ], 200);
+            }
+
+            if ($request->method() === 'PUT' && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf') {
+                return Http::response([
+                    'server' => [
+                        'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                        'title' => 'existing-upcloud-01',
+                        'state' => 'started',
+                        'zone' => 'se-sto1',
+                        'plan' => '2xCPU-4GB',
+                        'labels' => $request['server']['labels'] ?? ['label' => []],
+                        'ip_addresses' => [
+                            'ip_address' => [
+                                ['access' => 'public', 'address' => '198.51.100.31', 'family' => 'IPv4'],
+                                ['access' => 'public', 'address' => '2001:db8::31', 'family' => 'IPv6'],
+                            ],
+                        ],
+                        'nodepilot' => [
+                            'image_name' => 'Ubuntu 24.04',
+                        ],
+                    ],
+                ], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(AdoptUpcloudServer::class)
+            ->call('selectExistingServer', '00c78863-db86-44ea-af70-d6edc4d162bf')
+            ->assertSet('name', 'existing-upcloud-01')
+            ->assertSet('inventorySlug', 'existing-upcloud-01')
+            ->set('autoInstallPushAgentPackageUpgrade', false)
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('sshUser', 'root')
+            ->set('runtimeTelemetryTransport', 'push')
+            ->set('runtimeTelemetryToken', 'adopt-token')
+            ->call('adopt')
+            ->assertHasNoErrors();
+
+        $server = Server::query()->where('slug', 'existing-upcloud-01')->firstOrFail();
+
+        $this->assertSame('upcloud', $server->provisioning_source);
+        $this->assertSame('00c78863-db86-44ea-af70-d6edc4d162bf', $server->provider_server_id);
+        $this->assertSame('awaiting_ssh', $server->provisioning_state);
+        $this->assertSame('198.51.100.31', $server->host);
+        $this->assertSame('root', $server->ssh_user);
+        $this->assertSame($sshKey->getKey(), $server->ssh_key_id);
+        $this->assertSame('push', $server->runtime_telemetry_transport);
+        $this->assertSame('adopt-token', $server->runtime_telemetry_token);
+        $this->assertSame('Ubuntu 24.04', $server->provider_metadata_json['nodepilot']['image_name'] ?? null);
+        $this->assertSame('nodepilot', $server->provider_metadata_json['nodepilot']['labels']['managed-by'] ?? null);
+        $this->assertSame('existing-upcloud-01', $server->provider_metadata_json['nodepilot']['labels']['nodepilot-slug'] ?? null);
+        $this->assertSame('prod', $server->provider_metadata_json['nodepilot']['labels']['nodepilot-environment'] ?? null);
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->getKey(),
+            'user_id' => $admin->getKey(),
+            'action_type' => 'server.adopt',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+        ]);
+
+        Queue::assertPushed(InstallRuntimeTelemetryAgentJob::class, function (InstallRuntimeTelemetryAgentJob $job) use ($server, $admin): bool {
+            return $job->server->is($server)
+                && $job->user?->is($admin)
+                && $job->performPackageUpgrade === false;
+        });
+
+        Http::assertSent(fn ($request): bool => $request->method() === 'PUT'
+            && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf'
+            && ($request['server']['labels']['label'] ?? null) === [
+                ['key' => 'managed-by', 'value' => 'nodepilot'],
+                ['key' => 'nodepilot-environment', 'value' => 'prod'],
+                ['key' => 'nodepilot-slug', 'value' => 'existing-upcloud-01'],
             ]);
     }
 

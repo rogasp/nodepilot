@@ -107,15 +107,15 @@ class UpCloudProjectService implements ProviderProjectService
         $server = Arr::get($this->payload($response), 'server');
 
         if (! is_array($server)) {
-            return [
+            return $this->hydrateServerMetadata([
                 'uuid' => $serverId,
                 'labels' => [
                     'label' => $this->labelBuilder->labelBlocks($labels),
                 ],
-            ];
+            ]);
         }
 
-        return $server;
+        return $this->hydrateServerMetadata($server);
     }
 
     /**

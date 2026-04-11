@@ -61,6 +61,7 @@ class ProviderCatalog
                 'implemented' => true,
                 'capabilities' => ProviderCapability::normalize([
                     ProviderCapability::CAN_CREATE,
+                    ProviderCapability::CAN_ADOPT,
                     ProviderCapability::CAN_DELETE,
                     ProviderCapability::SUPPORTS_HOURLY_BILLING,
                 ]),
@@ -74,6 +75,7 @@ class ProviderCatalog
                 ],
                 'page_names' => [
                     'provision' => 'provision-upcloud',
+                    'adopt' => 'adopt-upcloud',
                 ],
                 'metadata_paths' => [
                     'location_code' => ['nodepilot.location_code', 'zone'],

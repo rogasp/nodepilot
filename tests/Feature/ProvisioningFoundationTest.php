@@ -102,7 +102,7 @@ class ProvisioningFoundationTest extends TestCase
 
         $this->assertSame(['hetzner_cloud', 'upcloud'], $catalog->implementedProviderKeys());
         $this->assertSame(['hetzner_cloud', 'upcloud'], $catalog->implementedProviderKeysSupporting('can_create'));
-        $this->assertSame(['hetzner_cloud'], $catalog->implementedProviderKeysSupporting('can_adopt'));
+        $this->assertSame(['hetzner_cloud', 'upcloud'], $catalog->implementedProviderKeysSupporting('can_adopt'));
     }
 
     public function test_server_resource_maps_provider_urls_from_the_catalog_foundation(): void
@@ -110,8 +110,8 @@ class ProvisioningFoundationTest extends TestCase
         $this->assertSame(ServerResource::getUrl('provision-hetzner'), ServerResource::provisionUrlForProvider('hetzner_cloud'));
         $this->assertSame(ServerResource::getUrl('adopt-hetzner'), ServerResource::adoptUrlForProvider('hetzner_cloud'));
         $this->assertSame(ServerResource::getUrl('provision-upcloud'), ServerResource::provisionUrlForProvider('upcloud'));
+        $this->assertSame(ServerResource::getUrl('adopt-upcloud'), ServerResource::adoptUrlForProvider('upcloud'));
         $this->assertNull(ServerResource::adoptUrlForProvider('contabo'));
-        $this->assertNull(ServerResource::adoptUrlForProvider('upcloud'));
     }
 
     public function test_provider_catalog_exposes_provider_metadata_paths_and_location_labels(): void
