@@ -1,6 +1,6 @@
 # Nodepilot
 
-Nodepilot is an internal control panel for managing a small set of self-hosted Linux servers and Docker environments.
+Nodepilot is an operator-focused control panel for managing a small set of self-hosted Linux servers and Docker environments.
 
 The v1 goal is to provide a secure, focused operator experience for:
 
@@ -11,6 +11,8 @@ The v1 goal is to provide a secure, focused operator experience for:
 - complete audit logging
 
 This project is intentionally not a general-purpose remote shell or a full Portainer replacement.
+
+The repository is managed as a public, issue-driven, source-available project with documented contribution, release, maintenance, and commercial-use boundaries.
 
 ## Core Principles
 
@@ -23,6 +25,9 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 
 - Product plan: [docs/new-project.md](docs/new-project.md)
 - Development workflow: [docs/development-workflow.md](docs/development-workflow.md)
+- Licensing model: [docs/licensing-model.md](docs/licensing-model.md)
+- Public repository readiness: [docs/public-repository-readiness.md](docs/public-repository-readiness.md)
+- Release and governance: [docs/release-governance.md](docs/release-governance.md)
 - Private development tunnel: [docs/private-dev-tunnel.md](docs/private-dev-tunnel.md)
 - V1 hardening and operations: [docs/v1-hardening-and-operations.md](docs/v1-hardening-and-operations.md)
 - Server inventory model: [docs/server-inventory.md](docs/server-inventory.md)
@@ -41,6 +46,27 @@ This project is intentionally not a general-purpose remote shell or a full Porta
 - Docker Compose projects: [docs/docker-projects.md](docs/docker-projects.md)
 - Docker container actions: [docs/docker-container-actions.md](docs/docker-container-actions.md)
 - Docker container logs: [docs/docker-container-logs.md](docs/docker-container-logs.md)
+
+## Project Surfaces
+
+- Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Security policy: [SECURITY.md](SECURITY.md)
+- Support policy: [SUPPORT.md](SUPPORT.md)
+- Code of conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- Community license: [LICENSE](LICENSE)
+- Commercial licensing: [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)
+
+## Licensing
+
+Nodepilot is source-available, not OSI open source.
+
+- Self-hosted and internal use are allowed under the community terms in [LICENSE](LICENSE).
+- Internal modification and organization-specific additions are allowed.
+- Running Nodepilot as a third-party hosted or managed service requires a separate commercial license.
+- The community license also sets a free-use cap of 100 managed servers per individual or legal entity.
+- The software is provided without warranties or operational guarantees, and use of it is entirely at the user's own risk.
+
+See [docs/licensing-model.md](docs/licensing-model.md) for the intended boundary between community use, commercial licensing, and responsibility.
 
 ## Local Development
 

@@ -1,0 +1,25 @@
+name: Question
+description: Ask a scoped usage or project question.
+title: "[Question]: "
+labels:
+  - documentation
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for scoped questions about Nodepilot behavior, setup, or documented project process.
+        Do not use it for security reports.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Ask the question as directly as possible.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant context
+      description: Include any setup details, docs already checked, or commands already tried.
+    validations:
+      required: true

@@ -1,0 +1,94 @@
+Nodepilot Community License 1.0
+
+Copyright (c) 2026 Nodepilot contributors
+
+This license governs use of the Nodepilot source code in this repository,
+excluding third-party components that are distributed under their own licenses.
+
+1. Definitions
+
+"Software" means the Nodepilot source code and repository contents made
+available by the copyright holders under this license.
+
+"Internal Use" means using the Software to operate, monitor, or administer
+systems that you or your organization own, lease, or directly control for your
+own internal business or personal purposes.
+
+"Managed Server" means a server, virtual machine, container host, or similar
+machine or runtime that is registered with, monitored by, or administered
+through the Software.
+
+"Third-Party Service" means hosting, operating, reselling, sublicensing,
+white-labeling, or otherwise making the Software, or a service substantially
+powered by the Software, available to third parties for a fee or other
+commercial consideration.
+
+2. Community License Grant
+
+Subject to the terms of this license, you are granted a non-exclusive,
+non-transferable, revocable license to:
+
+- use the Software for Internal Use
+- copy the Software for Internal Use
+- modify the Software and create additions for Internal Use
+- distribute unmodified or modified copies of the Software inside your own
+	organization for Internal Use
+
+The Community License covers Internal Use for up to 100 Managed Servers per
+individual or legal entity.
+
+3. Restrictions
+
+You may not, without a separate commercial license from the copyright holders:
+
+- offer the Software as a hosted service, managed service, SaaS product, or
+	similar Third-Party Service
+- operate the Software on behalf of customers or other third parties as a paid
+	service
+- resell access to the Software or to functionality materially derived from the
+	Software as a service offering
+- use the Software beyond the 100 Managed Server limit under this Community
+	License
+- remove or obscure copyright, license, or attribution notices
+
+4. Commercial Licensing
+
+If you want to use the Software for a Third-Party Service, or above the 100
+Managed Server limit, you must obtain a separate commercial license from the
+copyright holders.
+
+Commercial licensing information is described in COMMERCIAL-LICENSE.md.
+
+5. Contributions
+
+Unless explicitly agreed otherwise in writing, any contribution intentionally
+submitted for inclusion in the Software may be used, reproduced, modified,
+distributed, sublicensed, and relicensed by the project maintainers for both
+the Community License and commercial licensing purposes.
+
+6. Third-Party Components
+
+The Software includes third-party packages and assets that remain licensed under
+their own terms. This license does not alter those third-party licenses. If a
+third-party license grants you additional rights for that component, those
+rights continue to apply to that component.
+
+7. Termination
+
+This license terminates automatically if you breach its terms. Upon
+termination, you must stop using and distributing the Software under this
+license unless and until you obtain separate written permission from the
+copyright holders.
+
+8. Warranty Disclaimer
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NONINFRINGEMENT.
+
+9. Limitation Of Liability
+
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
+OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+OR OTHER DEALINGS IN THE SOFTWARE.

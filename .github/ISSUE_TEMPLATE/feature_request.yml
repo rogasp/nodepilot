@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a focused improvement to Nodepilot.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or operator need
+      description: Describe the problem this request solves.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the smallest useful change.
+    validations:
+      required: true
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: Non-goals or boundaries
+      description: Note what this request should not expand into.
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification ideas
+      description: Describe how a maintainer or user would verify the result.
