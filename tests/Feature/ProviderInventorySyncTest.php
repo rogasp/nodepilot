@@ -207,12 +207,29 @@ class ProviderInventorySyncTest extends TestCase
                                         ['key' => 'managed-by', 'value' => 'nodepilot'],
                                     ],
                                 ],
-                                'ip_addresses' => [
-                                    'ip_address' => [
-                                        ['access' => 'public', 'address' => '198.51.100.20', 'family' => 'IPv4'],
-                                        ['access' => 'public', 'address' => '2001:db8::20', 'family' => 'IPv6'],
-                                    ],
-                                ],
+                            ],
+                        ],
+                    ],
+                ], 200);
+            }
+
+            if ($request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf') {
+                return Http::response([
+                    'server' => [
+                        'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                        'title' => 'UpCloud Existing',
+                        'state' => 'started',
+                        'zone' => 'se-sto1',
+                        'plan' => '1xCPU-2GB',
+                        'labels' => [
+                            'label' => [
+                                ['key' => 'managed-by', 'value' => 'nodepilot'],
+                            ],
+                        ],
+                        'ip_addresses' => [
+                            'ip_address' => [
+                                ['access' => 'public', 'address' => '198.51.100.20', 'family' => 'IPv4'],
+                                ['access' => 'public', 'address' => '2001:db8::20', 'family' => 'IPv6'],
                             ],
                         ],
                     ],

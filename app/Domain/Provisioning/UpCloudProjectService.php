@@ -4,6 +4,7 @@ namespace App\Domain\Provisioning;
 
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class UpCloudProjectService implements ProviderProjectService
@@ -30,7 +31,7 @@ class UpCloudProjectService implements ProviderProjectService
         }
 
         return array_map(
-            fn (array $server): AdoptableServerData => $this->normalizeInventoryServer($server),
+            fn (array $server): AdoptableServerData => $this->normalizeInventoryServer($this->enrichListedServer($server)),
             $this->arrayItems(Arr::get($this->payload($response), 'servers.server', [])),
         );
     }
@@ -159,6 +160,31 @@ class UpCloudProjectService implements ProviderProjectService
             status: is_string(Arr::get($server, 'state')) ? Arr::get($server, 'state') : null,
             providerMetadata: $server,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     * @return array<string, mixed>
+     */
+    private function enrichListedServer(array $server): array
+    {
+        $serverId = trim((string) Arr::get($server, 'uuid'));
+
+        if ($serverId === '') {
+            return $server;
+        }
+
+        try {
+            return array_replace_recursive($server, $this->server($serverId));
+        } catch (ProvisioningException $exception) {
+            Log::warning('UpCloud server inventory detail lookup failed; falling back to list payload.', [
+                'provider' => $this->key(),
+                'provider_server_id' => $serverId,
+                'exception_message' => $exception->getMessage(),
+            ]);
+
+            return $server;
+        }
     }
 
     /**

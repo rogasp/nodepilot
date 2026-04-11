@@ -376,6 +376,72 @@ class UpCloudProvisioningTest extends TestCase
         $this->assertSame('nodepilot', $metadata['nodepilot']['labels']['managed-by'] ?? null);
     }
 
+    public function test_upcloud_driver_list_servers_fetches_details_for_each_listed_server(): void
+    {
+        ProviderCredential::create([
+            'name' => 'UpCloud Primary',
+            'slug' => 'upcloud-primary',
+            'provider_key' => 'upcloud',
+            'credential_type' => 'api_token',
+            'account_label' => 'Main account',
+            'credentials_json' => ['token' => 'upcloud-secret-token'],
+            'is_active' => true,
+        ]);
+
+        Http::fake(function (Request $request) {
+            if ($request->method() === 'GET' && $request->url() === 'https://api.upcloud.com/1.3/server') {
+                return Http::response([
+                    'servers' => [
+                        'server' => [
+                            [
+                                'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                                'title' => 'np-edge-01',
+                                'state' => 'started',
+                                'zone' => 'se-sto1',
+                                'plan' => '1xCPU-2GB',
+                            ],
+                        ],
+                    ],
+                ], 200);
+            }
+
+            if ($request->method() === 'GET' && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf') {
+                return Http::response([
+                    'server' => [
+                        'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                        'title' => 'np-edge-01',
+                        'state' => 'started',
+                        'zone' => 'se-sto1',
+                        'plan' => '1xCPU-2GB',
+                        'labels' => [
+                            'label' => [
+                                ['key' => 'managed-by', 'value' => 'nodepilot'],
+                            ],
+                        ],
+                        'ip_addresses' => [
+                            'ip_address' => [
+                                ['access' => 'public', 'address' => '198.51.100.50', 'family' => 'IPv4'],
+                                ['access' => 'public', 'address' => '2001:db8::50', 'family' => 'IPv6'],
+                            ],
+                        ],
+                    ],
+                ], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $servers = app(UpCloudProvisioningDriver::class)->listServers();
+
+        $this->assertCount(1, $servers);
+        $this->assertSame('198.51.100.50', $servers[0]->preferredHost);
+        $this->assertSame('198.51.100.50', $servers[0]->publicIpv4);
+        $this->assertSame('2001:db8::50', $servers[0]->publicIpv6);
+
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && $request->url() === 'https://api.upcloud.com/1.3/server/00c78863-db86-44ea-af70-d6edc4d162bf');
+    }
+
     public function test_admin_can_access_the_upcloud_provisioning_page(): void
     {
         $admin = User::factory()->admin()->create();

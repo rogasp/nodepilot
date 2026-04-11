@@ -9,6 +9,7 @@ use App\Domain\Provisioning\ProviderDriver;
 use App\Domain\Provisioning\ProvisionedServerData;
 use App\Domain\Provisioning\UpCloudApiClient;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
 use Throwable;
@@ -49,26 +50,16 @@ class UpCloudProvisioningDriver implements ExistingServerAdoptionDriver, Provide
         }
 
         return array_map(
-            fn (array $server): AdoptableServerData => $this->normalizeExistingServer($server),
+            fn (array $server): AdoptableServerData => $this->normalizeExistingServer($this->enrichListedServer($server)),
             $this->arrayItems(Arr::get($this->payload($response), 'servers.server', [])),
         );
     }
 
     public function adoptServer(string $providerServerId): ProvisionedServerData
     {
-        $response = $this->client->get(sprintf('/server/%s', rawurlencode($providerServerId)));
-
-        if ($response->failed()) {
-            throw new ProvisioningException($this->failureMessage($response, 'existing server adoption'));
-        }
-
-        $server = Arr::get($this->payload($response), 'server');
-
-        if (! is_array($server)) {
-            throw new ProvisioningException('UpCloud response did not include a valid existing server payload.');
-        }
-
-        return $this->normalizeExistingServer($server)->toProvisionedServerData('root');
+        return $this->normalizeExistingServer(
+            $this->server($providerServerId, 'existing server adoption'),
+        )->toProvisionedServerData('root');
     }
 
     public function createServer(array $input): ProvisionedServerData
@@ -217,6 +208,31 @@ class UpCloudProvisioningDriver implements ExistingServerAdoptionDriver, Provide
      * @param  array<string, mixed>  $server
      * @return array<string, mixed>
      */
+    private function enrichListedServer(array $server): array
+    {
+        $serverId = trim((string) Arr::get($server, 'uuid'));
+
+        if ($serverId === '') {
+            return $server;
+        }
+
+        try {
+            return array_replace_recursive($server, $this->server($serverId, 'existing server inventory detail lookup'));
+        } catch (ProvisioningException $exception) {
+            Log::warning('UpCloud server adoption inventory detail lookup failed; falling back to list payload.', [
+                'provider' => $this->key(),
+                'provider_server_id' => $serverId,
+                'exception_message' => $exception->getMessage(),
+            ]);
+
+            return $server;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     * @return array<string, mixed>
+     */
     private function normalizeServerMetadata(array $server): array
     {
         $server['nodepilot'] = [
@@ -250,6 +266,26 @@ class UpCloudProvisioningDriver implements ExistingServerAdoptionDriver, Provide
         $address = $ipAddress['address'] ?? null;
 
         return is_string($address) && trim($address) !== '' ? trim($address) : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function server(string $providerServerId, string $action): array
+    {
+        $response = $this->client->get(sprintf('/server/%s', rawurlencode($providerServerId)));
+
+        if ($response->failed()) {
+            throw new ProvisioningException($this->failureMessage($response, $action));
+        }
+
+        $server = Arr::get($this->payload($response), 'server');
+
+        if (! is_array($server)) {
+            throw new ProvisioningException('UpCloud response did not include a valid existing server payload.');
+        }
+
+        return $server;
     }
 
     /**

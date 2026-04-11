@@ -1401,12 +1401,6 @@ class ServerResourceTest extends TestCase
                                 'zone' => 'se-sto1',
                                 'plan' => '2xCPU-4GB',
                                 'labels' => ['label' => []],
-                                'ip_addresses' => [
-                                    'ip_address' => [
-                                        ['access' => 'public', 'address' => '198.51.100.31', 'family' => 'IPv4'],
-                                        ['access' => 'public', 'address' => '2001:db8::31', 'family' => 'IPv6'],
-                                    ],
-                                ],
                                 'nodepilot' => [
                                     'image_name' => 'Ubuntu 24.04',
                                 ],
@@ -1466,6 +1460,9 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(AdoptUpcloudServer::class)
+            ->assertSee('existing-upcloud-01')
+            ->assertSee('198.51.100.31')
+            ->assertDontSee('No public IP address is available for SSH bootstrap.')
             ->call('selectExistingServer', '00c78863-db86-44ea-af70-d6edc4d162bf')
             ->assertSet('name', 'existing-upcloud-01')
             ->assertSet('inventorySlug', 'existing-upcloud-01')
