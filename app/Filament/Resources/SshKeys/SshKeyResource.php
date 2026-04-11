@@ -23,7 +23,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Actions\DeleteAction as TableDeleteAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -184,7 +183,7 @@ class SshKeyResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
-                TableDeleteAction::make()
+                DeleteAction::make()
                     ->disabled(fn (SshKey $record): bool => ! static::canDeleteRecord($record))
                     ->tooltip(fn (SshKey $record): ?string => static::deleteBlockedReason($record)),
             ])
