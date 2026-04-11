@@ -8,12 +8,17 @@ use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\UpCloudCatalogService;
 use App\Domain\Provisioning\UpCloudProjectService;
 use App\Filament\Resources\Servers\Pages\ProvisionUpcloudServer;
+use App\Jobs\InstallRuntimeTelemetryAgentJob;
+use App\Models\Server;
+use App\Models\ServerAction;
+use App\Models\SshKey;
 use App\Models\ProviderCredential;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -572,5 +577,133 @@ class UpCloudProvisioningTest extends TestCase
             ->assertSee('Ubuntu Server 22.04 LTS')
             ->assertSee('SSH access')
             ->assertSee('Nodepilot inventory');
+    }
+
+    public function test_admin_can_provision_an_upcloud_server_with_push_bootstrap(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Queue::fake();
+
+        $sshKey = SshKey::create([
+            'name' => 'UpCloud bootstrap key',
+            'slug' => 'upcloud-bootstrap-key',
+            'algorithm' => 'ed25519',
+            'fingerprint' => 'SHA256:upcloud-bootstrap-key',
+            'public_key' => 'ssh-ed25519 AAAAC3NzaUpcloudBootstrap bootstrap@example',
+            'private_key_reference' => '/secure/keys/upcloud-bootstrap',
+            'storage_driver' => 'system_path',
+            'generated_by_system' => false,
+            'is_active' => true,
+        ]);
+
+        $catalog = \Mockery::mock(UpCloudCatalogService::class);
+        $catalog->shouldReceive('zoneOptions')->zeroOrMoreTimes()->andReturn([
+            'fi-hel1' => 'Helsinki (FI-HEL1)',
+        ]);
+        $catalog->shouldReceive('plans')->zeroOrMoreTimes()->andReturn([
+            [
+                'name' => '1xCPU-2GB',
+                'core_number' => 1,
+                'memory_amount' => 2048,
+                'storage_size' => 25,
+                'storage_tier' => 'maxiops',
+            ],
+        ]);
+        $catalog->shouldReceive('planOptions')->zeroOrMoreTimes()->andReturn([
+            '1xCPU-2GB' => '1xCPU-2GB | 1 vCPU | 2 GB RAM | 25 GB disk',
+        ]);
+        $catalog->shouldReceive('templateOptions')->zeroOrMoreTimes()->andReturn([
+            '01000000-0000-4000-8000-000030220200' => 'Ubuntu Server 22.04 LTS (Jammy Jellyfish) [cloud-init]',
+        ]);
+        $catalog->shouldReceive('preferredTemplateUuid')->zeroOrMoreTimes()->andReturn('01000000-0000-4000-8000-000030220200');
+        $catalog->shouldReceive('templates')->zeroOrMoreTimes()->andReturn([
+            [
+                'uuid' => '01000000-0000-4000-8000-000030220200',
+                'title' => 'Ubuntu Server 22.04 LTS (Jammy Jellyfish)',
+                'template_type' => 'cloud-init',
+            ],
+        ]);
+        $this->app->instance(UpCloudCatalogService::class, $catalog);
+
+        $manager = \Mockery::mock(ProvisioningManager::class);
+        $manager->shouldReceive('provisionServer')
+            ->once()
+            ->with('upcloud', \Mockery::on(function (array $payload): bool {
+                return ($payload['zone'] ?? null) === 'fi-hel1'
+                    && ($payload['plan'] ?? null) === '1xCPU-2GB'
+                    && ($payload['template'] ?? null) === '01000000-0000-4000-8000-000030220200'
+                    && ($payload['ssh_user'] ?? null) === 'root';
+            }))
+            ->andReturn(new \App\Domain\Provisioning\ProvisionedServerData(
+                providerKey: 'upcloud',
+                providerServerId: '00c78863-db86-44ea-af70-d6edc4d162bf',
+                serverName: 'np-upcloud-01',
+                preferredHost: '198.51.100.31',
+                publicIpv4: '198.51.100.31',
+                publicIpv6: '2001:db8::31',
+                privateNetworks: [],
+                defaultSshUser: 'root',
+                region: 'fi-hel1',
+                image: 'Ubuntu Server 22.04 LTS (Jammy Jellyfish)',
+                instanceType: '1xCPU-2GB',
+                provisioningState: 'provisioned',
+                providerMetadata: [
+                    'uuid' => '00c78863-db86-44ea-af70-d6edc4d162bf',
+                    'zone' => 'fi-hel1',
+                    'plan' => '1xCPU-2GB',
+                    'nodepilot' => [
+                        'image_name' => 'Ubuntu Server 22.04 LTS (Jammy Jellyfish)',
+                    ],
+                ],
+            ));
+        $this->app->instance(ProvisioningManager::class, $manager);
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ProvisionUpcloudServer::class)
+            ->set('name', 'np-upcloud-01')
+            ->set('inventorySlug', 'np-upcloud-01')
+            ->set('environment', 'prod')
+            ->set('sshKeyId', (string) $sshKey->getKey())
+            ->set('zone', 'fi-hel1')
+            ->set('plan', '1xCPU-2GB')
+            ->set('template', '01000000-0000-4000-8000-000030220200')
+            ->set('sshUser', 'root')
+            ->set('autoInstallPushAgentPackageUpgrade', false)
+            ->set('runtimeTelemetryTransport', 'push')
+            ->set('runtimeTelemetryToken', 'bootstrap-token')
+            ->set('description', 'Fresh UpCloud application host')
+            ->call('provision')
+            ->assertHasNoErrors();
+
+        $server = Server::query()->where('slug', 'np-upcloud-01')->firstOrFail();
+
+        $this->assertSame('np-upcloud-01', $server->name);
+        $this->assertSame('upcloud', $server->provisioning_source);
+        $this->assertSame('00c78863-db86-44ea-af70-d6edc4d162bf', $server->provider_server_id);
+        $this->assertSame('awaiting_ssh', $server->provisioning_state);
+        $this->assertSame('198.51.100.31', $server->host);
+        $this->assertSame(22, $server->port);
+        $this->assertSame('root', $server->ssh_user);
+        $this->assertSame($sshKey->getKey(), $server->ssh_key_id);
+        $this->assertSame('push', $server->runtime_telemetry_transport);
+        $this->assertSame('bootstrap-token', $server->runtime_telemetry_token);
+        $this->assertSame('prod', $server->environment);
+        $this->assertNull($server->tags);
+        $this->assertNotNull($server->provisioned_at);
+        $this->assertSame('Ubuntu Server 22.04 LTS (Jammy Jellyfish)', $server->provider_metadata_json['nodepilot']['image_name'] ?? null);
+
+        $this->assertDatabaseHas('server_actions', [
+            'server_id' => $server->getKey(),
+            'user_id' => $admin->getKey(),
+            'action_type' => 'server.provision',
+            'status' => ServerAction::STATUS_SUCCEEDED,
+        ]);
+
+        Queue::assertPushed(InstallRuntimeTelemetryAgentJob::class, function (InstallRuntimeTelemetryAgentJob $job) use ($server, $admin): bool {
+            return $job->server->is($server)
+                && $job->user?->is($admin)
+                && $job->performPackageUpgrade === false;
+        });
     }
 }
