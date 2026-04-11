@@ -169,6 +169,67 @@ systemctl status nodepilot-runtime-telemetry-agent.service
 journalctl -u nodepilot-runtime-telemetry-agent.service -f
 ```
 
+## Troubleshooting
+
+When push telemetry stops arriving, separate the failure into one of these categories before changing the agent installation.
+
+### ngrok Or Ingress Is Offline
+
+If the monitored server receives an HTML error page from `ngrok` or the endpoint reports an `ERR_NGROK_3200` style error, the request is not reaching Nodepilot at all.
+
+In that case:
+
+- restore the `ngrok` tunnel or other ingress first
+- keep the agent running; it will continue retrying with local backoff
+- once ingress is back, the agent should resume pushing on its next retry window
+
+### Ingress Is Up But Blocking The Client
+
+If `ngrok` returns an error such as `403` while the tunnel itself is online, the monitored server is reaching the ingress layer but is not allowed through.
+
+Common causes:
+
+- the server public IP is missing from the ingress allow-list
+- an ingress traffic policy limit or rule is invalid
+
+Fix the ingress policy and then let the agent retry, or restart the service to force an immediate new attempt.
+
+### Wrong URL, Wrong Slug, Or Wrong Endpoint
+
+If the agent logs repeated `HTTP 404 Not Found`, the request is reaching an HTTP server but not the expected Nodepilot ingest resource.
+
+Verify:
+
+- `NODEPILOT_URL` points at the live Nodepilot ingress URL
+- `NODEPILOT_SERVER_SLUG` matches the server slug stored in Nodepilot exactly
+- the agent is sending `POST /api/servers/{server-slug}/runtime-telemetry`
+
+The endpoint is not a browser page and should not be tested with a plain `GET` request alone.
+
+### Paused Or Stopped Push Lifecycle
+
+The local agent process and the Nodepilot-side lifecycle are separate.
+
+- if Nodepilot cannot accept pushes repeatedly, it can mark a server as `paused`
+- after more repeated failures, it can mark the server as `stopped`
+- the agent keeps running locally and follows the control response that Nodepilot returns
+
+Recovery path:
+
+- `paused` usually resumes automatically after the pause window expires
+- `stopped` requires the operator to use `Reset Push Reporting Lifecycle` on the server view in Nodepilot
+
+### Force An Immediate Retry
+
+If you do not want to wait for the current backoff window, restart the local agent service:
+
+```bash
+sudo systemctl restart nodepilot-runtime-telemetry-agent.service
+sudo journalctl -u nodepilot-runtime-telemetry-agent.service -n 50 --no-pager
+```
+
+That is the fastest way to confirm whether a fixed ingress path, slug, or token now allows successful pushes again.
+
 ## Evaluation Goal
 
 This prototype is successful only if it materially improves at least one of these areas:
