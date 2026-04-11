@@ -32,6 +32,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->maxContentWidth('full')
+            ->sidebarCollapsibleOnDesktop(true)
             ->brandName('Nodepilot')
             ->brandLogo(fn (): HtmlString|string|null => File::exists($logoPath) ? new HtmlString(sprintf(
                 '<img src="data:image/png;base64,%s" alt="Nodepilot" class="h-full w-auto" />',
