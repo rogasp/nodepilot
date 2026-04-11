@@ -50,6 +50,8 @@ use Carbon\CarbonInterval;
 use Illuminate\Database\Eloquent\Builder;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\Log;
@@ -174,6 +176,25 @@ class ServerResource extends Resource
             'failed' => 'Failed',
             'deleted' => 'Deleted',
         ];
+    }
+
+    public static function environmentOptions(): array
+    {
+        $defaults = [
+            'home' => 'Home',
+            'lab' => 'Lab',
+            'prod' => 'Prod',
+            'test' => 'Test',
+        ];
+
+        $discovered = Server::query()
+            ->whereNotNull('environment')
+            ->pluck('environment')
+            ->filter(fn (mixed $environment): bool => is_string($environment) && trim($environment) !== '')
+            ->mapWithKeys(fn (string $environment): array => [$environment => str($environment)->replace('_', ' ')->title()->value()])
+            ->all();
+
+        return $defaults + $discovered;
     }
 
     public static function provisionPageNameForProvider(?string $providerKey): ?string
@@ -597,12 +618,7 @@ class ServerResource extends Resource
                             ->helperText('Generated from the name by default, but you can customize it.'),
                         Select::make('environment')
                             ->required()
-                            ->options([
-                                'home' => 'Home',
-                                'lab' => 'Lab',
-                                'prod' => 'Prod',
-                                'test' => 'Test',
-                            ]),
+                            ->options(static::environmentOptions()),
                         TagsInput::make('tags')
                             ->placeholder('Add tags'),
                         Textarea::make('description')
@@ -901,7 +917,28 @@ class ServerResource extends Resource
                     ->placeholder('Never'),
             ])
             ->filters([
-                //
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options([
+                        'fresh' => 'Fresh',
+                        'stale' => 'Stale',
+                        'missing' => 'Missing',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => static::applyStatusTableFilter($query, $data['value'] ?? null)),
+                TernaryFilter::make('is_active')
+                    ->label('Active'),
+                TernaryFilter::make('has_docker')
+                    ->label('Docker'),
+                SelectFilter::make('country')
+                    ->label('Country')
+                    ->options(static::countryFilterOptions())
+                    ->query(fn (Builder $query, array $data): Builder => static::applyCountryTableFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('provisioning_source')
+                    ->label('Provider')
+                    ->options(static::providerFilterOptions()),
+                SelectFilter::make('environment')
+                    ->label('Environment')
+                    ->options(static::environmentOptions()),
             ])
             ->recordActions([
                 ActionGroup::make([
@@ -1003,6 +1040,177 @@ class ServerResource extends Resource
                     ->dropdownWidth(Width::Small),
             ])
             ->toolbarActions([]);
+    }
+
+    protected static function applyStatusTableFilter(Builder $query, mixed $status): Builder
+    {
+        $status = is_string($status) ? trim($status) : null;
+
+        if ($status === null || $status === '') {
+            return $query;
+        }
+
+        $staleThreshold = now()->subMinutes(static::STATUS_STALE_AFTER_MINUTES);
+
+        return match ($status) {
+            'fresh' => $query->whereHas('latestStatusSnapshot', fn (Builder $statusQuery): Builder => $statusQuery->where('collected_at', '>=', $staleThreshold)),
+            'stale' => $query->whereHas('latestStatusSnapshot', fn (Builder $statusQuery): Builder => $statusQuery->where('collected_at', '<', $staleThreshold)),
+            'missing' => $query->whereDoesntHave('latestStatusSnapshot'),
+            default => $query,
+        };
+    }
+
+    protected static function providerFilterOptions(): array
+    {
+        return ['manual' => 'Manual inventory'] + app(ProviderCatalog::class)->providerOptions();
+    }
+
+    protected static function countryFilterOptions(): array
+    {
+        $options = [];
+
+        foreach (app(ProviderCatalog::class)->definitions() as $definition) {
+            if (! ($definition['implemented'] ?? false)) {
+                continue;
+            }
+
+            foreach (($definition['locations'] ?? []) as $location) {
+                if (! is_array($location)) {
+                    continue;
+                }
+
+                $countryIsoCode = strtoupper(trim((string) ($location['country_iso_code'] ?? '')));
+
+                if ($countryIsoCode === '') {
+                    continue;
+                }
+
+                $options[$countryIsoCode] ??= static::countryFilterLabel($location['label'] ?? null, $countryIsoCode);
+            }
+        }
+
+        asort($options);
+
+        return $options;
+    }
+
+    protected static function countryFilterLabel(?string $locationLabel, string $countryIsoCode): string
+    {
+        $parts = array_values(array_filter(array_map('trim', explode(',', (string) $locationLabel))));
+        $country = $parts === [] ? $countryIsoCode : (string) end($parts);
+
+        return $country === '' ? $countryIsoCode : sprintf('%s (%s)', $country, $countryIsoCode);
+    }
+
+    protected static function applyCountryTableFilter(Builder $query, mixed $countryIsoCode): Builder
+    {
+        $countryIsoCode = strtoupper(trim((string) $countryIsoCode));
+
+        if ($countryIsoCode === '') {
+            return $query;
+        }
+
+        $providerLocationCodes = collect(app(ProviderCatalog::class)->definitions())
+            ->filter(fn (array $definition): bool => (bool) ($definition['implemented'] ?? false))
+            ->mapWithKeys(function (array $definition, string $providerKey) use ($countryIsoCode): array {
+                $locationCodes = collect($definition['locations'] ?? [])
+                    ->filter(fn (array $location): bool => strtoupper(trim((string) ($location['country_iso_code'] ?? ''))) === $countryIsoCode)
+                    ->keys()
+                    ->map(fn (mixed $locationCode): string => strtolower(trim((string) $locationCode)))
+                    ->filter(fn (string $locationCode): bool => $locationCode !== '')
+                    ->values()
+                    ->all();
+
+                return $locationCodes === [] ? [] : [$providerKey => $locationCodes];
+            })
+            ->all();
+
+        if ($providerLocationCodes === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $countryQuery) use ($providerLocationCodes): void {
+            foreach ($providerLocationCodes as $providerKey => $locationCodes) {
+                $countryQuery->orWhere(function (Builder $providerQuery) use ($locationCodes, $providerKey): void {
+                    $providerQuery->where('provisioning_source', $providerKey);
+
+                    static::applyProviderLocationCodeFilter($providerQuery, $providerKey, $locationCodes);
+                });
+            }
+        });
+    }
+
+    protected static function applyProviderLocationCodeFilter(Builder $query, string $providerKey, array $locationCodes): Builder
+    {
+        $paths = data_get(app(ProviderCatalog::class)->definitions(), $providerKey.'.metadata_paths.location_code');
+
+        if (is_string($paths) && $paths !== '') {
+            $paths = [$paths];
+        }
+
+        if (! is_array($paths) || $paths === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $normalizedCodes = array_values(array_unique(array_filter(array_map(
+            fn (mixed $locationCode): string => strtolower(trim((string) $locationCode)),
+            $locationCodes,
+        ))));
+
+        if ($normalizedCodes === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $pathQuery) use ($normalizedCodes, $paths): void {
+            foreach ($paths as $path) {
+                if (! is_string($path) || $path === '') {
+                    continue;
+                }
+
+                static::orWhereJsonPathIn($pathQuery, 'provider_metadata_json', $path, $normalizedCodes);
+            }
+        });
+    }
+
+    protected static function orWhereJsonPathIn(Builder $query, string $column, string $dotPath, array $values): void
+    {
+        $driver = $query->getConnection()->getDriverName();
+        $qualifiedColumn = $query->qualifyColumn($column);
+        $wrappedColumn = $query->getConnection()->getQueryGrammar()->wrap($qualifiedColumn);
+        $segments = array_values(array_filter(explode('.', $dotPath), fn (string $segment): bool => $segment !== ''));
+
+        if ($segments === [] || $values === []) {
+            return;
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($values), '?'));
+
+        if ($driver === 'pgsql') {
+            $pathLiteral = '{'.implode(',', array_map(fn (string $segment): string => str_replace(['{', '}', ','], ['\\{', '\\}', '\\,'], $segment), $segments)).'}';
+
+            $query->orWhereRaw(
+                sprintf("LOWER((%s #>> '%s')) in (%s)", $wrappedColumn, $pathLiteral, $placeholders),
+                $values,
+            );
+
+            return;
+        }
+
+        $jsonPath = '$.'.implode('.', $segments);
+
+        if ($driver === 'mysql') {
+            $query->orWhereRaw(
+                sprintf('LOWER(JSON_UNQUOTE(JSON_EXTRACT(%s, ?))) in (%s)', $wrappedColumn, $placeholders),
+                [$jsonPath, ...$values],
+            );
+
+            return;
+        }
+
+        $query->orWhereRaw(
+            sprintf('LOWER(json_extract(%s, ?)) in (%s)', $wrappedColumn, $placeholders),
+            [$jsonPath, ...$values],
+        );
     }
 
     protected static function deleteConfirmationPhrase(Server $record): string

@@ -255,7 +255,6 @@ class ServerResourceTest extends TestCase
             ->assertSee('vendor/countries/flags/se.png')
             ->assertSee('Falkenstein, Germany (FSN1)')
             ->assertSee('Stockholm, Sweden (SE-STO1)')
-            ->assertDontSee('Country')
             ->assertDontSee('SSH user')
             ->assertDontSee('SSH key');
     }
@@ -339,6 +338,164 @@ class ServerResourceTest extends TestCase
             ->assertSee('Provision Hetzner Cloud server')
             ->assertSee('Provision UpCloud server')
             ->assertDontSee('Provision Linode server');
+    }
+
+    public function test_list_page_exposes_requested_filters(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ListServers::class)
+            ->assertTableFilterExists('status')
+            ->assertTableFilterExists('is_active')
+            ->assertTableFilterExists('has_docker')
+            ->assertTableFilterExists('country')
+            ->assertTableFilterExists('provisioning_source')
+            ->assertTableFilterExists('environment');
+    }
+
+    public function test_list_page_filters_servers_by_status_provider_country_and_environment(): void
+    {
+        Carbon::setTestNow('2026-04-11 12:00:00');
+
+        $viewer = User::factory()->viewer()->create();
+
+        $freshServer = Server::create([
+            'name' => 'Fresh UpCloud Prod',
+            'slug' => 'fresh-upcloud-prod',
+            'host' => 'fresh.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'prod',
+            'provisioning_source' => 'upcloud',
+            'provider_server_id' => 'upcloud-100',
+            'provider_metadata_json' => [
+                'zone' => 'SE-STO1',
+                'state' => 'started',
+            ],
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        ServerStatus::create([
+            'server_id' => $freshServer->getKey(),
+            'os_name' => 'Ubuntu',
+            'os_version' => '24.04',
+            'kernel_version' => '6.8.0',
+            'uptime_seconds' => 3600,
+            'cpu_load_1' => 0.10,
+            'cpu_load_5' => 0.20,
+            'cpu_load_15' => 0.30,
+            'memory_total_mb' => 2048,
+            'memory_used_mb' => 512,
+            'disk_total_kb' => 1048576,
+            'disk_used_kb' => 524288,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'collected_at' => now()->subMinutes(5),
+        ]);
+
+        $staleServer = Server::create([
+            'name' => 'Stale Hetzner Lab',
+            'slug' => 'stale-hetzner-lab',
+            'host' => 'stale.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'provisioning_source' => 'hetzner_cloud',
+            'provider_server_id' => 'hetzner-200',
+            'provider_metadata_json' => [
+                'datacenter' => [
+                    'location' => [
+                        'name' => 'fsn1',
+                    ],
+                ],
+                'status' => 'running',
+            ],
+            'has_docker' => false,
+            'is_active' => false,
+        ]);
+
+        ServerStatus::create([
+            'server_id' => $staleServer->getKey(),
+            'os_name' => 'Ubuntu',
+            'os_version' => '24.04',
+            'kernel_version' => '6.8.0',
+            'uptime_seconds' => 7200,
+            'cpu_load_1' => 0.15,
+            'cpu_load_5' => 0.25,
+            'cpu_load_15' => 0.35,
+            'memory_total_mb' => 2048,
+            'memory_used_mb' => 640,
+            'disk_total_kb' => 1048576,
+            'disk_used_kb' => 600000,
+            'filesystem' => '/dev/vda1',
+            'mount_point' => '/',
+            'collected_at' => now()->subMinutes(25),
+        ]);
+
+        $missingServer = Server::create([
+            'name' => 'Missing Manual Home',
+            'slug' => 'missing-manual-home',
+            'host' => 'missing.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'root',
+            'auth_method' => 'ssh_key',
+            'environment' => 'home',
+            'provisioning_source' => 'manual',
+            'has_docker' => true,
+            'is_active' => true,
+        ]);
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ListServers::class)
+            ->filterTable('status', 'fresh')
+            ->assertCanSeeTableRecords([$freshServer])
+            ->assertCanNotSeeTableRecords([$staleServer, $missingServer])
+            ->resetTableFilters()
+            ->filterTable('status', 'stale')
+            ->assertCanSeeTableRecords([$staleServer])
+            ->assertCanNotSeeTableRecords([$freshServer, $missingServer])
+            ->resetTableFilters()
+            ->filterTable('status', 'missing')
+            ->assertCanSeeTableRecords([$missingServer])
+            ->assertCanNotSeeTableRecords([$freshServer, $staleServer])
+            ->resetTableFilters()
+            ->filterTable('is_active', true)
+            ->assertCanSeeTableRecords([$freshServer, $missingServer])
+            ->assertCanNotSeeTableRecords([$staleServer])
+            ->resetTableFilters()
+            ->filterTable('has_docker', true)
+            ->assertCanSeeTableRecords([$freshServer, $missingServer])
+            ->assertCanNotSeeTableRecords([$staleServer])
+            ->resetTableFilters()
+            ->filterTable('provisioning_source', 'upcloud')
+            ->assertCanSeeTableRecords([$freshServer])
+            ->assertCanNotSeeTableRecords([$staleServer, $missingServer])
+            ->resetTableFilters()
+            ->filterTable('environment', 'lab')
+            ->assertCanSeeTableRecords([$staleServer])
+            ->assertCanNotSeeTableRecords([$freshServer, $missingServer])
+            ->resetTableFilters()
+            ->filterTable('country', 'DE')
+            ->assertCanSeeTableRecords([$staleServer])
+            ->assertCanNotSeeTableRecords([$freshServer, $missingServer])
+            ->resetTableFilters()
+            ->filterTable('status', 'fresh')
+            ->filterTable('is_active', true)
+            ->filterTable('has_docker', true)
+            ->filterTable('country', 'SE')
+            ->filterTable('provisioning_source', 'upcloud')
+            ->filterTable('environment', 'prod')
+            ->assertCanSeeTableRecords([$freshServer])
+            ->assertCanNotSeeTableRecords([$staleServer, $missingServer]);
     }
 
     public function test_admin_can_access_the_hetzner_provisioning_page(): void
