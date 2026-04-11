@@ -17,9 +17,13 @@ class IngestRuntimeTelemetryService
         private readonly RuntimeTelemetrySnapshotStore $snapshotStore,
         private readonly RefreshServerStatusService $refreshServerStatus,
         private readonly AuditLogService $auditLog,
+        private readonly PushTelemetrySettingsManager $settings,
     ) {}
 
-    public function ingest(Server $server, RuntimeTelemetryData $telemetry): ServerStatus
+    /**
+     * @param  array<string, mixed>  $diagnostics
+     */
+    public function ingest(Server $server, RuntimeTelemetryData $telemetry, array $diagnostics = []): ServerStatus
     {
         $serverAction = $this->auditLog->start(
             user: null,
@@ -31,6 +35,8 @@ class IngestRuntimeTelemetryService
                 'transport' => 'push',
                 'filesystem' => $telemetry->filesystem,
                 'mount_point' => $telemetry->mountPoint,
+                'agent_version' => $diagnostics['agent_version'] ?? null,
+                'settings_revision' => $diagnostics['settings_revision'] ?? null,
             ],
         );
 
@@ -56,6 +62,8 @@ class IngestRuntimeTelemetryService
                 'last_status' => 'online',
                 'last_seen_at' => $snapshot->collected_at,
             ])->save();
+
+            $server = $this->settings->recordDiagnostics($server->fresh(), $diagnostics);
         } catch (Throwable $throwable) {
             $this->auditLog->markFailed($serverAction, $throwable->getMessage());
 
@@ -66,6 +74,10 @@ class IngestRuntimeTelemetryService
             'status' => 'accepted',
             'transport' => 'push',
             'observed_at' => $snapshot->collected_at?->toIso8601String(),
+            'agent_version' => $server->push_agent_version,
+            'settings_revision' => $server->push_agent_last_reported_settings_revision,
+            'collection_duration_ms' => $server->push_agent_last_collection_duration_ms,
+            'collection_complete' => $server->push_agent_last_collection_complete,
             'cpu_load_1' => $snapshot->cpu_load_1,
             'memory_used_mb' => $snapshot->memory_used_mb,
             'disk_used_kb' => $snapshot->disk_used_kb,

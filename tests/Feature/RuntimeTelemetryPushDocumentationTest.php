@@ -16,6 +16,9 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
         $this->assertStringContainsString('does not require the monitored server to expose a public listener', $content);
         $this->assertStringContainsString('systemctl enable nodepilot-runtime-telemetry-agent.service', $content);
         $this->assertStringContainsString('restart the existing service if it is already running', $content);
+        $this->assertStringContainsString('agent_version', $content);
+        $this->assertStringContainsString('settings_revision', $content);
+        $this->assertStringContainsString('/run/nodepilot-runtime-telemetry-agent-state.json', $content);
         $this->assertStringContainsString('/etc/nodepilot/runtime-telemetry-agent.env', $content);
         $this->assertStringContainsString('NODEPILOT_RUNTIME_TELEMETRY_PUBLIC_URL', $content);
         $this->assertStringContainsString('https://rogasp.ngrok.dev', $content);
@@ -29,9 +32,12 @@ class RuntimeTelemetryPushDocumentationTest extends TestCase
 
         $this->assertIsString($content);
         $this->assertStringContainsString('/api/servers/', $content);
+        $this->assertStringContainsString('AGENT_VERSION', $content);
+        $this->assertStringContainsString('STATE_PATH', $content);
         $this->assertStringContainsString('Authorization', $content);
         $this->assertStringContainsString('Push failed with HTTP', $content);
         $this->assertStringContainsString('control_state', $content);
+        $this->assertStringContainsString('settings_revision', $content);
         $this->assertStringContainsString('compute_failure_backoff', $content);
         $this->assertStringContainsString('ngrok-skip-browser-warning', $content);
         $this->assertStringContainsString('NodepilotRuntimeTelemetryAgent/1.0', $content);

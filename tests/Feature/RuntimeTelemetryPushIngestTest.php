@@ -24,6 +24,10 @@ class RuntimeTelemetryPushIngestTest extends TestCase
         $server = $this->createServerWithSshKey([
             'runtime_telemetry_transport' => 'push',
             'runtime_telemetry_token' => 'push-token',
+            'push_agent_interval_seconds' => 90,
+            'push_agent_timeout_seconds' => 7,
+            'push_agent_max_backoff_seconds' => 1200,
+            'push_agent_paused_poll_seconds' => 420,
         ]);
 
         ServerStatus::create([
@@ -51,10 +55,27 @@ class RuntimeTelemetryPushIngestTest extends TestCase
         ])->postJson(route('api.runtime-telemetry.ingest', ['server' => $server->slug]), $this->payload([
             'cpu_load_1' => 0.55,
             'memory_used_mb' => 3100,
+            'agent_version' => '1.1.0',
+            'settings_revision' => 'agent-old-revision',
+            'collection_duration_ms' => 184,
+            'collection_complete' => true,
+            'collection_errors' => [],
+            'agent_control_state' => 'active',
+            'agent_previously_paused' => false,
         ]));
 
         $response->assertAccepted()
-            ->assertJsonPath('status', 'accepted');
+            ->assertJsonPath('status', 'accepted')
+            ->assertJsonPath('settings.interval_seconds', 90)
+            ->assertJsonPath('settings.timeout_seconds', 7)
+            ->assertJsonPath('settings.max_backoff_seconds', 1200)
+            ->assertJsonPath('settings.paused_poll_seconds', 420)
+            ->assertJsonPath('settings_revision', sha1(json_encode([
+                'interval_seconds' => 90,
+                'timeout_seconds' => 7,
+                'max_backoff_seconds' => 1200,
+                'paused_poll_seconds' => 420,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)));
 
         $snapshot = $server->fresh()->latestStatusSnapshot;
 
@@ -75,6 +96,14 @@ class RuntimeTelemetryPushIngestTest extends TestCase
         $this->assertSame('active', $server->fresh()->push_reporting_state);
         $this->assertSame(0, $server->fresh()->push_reporting_failures);
         $this->assertNotNull($server->fresh()->push_reporting_last_reported_at);
+        $this->assertSame('1.1.0', $server->fresh()->push_agent_version);
+        $this->assertSame('agent-old-revision', $server->fresh()->push_agent_last_reported_settings_revision);
+        $this->assertSame(184, $server->fresh()->push_agent_last_collection_duration_ms);
+        $this->assertTrue($server->fresh()->push_agent_last_collection_complete);
+        $this->assertSame([], $server->fresh()->push_agent_last_collection_errors_json);
+        $this->assertSame('active', $server->fresh()->push_agent_last_reported_state);
+        $this->assertFalse($server->fresh()->push_agent_last_reported_paused);
+        $this->assertNotNull($server->fresh()->push_agent_last_sync_at);
     }
 
     public function test_push_ingest_pauses_after_the_second_runtime_ingest_failure(): void
@@ -232,9 +261,35 @@ class RuntimeTelemetryPushIngestTest extends TestCase
             'push_reporting_failures' => 2,
             'push_reporting_paused_until' => Carbon::parse('2026-04-11 16:30:00', 'UTC'),
             'push_reporting_last_error' => 'Push reporting is paused after repeated ingest failures.',
+            'push_agent_version' => '1.1.0',
+            'push_agent_last_reported_settings_revision' => 'test-revision',
+            'push_agent_last_sync_at' => Carbon::parse('2026-04-11 16:00:00', 'UTC'),
+            'push_agent_last_collection_duration_ms' => 184,
+            'push_agent_last_collection_complete' => true,
+            'push_agent_last_collection_errors_json' => [],
+            'push_agent_last_reported_state' => 'active',
+            'push_agent_last_reported_paused' => true,
+            'push_agent_interval_seconds' => 90,
+            'push_agent_timeout_seconds' => 7,
+            'push_agent_max_backoff_seconds' => 1200,
+            'push_agent_paused_poll_seconds' => 420,
         ]);
 
         Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Push agent version')
+            ->assertSee('1.1.0')
+            ->assertSee('Push agent settings revision')
+            ->assertSee('test-revision')
+            ->assertSee('Push agent collection duration')
+            ->assertSee('184 ms')
+            ->assertSee('Push agent collection completeness')
+            ->assertSee('Complete')
+            ->assertSee('Push agent reported state')
+            ->assertSee('active')
+            ->assertSee('Push agent previously paused')
+            ->assertSee('Yes')
+            ->assertSee('Desired push interval')
+            ->assertSee('90 seconds')
             ->assertSee('Push reporting lifecycle')
             ->assertSee('Paused')
             ->assertSee('Push reporting failures')
@@ -348,6 +403,13 @@ class RuntimeTelemetryPushIngestTest extends TestCase
             'disk_used_kb' => 12538880,
             'filesystem' => '/dev/vda1',
             'mount_point' => '/',
+            'agent_version' => '1.1.0',
+            'settings_revision' => 'local-revision',
+            'collection_duration_ms' => 150,
+            'collection_complete' => true,
+            'collection_errors' => [],
+            'agent_control_state' => 'active',
+            'agent_previously_paused' => false,
         ], $overrides);
     }
 }

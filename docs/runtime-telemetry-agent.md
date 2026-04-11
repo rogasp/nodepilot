@@ -72,6 +72,18 @@ The monitored server must send a JSON object with these fields:
 
 Additional fields are allowed, but Nodepilot currently ignores them.
 
+The agent also reports diagnostic metadata together with the runtime sample, including:
+
+- `agent_version`
+- `settings_revision`
+- `collection_duration_ms`
+- `collection_complete`
+- `collection_errors`
+- `agent_control_state`
+- `agent_previously_paused`
+
+Nodepilot responds with the desired push-agent settings and a `settings_revision` hash so the agent can detect and apply updated polling behavior safely without a fresh SSH reinstall.
+
 ## Installable Agent Bundle
 
 An installable agent bundle is included at `scripts/runtime-telemetry-agent/`.
@@ -87,8 +99,10 @@ The agent:
 - reads uptime, load, memory, and disk directly from the local host
 - POSTs a small JSON payload to the Nodepilot API
 - authenticates with a bearer token
+- reports an explicit agent version and collection diagnostics with each successful push
 - uses local backoff when Nodepilot is unreachable or returns errors
 - respects explicit `paused` and `stopped` control responses from Nodepilot
+- caches Nodepilot-provided settings revisions under `/run/nodepilot-runtime-telemetry-agent-state.json`
 - does not require the monitored server to expose a public listener
 
 When Nodepilot is temporarily unavailable, the agent backs off locally instead of retrying at the full steady-state interval.

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Ssh\RuntimeTelemetryData;
 use App\Domain\Telemetry\IngestRuntimeTelemetryService;
 use App\Domain\Telemetry\PushTelemetryLifecycleManager;
+use App\Domain\Telemetry\PushTelemetrySettingsManager;
 use App\Domain\Telemetry\RuntimeTelemetryIngestException;
 use App\Http\Requests\StoreRuntimeTelemetryRequest;
 use App\Models\Server;
@@ -17,6 +18,7 @@ class RuntimeTelemetryIngestController extends Controller
         Server $server,
         IngestRuntimeTelemetryService $ingestRuntimeTelemetry,
         PushTelemetryLifecycleManager $lifecycle,
+        PushTelemetrySettingsManager $settings,
     ): JsonResponse {
         if ($server->runtime_telemetry_transport !== 'push') {
             return response()->json([
@@ -31,9 +33,10 @@ class RuntimeTelemetryIngestController extends Controller
         }
 
         $server = $lifecycle->resumeIfPauseExpired($server);
+        $settingsPayload = $settings->payload($server);
 
         if (! $lifecycle->canAccept($server)) {
-            return response()->json($lifecycle->blockedResponsePayload($server), 409);
+            return response()->json(array_merge($lifecycle->blockedResponsePayload($server), $settingsPayload), 409);
         }
 
         try {
@@ -51,6 +54,15 @@ class RuntimeTelemetryIngestController extends Controller
                     filesystem: (string) $request->string('filesystem'),
                     mountPoint: (string) $request->string('mount_point'),
                 ),
+                diagnostics: $request->safe()->only([
+                    'agent_version',
+                    'settings_revision',
+                    'collection_duration_ms',
+                    'collection_complete',
+                    'collection_errors',
+                    'agent_control_state',
+                    'agent_previously_paused',
+                ]),
             );
 
             $server = $lifecycle->recordSuccess($server->fresh(), $snapshot->collected_at);
@@ -62,13 +74,13 @@ class RuntimeTelemetryIngestController extends Controller
                 'control_state' => $lifecycle->state($server),
                 'retry_after_seconds' => $lifecycle->retryAfterSeconds($server),
                 'reason' => $server->push_reporting_last_error,
-            ], 409);
+            ] + $settingsPayload, 409);
         }
 
         return response()->json([
             'status' => 'accepted',
             'collected_at' => $snapshot->collected_at?->toIso8601String(),
             'control_state' => $lifecycle->state($server),
-        ], 202);
+        ] + $settingsPayload, 202);
     }
 }

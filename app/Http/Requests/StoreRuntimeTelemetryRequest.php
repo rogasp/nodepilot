@@ -27,6 +27,14 @@ class StoreRuntimeTelemetryRequest extends FormRequest
             'disk_used_kb' => ['required', 'integer', 'min:0', 'lte:disk_total_kb'],
             'filesystem' => ['required', 'string', 'max:255'],
             'mount_point' => ['required', 'string', 'max:255'],
+            'agent_version' => ['nullable', 'string', 'max:255'],
+            'settings_revision' => ['nullable', 'string', 'max:255'],
+            'collection_duration_ms' => ['nullable', 'integer', 'min:0'],
+            'collection_complete' => ['nullable', 'boolean'],
+            'collection_errors' => ['nullable', 'array'],
+            'collection_errors.*' => ['string', 'max:500'],
+            'agent_control_state' => ['nullable', 'string', 'max:255'],
+            'agent_previously_paused' => ['nullable', 'boolean'],
         ];
     }
 }

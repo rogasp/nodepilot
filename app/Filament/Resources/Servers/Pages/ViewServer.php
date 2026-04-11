@@ -20,6 +20,7 @@ use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
 use App\Domain\Telemetry\PushTelemetryLifecycleManager;
+use App\Domain\Telemetry\PushTelemetrySettingsManager;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
@@ -1065,6 +1066,7 @@ class ViewServer extends ViewRecord
         $snapshot = $record->latestStatusSnapshot;
         $lifecycle = app(RefreshJobLifecycleManager::class);
         $pushLifecycle = app(PushTelemetryLifecycleManager::class)->presentation($record);
+        $pushSettings = app(PushTelemetrySettingsManager::class)->payload($record);
         $statusRefresh = $lifecycle->presentation($record, RefreshJobLifecycleManager::SUBSYSTEM_STATUS);
         $runtimeRefresh = $lifecycle->presentation($record, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME);
 
@@ -1072,6 +1074,18 @@ class ViewServer extends ViewRecord
             ['label' => 'Docker capability', 'value' => $record->has_docker ? 'Docker detected' : 'Docker not detected'],
             ['label' => 'Runtime telemetry transport', 'value' => $record->runtime_telemetry_transport === 'push' ? 'Push agent to Nodepilot' : 'SSH only'],
             ['label' => 'Runtime telemetry ingest URL', 'value' => $record->runtime_telemetry_transport === 'push' ? $this->nodepilotBaseUrl().route('api.runtime-telemetry.ingest', ['server' => $record->slug], false) : 'Not used'],
+            ['label' => 'Push agent version', 'value' => $record->runtime_telemetry_transport === 'push' ? ($record->push_agent_version ?? 'Unknown') : 'Not used'],
+            ['label' => 'Push agent settings revision', 'value' => $record->runtime_telemetry_transport === 'push' ? ($record->push_agent_last_reported_settings_revision ?? $pushSettings['settings_revision']) : 'Not used'],
+            ['label' => 'Push agent last sync', 'value' => $record->runtime_telemetry_transport === 'push' ? $this->formatDisplayDateTime($record->push_agent_last_sync_at, 'No settings sync reported yet') : 'Not used'],
+            ['label' => 'Push agent collection duration', 'value' => $record->runtime_telemetry_transport === 'push' ? ($record->push_agent_last_collection_duration_ms !== null ? sprintf('%d ms', $record->push_agent_last_collection_duration_ms) : 'Not reported yet') : 'Not used'],
+            ['label' => 'Push agent collection completeness', 'value' => $record->runtime_telemetry_transport === 'push' ? ($record->push_agent_last_collection_complete ? 'Complete' : 'Partial') : 'Not used'],
+            ['label' => 'Push agent collection errors', 'value' => $record->runtime_telemetry_transport === 'push' ? (filled($record->push_agent_last_collection_errors_json) ? implode("\n", $record->push_agent_last_collection_errors_json) : 'No collection errors reported.') : 'Not used'],
+            ['label' => 'Push agent reported state', 'value' => $record->runtime_telemetry_transport === 'push' ? ($record->push_agent_last_reported_state ?? 'Not reported yet') : 'Not used'],
+            ['label' => 'Push agent previously paused', 'value' => $record->runtime_telemetry_transport === 'push' ? ($record->push_agent_last_reported_paused ? 'Yes' : 'No') : 'Not used'],
+            ['label' => 'Desired push interval', 'value' => $record->runtime_telemetry_transport === 'push' ? sprintf('%d seconds', $record->push_agent_interval_seconds) : 'Not used'],
+            ['label' => 'Desired push timeout', 'value' => $record->runtime_telemetry_transport === 'push' ? sprintf('%d seconds', $record->push_agent_timeout_seconds) : 'Not used'],
+            ['label' => 'Desired push max backoff', 'value' => $record->runtime_telemetry_transport === 'push' ? sprintf('%d seconds', $record->push_agent_max_backoff_seconds) : 'Not used'],
+            ['label' => 'Desired push paused poll', 'value' => $record->runtime_telemetry_transport === 'push' ? sprintf('%d seconds', $record->push_agent_paused_poll_seconds) : 'Not used'],
             ['label' => 'Observed status', 'value' => filled($record->last_status) ? str($record->last_status)->replace('_', ' ')->title()->value() : 'Unknown'],
             ['label' => 'Observed last seen', 'value' => $this->formatDisplayDateTime($record->last_seen_at, 'Not observed yet')],
             ['label' => 'Push reporting lifecycle', 'value' => $record->runtime_telemetry_transport === 'push' ? $pushLifecycle['label'] : 'Not used for SSH transport'],

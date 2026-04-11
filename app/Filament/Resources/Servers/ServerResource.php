@@ -7,6 +7,7 @@ use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\ProviderServerPowerActionService;
+use App\Domain\Telemetry\PushTelemetrySettingsManager;
 use App\Domain\Ssh\SshKeyProvisioner;
 use App\Domain\Ssh\Exceptions\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
@@ -726,6 +727,36 @@ class ServerResource extends Resource
                             ->visible(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
                             ->columnSpanFull()
                             ->helperText('The monitored server POSTs telemetry to /api/servers/{server-slug}/runtime-telemetry with this bearer token. SSH remains required for bootstrap and actions.'),
+                        TextInput::make('push_agent_interval_seconds')
+                            ->label('Push agent interval (seconds)')
+                            ->numeric()
+                            ->default(PushTelemetrySettingsManager::DEFAULT_INTERVAL_SECONDS)
+                            ->minValue(5)
+                            ->required(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
+                            ->visible(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push'),
+                        TextInput::make('push_agent_timeout_seconds')
+                            ->label('Push agent timeout (seconds)')
+                            ->numeric()
+                            ->default(PushTelemetrySettingsManager::DEFAULT_TIMEOUT_SECONDS)
+                            ->minValue(1)
+                            ->required(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
+                            ->visible(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push'),
+                        TextInput::make('push_agent_max_backoff_seconds')
+                            ->label('Push agent max backoff (seconds)')
+                            ->numeric()
+                            ->default(PushTelemetrySettingsManager::DEFAULT_MAX_BACKOFF_SECONDS)
+                            ->minValue(30)
+                            ->required(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
+                            ->visible(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push'),
+                        TextInput::make('push_agent_paused_poll_seconds')
+                            ->label('Push agent paused poll (seconds)')
+                            ->numeric()
+                            ->default(PushTelemetrySettingsManager::DEFAULT_PAUSED_POLL_SECONDS)
+                            ->minValue(30)
+                            ->required(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
+                            ->visible(fn (Get $get): bool => $get('runtime_telemetry_transport') === 'push')
+                            ->columnSpanFull()
+                            ->helperText('Nodepilot returns these settings in push API responses so the installed agent can adopt updated polling behavior without a fresh SSH reinstall.'),
                     ]),
                 Section::make('Management')
                     ->columns(3)
