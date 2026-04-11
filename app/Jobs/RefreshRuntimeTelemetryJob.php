@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\RefreshRuntimeTelemetryService;
 use App\Domain\Ssh\TransientSshFailureDetector;
 use App\Models\Server;
@@ -35,16 +36,26 @@ class RefreshRuntimeTelemetryJob implements ShouldQueue, ShouldBeUnique
         public ?User $user = null,
     ) {}
 
-    public function handle(RefreshRuntimeTelemetryService $refreshRuntimeTelemetry): void
+    public function handle(RefreshRuntimeTelemetryService $refreshRuntimeTelemetry, ?RefreshJobLifecycleManager $lifecycle = null): void
     {
+        $lifecycle ??= app(RefreshJobLifecycleManager::class);
+
         if (! $this->server->is_active) {
+            return;
+        }
+
+        if (! $this->job instanceof SyncJob && ! $lifecycle->canDispatch($this->server->fresh(), RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME)) {
             return;
         }
 
         try {
             $refreshRuntimeTelemetry->refresh($this->server, $this->user);
+
+            if (! $this->job instanceof SyncJob) {
+                $lifecycle->recordSuccess($this->server->fresh(), RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME);
+            }
         } catch (Throwable $exception) {
-            $this->handleRefreshFailure($exception);
+            $this->handleRefreshFailure($exception, $lifecycle);
         } finally {
             Cache::put(
                 (string) config('nodepilot.operations.services.queue.heartbeat_key'),
@@ -91,7 +102,7 @@ class RefreshRuntimeTelemetryJob implements ShouldQueue, ShouldBeUnique
         return [30, 120];
     }
 
-    private function handleRefreshFailure(Throwable $exception): void
+    private function handleRefreshFailure(Throwable $exception, RefreshJobLifecycleManager $lifecycle): void
     {
         if ($this->job instanceof SyncJob) {
             throw $exception;
@@ -106,6 +117,8 @@ class RefreshRuntimeTelemetryJob implements ShouldQueue, ShouldBeUnique
                 return;
             }
         }
+
+        $lifecycle->recordFailure($this->server->fresh(), RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME, $exception);
 
         $this->fail($exception);
     }

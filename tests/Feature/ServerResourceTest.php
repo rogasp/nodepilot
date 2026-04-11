@@ -16,6 +16,7 @@ use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
+use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\ReadOnlyServerStatusCommand;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
@@ -2557,6 +2558,78 @@ class ServerResourceTest extends TestCase
             ->assertSee('0.15 / 0.22 / 0.31')
             ->assertSee('2400 / 16000 MB')
             ->assertSee('/: 25.0% used');
+    }
+
+    public function test_view_page_surfaces_refresh_lifecycle_reasons(): void
+    {
+        $viewer = User::factory()->viewer()->create();
+        $server = $this->createServerWithManagedSshKey('refresh-lifecycle-host');
+
+        $server->forceFill([
+            'status_refresh_state' => RefreshJobLifecycleManager::STATE_PAUSED,
+            'status_refresh_failures' => 2,
+            'status_refresh_paused_until' => Carbon::parse('2026-04-06 12:30:00', 'UTC'),
+            'status_refresh_last_failure_at' => Carbon::parse('2026-04-06 12:00:00', 'UTC'),
+            'status_refresh_last_error' => 'Status probe exhausted SSH retries.',
+            'runtime_refresh_state' => RefreshJobLifecycleManager::STATE_STOPPED,
+            'runtime_refresh_failures' => 4,
+            'runtime_refresh_last_failure_at' => Carbon::parse('2026-04-06 11:45:00', 'UTC'),
+            'runtime_refresh_last_error' => 'Runtime telemetry refresh failed permanently.',
+            'runtime_telemetry_transport' => 'ssh',
+        ])->save();
+
+        $this->signInToPanel($viewer);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertSee('Status refresh lifecycle')
+            ->assertSee('Paused')
+            ->assertSee('Status refresh failures')
+            ->assertSee('2')
+            ->assertSee('Status probe exhausted SSH retries.')
+            ->assertSee('Runtime refresh lifecycle')
+            ->assertSee('Stopped')
+            ->assertSee('Runtime refresh failures')
+            ->assertSee('4')
+            ->assertSee('Runtime telemetry refresh failed permanently.');
+    }
+
+    public function test_admin_can_reset_ssh_refresh_lifecycle_from_the_view_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $server = $this->createServerWithManagedSshKey('refresh-reset-host');
+
+        $server->forceFill([
+            'status_refresh_state' => RefreshJobLifecycleManager::STATE_STOPPED,
+            'status_refresh_failures' => 4,
+            'status_refresh_paused_until' => Carbon::parse('2026-04-06 12:30:00', 'UTC'),
+            'status_refresh_last_failure_at' => Carbon::parse('2026-04-06 12:00:00', 'UTC'),
+            'status_refresh_last_error' => 'Status refresh stopped after repeated failures.',
+            'runtime_refresh_state' => RefreshJobLifecycleManager::STATE_PAUSED,
+            'runtime_refresh_failures' => 2,
+            'runtime_refresh_paused_until' => Carbon::parse('2026-04-06 12:30:00', 'UTC'),
+            'runtime_refresh_last_failure_at' => Carbon::parse('2026-04-06 12:00:00', 'UTC'),
+            'runtime_refresh_last_error' => 'Runtime refresh paused after repeated failures.',
+            'runtime_telemetry_transport' => 'ssh',
+        ])->save();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(ViewServer::class, ['record' => $server->getKey()])
+            ->assertActionExists('resetSshRefreshLifecycle')
+            ->callAction('resetSshRefreshLifecycle');
+
+        $server->refresh();
+
+        $this->assertSame(RefreshJobLifecycleManager::STATE_ACTIVE, $server->status_refresh_state);
+        $this->assertSame(0, $server->status_refresh_failures);
+        $this->assertNull($server->status_refresh_paused_until);
+        $this->assertNull($server->status_refresh_last_failure_at);
+        $this->assertNull($server->status_refresh_last_error);
+        $this->assertSame(RefreshJobLifecycleManager::STATE_ACTIVE, $server->runtime_refresh_state);
+        $this->assertSame(0, $server->runtime_refresh_failures);
+        $this->assertNull($server->runtime_refresh_paused_until);
+        $this->assertNull($server->runtime_refresh_last_failure_at);
+        $this->assertNull($server->runtime_refresh_last_error);
     }
 
     public function test_view_page_surfaces_key_provider_metadata_for_hetzner_servers(): void

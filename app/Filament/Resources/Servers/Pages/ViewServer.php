@@ -15,6 +15,7 @@ use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
+use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
@@ -162,6 +163,17 @@ class ViewServer extends ViewRecord
                     ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->getRecord()->runtime_telemetry_transport === 'push' && $this->canAttemptSshActions())
                     ->action(function (): void {
                         $this->installPushAgent();
+                    }),
+                Action::make('resetSshRefreshLifecycle')
+                    ->label('Reset SSH Refresh Lifecycle')
+                    ->icon(Heroicon::OutlinedArrowPathRoundedSquare)
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalHeading('Reset SSH refresh lifecycle')
+                    ->modalDescription('Clear failure counters and resume recurring SSH-backed refresh jobs for this server.')
+                    ->visible(fn (): bool => (Filament::auth()->user()?->can('manageActions', $this->getRecord()) ?? false) && $this->hasResettableRefreshLifecycle())
+                    ->action(function (): void {
+                        $this->resetSshRefreshLifecycle();
                     }),
             ])
                 ->label('Operations')
@@ -340,6 +352,23 @@ class ViewServer extends ViewRecord
         Notification::make()
             ->title('Provider metadata refreshed')
             ->body('Nodepilot fetched the latest metadata from the provider and updated the saved provider inventory fields.')
+            ->success()
+            ->send();
+    }
+
+    public function resetSshRefreshLifecycle(): void
+    {
+        $server = $this->getRecord();
+
+        $this->authorize('manageActions', $server);
+
+        app(RefreshJobLifecycleManager::class)->reset($server);
+
+        $this->refreshRecordContext();
+
+        Notification::make()
+            ->title('SSH refresh lifecycle reset')
+            ->body('Recurring SSH-backed refresh jobs are active again for this server.')
             ->success()
             ->send();
     }
@@ -595,6 +624,17 @@ class ViewServer extends ViewRecord
             && ($server->provisioning_source ?? 'manual') !== 'manual'
             && $server->provisioning_state !== 'deleted'
             && app(ProviderProjectManager::class)->supports($server->provisioning_source);
+    }
+
+    protected function hasResettableRefreshLifecycle(): bool
+    {
+        $server = $this->recordWithRelations();
+        $lifecycle = app(RefreshJobLifecycleManager::class);
+
+        return $lifecycle->failures($server, RefreshJobLifecycleManager::SUBSYSTEM_STATUS) > 0
+            || $lifecycle->failures($server, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME) > 0
+            || $lifecycle->state($server, RefreshJobLifecycleManager::SUBSYSTEM_STATUS) !== RefreshJobLifecycleManager::STATE_ACTIVE
+            || $lifecycle->state($server, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME) !== RefreshJobLifecycleManager::STATE_ACTIVE;
     }
 
     protected function canAttemptSshActions(): bool
@@ -980,6 +1020,9 @@ class ViewServer extends ViewRecord
     {
         $record = $this->recordWithRelations();
         $snapshot = $record->latestStatusSnapshot;
+        $lifecycle = app(RefreshJobLifecycleManager::class);
+        $statusRefresh = $lifecycle->presentation($record, RefreshJobLifecycleManager::SUBSYSTEM_STATUS);
+        $runtimeRefresh = $lifecycle->presentation($record, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME);
 
         return [
             ['label' => 'Docker capability', 'value' => $record->has_docker ? 'Docker detected' : 'Docker not detected'],
@@ -987,7 +1030,13 @@ class ViewServer extends ViewRecord
             ['label' => 'Runtime telemetry ingest URL', 'value' => $record->runtime_telemetry_transport === 'push' ? $this->nodepilotBaseUrl().route('api.runtime-telemetry.ingest', ['server' => $record->slug], false) : 'Not used'],
             ['label' => 'Observed status', 'value' => filled($record->last_status) ? str($record->last_status)->replace('_', ' ')->title()->value() : 'Unknown'],
             ['label' => 'Observed last seen', 'value' => $this->formatDisplayDateTime($record->last_seen_at, 'Not observed yet')],
+            ['label' => 'Status refresh lifecycle', 'value' => $statusRefresh['label']],
+            ['label' => 'Status refresh failures', 'value' => (string) $statusRefresh['failures']],
+            ['label' => 'Status refresh reason', 'value' => $statusRefresh['reason'] ?? 'No pause or stop reason recorded.'],
             ['label' => 'Latest snapshot contact', 'value' => $this->formatDisplayDateTime($snapshot?->collected_at, 'Not collected yet')],
+            ['label' => 'Runtime refresh lifecycle', 'value' => $record->runtime_telemetry_transport === 'push' ? 'Not used for push transport' : $runtimeRefresh['label']],
+            ['label' => 'Runtime refresh failures', 'value' => $record->runtime_telemetry_transport === 'push' ? '0' : (string) $runtimeRefresh['failures']],
+            ['label' => 'Runtime refresh reason', 'value' => $record->runtime_telemetry_transport === 'push' ? 'Runtime telemetry arrives through push ingest for this server.' : ($runtimeRefresh['reason'] ?? 'No pause or stop reason recorded.')],
             ['label' => 'Docker version', 'value' => $snapshot?->docker_version ?? 'Not collected yet'],
             ['label' => 'Docker Compose version', 'value' => $snapshot?->docker_compose_version ?? 'Not collected yet'],
         ];

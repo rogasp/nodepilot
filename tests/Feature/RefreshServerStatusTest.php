@@ -15,6 +15,7 @@ use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\ContainerSnapshot;
 use App\Models\Server;
+use App\Models\ServerStatus;
 use App\Models\SshKey;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -409,6 +410,13 @@ class RefreshServerStatusTest extends TestCase
 
         $job->assertNotReleased();
         $job->assertFailedWith(new ServerStatusCollectionException('client_loop: send disconnect: Broken pipe'));
+
+        $server->refresh();
+
+        $this->assertSame('active', $server->status_refresh_state);
+        $this->assertSame(1, $server->status_refresh_failures);
+        $this->assertNull($server->status_refresh_paused_until);
+        $this->assertSame('client_loop: send disconnect: Broken pipe', $server->status_refresh_last_error);
     }
 
     public function test_status_refresh_job_fails_non_transient_errors_without_retry(): void
@@ -425,6 +433,95 @@ class RefreshServerStatusTest extends TestCase
 
         $job->assertNotReleased();
         $job->assertFailedWith(new RuntimeException('The assigned SSH private key file does not exist.'));
+    }
+
+    public function test_status_refresh_job_pauses_after_the_second_terminal_failure(): void
+    {
+        Carbon::setTestNow('2026-04-11 14:00:00');
+
+        $server = $this->createServerWithSshKey('paused-lifecycle-status-host');
+        $server->forceFill([
+            'status_refresh_state' => 'active',
+            'status_refresh_failures' => 1,
+        ])->save();
+
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('Connection timed out during banner exchange'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 3;
+
+        $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $server->refresh();
+
+        $this->assertSame('paused', $server->status_refresh_state);
+        $this->assertSame(2, $server->status_refresh_failures);
+        $this->assertSame('2026-04-11 14:30:00', $server->status_refresh_paused_until?->toDateTimeString());
+        $this->assertSame('Connection timed out during banner exchange', $server->status_refresh_last_error);
+    }
+
+    public function test_status_refresh_job_stops_after_the_fourth_terminal_failure(): void
+    {
+        $server = $this->createServerWithSshKey('stopped-lifecycle-status-host');
+        $server->forceFill([
+            'status_refresh_state' => 'active',
+            'status_refresh_failures' => 3,
+        ])->save();
+
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('Connection reset by peer'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 3;
+
+        $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $server->refresh();
+
+        $this->assertSame('stopped', $server->status_refresh_state);
+        $this->assertSame(4, $server->status_refresh_failures);
+        $this->assertNull($server->status_refresh_paused_until);
+        $this->assertSame('Connection reset by peer', $server->status_refresh_last_error);
+    }
+
+    public function test_status_refresh_job_clears_retry_state_after_a_queued_success(): void
+    {
+        $server = $this->createServerWithSshKey('successful-lifecycle-status-host');
+        $server->forceFill([
+            'status_refresh_state' => 'paused',
+            'status_refresh_failures' => 2,
+            'status_refresh_paused_until' => now()->subMinute(),
+            'status_refresh_last_error' => 'Connection timed out during banner exchange',
+        ])->save();
+
+        $service = \Mockery::mock(RefreshServerStatusService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andReturn(ServerStatus::make(['server_id' => $server->id]));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 1;
+
+        $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $server->refresh();
+
+        $this->assertSame('active', $server->status_refresh_state);
+        $this->assertSame(0, $server->status_refresh_failures);
+        $this->assertNull($server->status_refresh_paused_until);
+        $this->assertNull($server->status_refresh_last_failure_at);
+        $this->assertNull($server->status_refresh_last_error);
     }
 
     public function test_transient_ssh_failure_detector_only_matches_known_transport_failures(): void

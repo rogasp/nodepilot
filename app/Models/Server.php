@@ -32,6 +32,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'managed_at',
     'last_seen_at',
     'last_status',
+    'status_refresh_state',
+    'status_refresh_failures',
+    'status_refresh_paused_until',
+    'status_refresh_last_failure_at',
+    'status_refresh_last_error',
+    'runtime_refresh_state',
+    'runtime_refresh_failures',
+    'runtime_refresh_paused_until',
+    'runtime_refresh_last_failure_at',
+    'runtime_refresh_last_error',
     'tags',
 ])]
 class Server extends Model
@@ -48,6 +58,12 @@ class Server extends Model
             'runtime_telemetry_token' => 'encrypted',
             'provider_metadata_json' => 'array',
             'provider_metadata_refreshed_at' => 'datetime',
+            'status_refresh_failures' => 'integer',
+            'status_refresh_paused_until' => 'datetime',
+            'status_refresh_last_failure_at' => 'datetime',
+            'runtime_refresh_failures' => 'integer',
+            'runtime_refresh_paused_until' => 'datetime',
+            'runtime_refresh_last_failure_at' => 'datetime',
             'tags' => 'array',
         ];
     }

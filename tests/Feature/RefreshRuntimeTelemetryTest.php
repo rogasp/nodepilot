@@ -260,6 +260,42 @@ class RefreshRuntimeTelemetryTest extends TestCase
 
         $job->assertNotReleased();
         $job->assertFailedWith(new ServerStatusCollectionException('The runtime telemetry probe returned an invalid disk payload.'));
+
+        $server->refresh();
+
+        $this->assertSame('active', $server->runtime_refresh_state);
+        $this->assertSame(1, $server->runtime_refresh_failures);
+        $this->assertSame('The runtime telemetry probe returned an invalid disk payload.', $server->runtime_refresh_last_error);
+    }
+
+    public function test_runtime_refresh_job_pauses_after_the_second_terminal_failure(): void
+    {
+        Carbon::setTestNow('2026-04-11 15:00:00');
+
+        $server = $this->createServerWithSshKey('runtime-paused-lifecycle-host');
+        $server->forceFill([
+            'runtime_refresh_state' => 'active',
+            'runtime_refresh_failures' => 1,
+        ])->save();
+
+        $service = \Mockery::mock(RefreshRuntimeTelemetryService::class);
+        $service->shouldReceive('refresh')
+            ->once()
+            ->andThrow(new ServerStatusCollectionException('Connection reset by peer'));
+
+        $queueJob = new FakeJob();
+        $queueJob->attempts = 3;
+
+        $job = (new RefreshRuntimeTelemetryJob($server))->setJob($queueJob);
+
+        $job->handle($service);
+
+        $server->refresh();
+
+        $this->assertSame('paused', $server->runtime_refresh_state);
+        $this->assertSame(2, $server->runtime_refresh_failures);
+        $this->assertSame('2026-04-11 15:30:00', $server->runtime_refresh_paused_until?->toDateTimeString());
+        $this->assertSame('Connection reset by peer', $server->runtime_refresh_last_error);
     }
 
     protected function createServerWithSshKey(string $slug): Server

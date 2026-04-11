@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ssh\ProbeMeasurementService;
+use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Provisioning\ProviderProjectManager;
 use App\Jobs\RefreshProviderMetadataJob;
 use App\Jobs\RefreshRuntimeTelemetryJob;
@@ -18,7 +19,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('nodepilot:dispatch-background-refresh', function (CacheRepository $cache): int {
+Artisan::command('nodepilot:dispatch-background-refresh', function (CacheRepository $cache, RefreshJobLifecycleManager $lifecycle): int {
     $cache->put(
         (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
         now()->toIso8601String(),
@@ -32,10 +33,17 @@ Artisan::command('nodepilot:dispatch-background-refresh', function (CacheReposit
 
     $dispatched = 0;
     $skipped = 0;
+    $skippedByLifecycle = 0;
 
     $uniqueLock = new UniqueLock($cache);
 
     foreach ($servers as $server) {
+        if (! $lifecycle->canDispatch($server, RefreshJobLifecycleManager::SUBSYSTEM_STATUS)) {
+            $skippedByLifecycle++;
+
+            continue;
+        }
+
         $job = new RefreshServerStatusJob($server, null);
 
         if (! $cache->lock(UniqueLock::getKey($job), 1)->get()) {
@@ -64,10 +72,18 @@ Artisan::command('nodepilot:dispatch-background-refresh', function (CacheReposit
         ));
     }
 
+    if ($skippedByLifecycle > 0) {
+        $this->warn(sprintf(
+            'Skipped %d server%s because SSH status refresh is paused or stopped.',
+            $skippedByLifecycle,
+            $skippedByLifecycle === 1 ? '' : 's',
+        ));
+    }
+
     return self::SUCCESS;
 })->purpose('Dispatch background status refresh jobs for active servers');
 
-Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (CacheRepository $cache): int {
+Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (CacheRepository $cache, RefreshJobLifecycleManager $lifecycle): int {
     $cache->put(
         (string) config('nodepilot.operations.services.scheduler.heartbeat_key'),
         now()->toIso8601String(),
@@ -82,10 +98,17 @@ Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (Cache
 
     $dispatched = 0;
     $skipped = 0;
+    $skippedByLifecycle = 0;
 
     $uniqueLock = new UniqueLock($cache);
 
     foreach ($servers as $server) {
+        if (! $lifecycle->canDispatch($server, RefreshJobLifecycleManager::SUBSYSTEM_RUNTIME)) {
+            $skippedByLifecycle++;
+
+            continue;
+        }
+
         $job = new RefreshRuntimeTelemetryJob($server, null);
 
         if (! $cache->lock(UniqueLock::getKey($job), 1)->get()) {
@@ -111,6 +134,14 @@ Artisan::command('nodepilot:dispatch-runtime-telemetry-refresh', function (Cache
             'Skipped %d server%s because a runtime telemetry job lock already exists.',
             $skipped,
             $skipped === 1 ? '' : 's',
+        ));
+    }
+
+    if ($skippedByLifecycle > 0) {
+        $this->warn(sprintf(
+            'Skipped %d server%s because SSH runtime refresh is paused or stopped.',
+            $skippedByLifecycle,
+            $skippedByLifecycle === 1 ? '' : 's',
         ));
     }
 

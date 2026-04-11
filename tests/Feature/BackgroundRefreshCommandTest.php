@@ -87,6 +87,35 @@ class BackgroundRefreshCommandTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_command_skips_servers_with_paused_status_refresh_lifecycle(): void
+    {
+        Queue::fake();
+
+        Server::create([
+            'name' => 'Paused Status Host',
+            'slug' => 'paused-status-host',
+            'host' => 'paused-status.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+            'status_refresh_state' => 'paused',
+            'status_refresh_failures' => 2,
+            'status_refresh_paused_until' => now()->addMinutes(15),
+            'status_refresh_last_error' => 'Connection timed out during banner exchange',
+        ]);
+
+        $this->artisan('nodepilot:dispatch-background-refresh')
+            ->expectsOutputToContain('Dispatched background refresh jobs for 0 active servers.')
+            ->expectsOutputToContain('Skipped 1 server because SSH status refresh is paused or stopped.')
+            ->assertExitCode(0);
+
+        Queue::assertNothingPushed();
+    }
+
     public function test_scheduler_registers_the_background_refresh_command(): void
     {
         $events = collect(app(Schedule::class)->events());
@@ -238,6 +267,35 @@ class BackgroundRefreshCommandTest extends TestCase
         $this->artisan('nodepilot:dispatch-runtime-telemetry-refresh')
             ->expectsOutputToContain('Dispatched runtime telemetry refresh jobs for 0 active servers.')
             ->expectsOutputToContain('Skipped 1 server because a runtime telemetry job lock already exists.')
+            ->assertExitCode(0);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_runtime_telemetry_command_skips_servers_with_stopped_runtime_refresh_lifecycle(): void
+    {
+        Queue::fake();
+
+        Server::create([
+            'name' => 'Stopped Runtime Host',
+            'slug' => 'stopped-runtime-host',
+            'host' => 'stopped-runtime.example.internal',
+            'port' => 22,
+            'connection_type' => 'ssh',
+            'ssh_user' => 'nodepilot',
+            'auth_method' => 'ssh_key',
+            'runtime_telemetry_transport' => 'ssh',
+            'environment' => 'lab',
+            'has_docker' => true,
+            'is_active' => true,
+            'runtime_refresh_state' => 'stopped',
+            'runtime_refresh_failures' => 4,
+            'runtime_refresh_last_error' => 'Connection reset by peer',
+        ]);
+
+        $this->artisan('nodepilot:dispatch-runtime-telemetry-refresh')
+            ->expectsOutputToContain('Dispatched runtime telemetry refresh jobs for 0 active servers.')
+            ->expectsOutputToContain('Skipped 1 server because SSH runtime refresh is paused or stopped.')
             ->assertExitCode(0);
 
         Queue::assertNothingPushed();
