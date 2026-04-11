@@ -50,6 +50,7 @@ use Carbon\CarbonInterval;
 use Illuminate\Database\Eloquent\Builder;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
@@ -57,6 +58,8 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Stringable;
 use Illuminate\Support\Str;
+use Nakanakaii\Countries\Countries;
+use Nakanakaii\FilamentCountries\Forms\Components\CountrySelect;
 
 class ServerResource extends Resource
 {
@@ -929,9 +932,14 @@ class ServerResource extends Resource
                     ->label('Active'),
                 TernaryFilter::make('has_docker')
                     ->label('Docker'),
-                SelectFilter::make('country')
+                Filter::make('country')
                     ->label('Country')
-                    ->options(static::countryFilterOptions())
+                    ->schema([
+                        CountrySelect::make('value')
+                            ->label('Country')
+                            ->options(static::countryFilterOptionsWithFlags())
+                            ->imageFlags(),
+                    ])
                     ->query(fn (Builder $query, array $data): Builder => static::applyCountryTableFilter($query, $data['value'] ?? null)),
                 SelectFilter::make('provisioning_source')
                     ->label('Provider')
@@ -1092,6 +1100,30 @@ class ServerResource extends Resource
         asort($options);
 
         return $options;
+    }
+
+    protected static function countryFilterOptionsWithFlags(): array
+    {
+        return collect(static::countryFilterOptions())
+            ->mapWithKeys(function (string $label, string $countryIsoCode): array {
+                $country = Countries::findByCode($countryIsoCode);
+
+                if (! is_array($country)) {
+                    return [$countryIsoCode => $label];
+                }
+
+                $flagUrl = asset(sprintf('vendor/countries/flags/%s.png', strtolower($countryIsoCode)));
+
+                return [
+                    $countryIsoCode => sprintf(
+                        '<img src="%s" alt="%s flag" style="height: 1.25em; display: inline-block; vertical-align: middle; margin-right: 0.5rem;" /> %s',
+                        e($flagUrl),
+                        e($country['name'] ?? $countryIsoCode),
+                        e($label),
+                    ),
+                ];
+            })
+            ->all();
     }
 
     protected static function countryFilterLabel(?string $locationLabel, string $countryIsoCode): string
