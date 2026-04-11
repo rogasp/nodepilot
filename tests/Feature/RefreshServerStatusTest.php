@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
-use App\Domain\Ssh\Exceptions\DockerContainerSnapshotCollectionException;
 use App\Domain\Ssh\DockerContainerSnapshotStore;
+use App\Domain\Ssh\Exceptions\DockerContainerSnapshotCollectionException;
+use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Domain\Ssh\ReadOnlyServerStatusCollector;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
 use App\Domain\Ssh\RefreshServerStatusService;
@@ -382,7 +382,7 @@ class RefreshServerStatusTest extends TestCase
             ->once()
             ->andThrow(new ServerStatusCollectionException('Connection timed out during banner exchange'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 2;
 
         $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
@@ -401,7 +401,7 @@ class RefreshServerStatusTest extends TestCase
             ->once()
             ->andThrow(new ServerStatusCollectionException('client_loop: send disconnect: Broken pipe'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 3;
 
         $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
@@ -450,7 +450,7 @@ class RefreshServerStatusTest extends TestCase
             ->once()
             ->andThrow(new ServerStatusCollectionException('Connection timed out during banner exchange'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 3;
 
         $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
@@ -478,7 +478,7 @@ class RefreshServerStatusTest extends TestCase
             ->once()
             ->andThrow(new ServerStatusCollectionException('Connection reset by peer'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 3;
 
         $job = (new RefreshServerStatusJob($server))->setJob($queueJob);
@@ -508,7 +508,7 @@ class RefreshServerStatusTest extends TestCase
             ->once()
             ->andReturn(ServerStatus::make(['server_id' => $server->id]));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 1;
 
         $job = (new RefreshServerStatusJob($server))->setJob($queueJob);

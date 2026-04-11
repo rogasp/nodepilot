@@ -10,48 +10,47 @@ use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\RefreshProviderMetadataService;
 use App\Domain\Provisioning\ServerAdoptionManager;
-use App\Models\DiscoveredProviderServer;
 use App\Domain\Ssh\ExecuteDockerContainerActionService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerSnapshotCommand;
-use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\ReadOnlyServerStatusCommand;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
-use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
-use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
-use App\Domain\Ssh\VerifyServerCleanupCommand;
-use App\Filament\Resources\Servers\ServerResource;
+use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
 use App\Domain\Ssh\SshExecutionResult;
 use App\Domain\Ssh\SshKeyProvisioner;
-use App\Filament\Resources\Servers\Pages\CreateServer;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
 use App\Filament\Resources\Servers\Pages\AdoptHetznerServer;
 use App\Filament\Resources\Servers\Pages\AdoptUpcloudServer;
+use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
 use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
+use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\InstallRuntimeTelemetryAgentJob;
-use App\Models\ProviderCredential;
 use App\Models\ContainerSnapshot;
+use App\Models\DiscoveredProviderServer;
 use App\Models\DockerProject;
+use App\Models\ProviderCredential;
 use App\Models\Server;
 use App\Models\ServerAction;
 use App\Models\ServerStatus;
 use App\Models\SshKey;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -629,14 +628,14 @@ class ServerResourceTest extends TestCase
             ->assertSee('Server type')
             ->assertSee('Shared resources')
             ->assertSee('Regular performance')
-                ->assertSee('Location')
-                ->assertSee('Nuremberg')
+            ->assertSee('Location')
+            ->assertSee('Nuremberg')
             ->assertSee('Image')
             ->assertSee('OS images')
             ->assertSee('Apps')
-                ->assertSee('Networking')
-                ->assertSee('core-eu')
-                ->assertSee('SSH access')
+            ->assertSee('Networking')
+            ->assertSee('core-eu')
+            ->assertSee('SSH access')
             ->assertSee('Ubuntu')
             ->assertSee('CPX21')
             ->assertSee('EUR 0,008')
@@ -3266,7 +3265,6 @@ class ServerResourceTest extends TestCase
         ]);
     }
 
-
     public function test_admin_can_delete_a_hetzner_server_from_the_view_page(): void
     {
         $admin = User::factory()->admin()->create();
@@ -3935,7 +3933,7 @@ class ServerResourceTest extends TestCase
             ->assertSee($server->name)
             ->assertSee('Ops Admin')
             ->assertSee('System')
-                ->assertSee('ms')
+            ->assertSee('ms')
             ->assertDontSee('SSH handshake timed out.')
             ->assertDontSee('other-service')
             ->assertDontSee('Should not appear.');

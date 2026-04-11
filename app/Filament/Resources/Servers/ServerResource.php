@@ -2,33 +2,35 @@
 
 namespace App\Filament\Resources\Servers;
 
-use App\Domain\Provisioning\ProviderCatalog;
-use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Domain\Provisioning\ProviderCapability;
+use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\ProviderServerPowerActionService;
-use App\Domain\Telemetry\PushTelemetrySettingsManager;
-use App\Domain\Ssh\SshKeyProvisioner;
 use App\Domain\Ssh\Exceptions\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
 use App\Domain\Ssh\Exceptions\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ManagedKnownHostsService;
+use App\Domain\Ssh\SshKeyProvisioner;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
+use App\Domain\Telemetry\PushTelemetrySettingsManager;
+use App\Filament\Resources\Servers\Pages\AdoptHetznerServer;
+use App\Filament\Resources\Servers\Pages\AdoptUpcloudServer;
 use App\Filament\Resources\Servers\Pages\CreateServer;
 use App\Filament\Resources\Servers\Pages\EditServer;
 use App\Filament\Resources\Servers\Pages\ListServers;
-use App\Filament\Resources\Servers\Pages\AdoptHetznerServer;
-use App\Filament\Resources\Servers\Pages\AdoptUpcloudServer;
 use App\Filament\Resources\Servers\Pages\ProvisionHetznerServer;
 use App\Filament\Resources\Servers\Pages\ProvisionUpcloudServer;
 use App\Filament\Resources\Servers\Pages\ViewContainerLogs;
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Jobs\RefreshServerStatusJob;
 use App\Models\Server;
-use App\Models\User;
-use App\Models\SshKey;
 use App\Models\ServerStatus;
+use App\Models\SshKey;
+use App\Models\User;
 use BackedEnum;
+use Carbon\CarbonInterval;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -43,23 +45,21 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Schemas\Components\Section;
-use Filament\Support\Icons\Heroicon;
 use Filament\Support\Enums\Width;
-use Carbon\CarbonInterval;
-use Illuminate\Database\Eloquent\Builder;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\HtmlString;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Stringable;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Nakanakaii\Countries\Countries;
 use Nakanakaii\FilamentCountries\Forms\Components\CountrySelect;
@@ -702,7 +702,7 @@ class ServerResource extends Resource
                             ->preload()
                             ->required()
                             ->suffixAction(static::getInlineSshKeyAction(), true)
-                                ->helperText('Select a stored SSH key record or create a new one inline. You can review the public key afterwards in SSH Keys. Password authentication is intentionally unsupported.'),
+                            ->helperText('Select a stored SSH key record or create a new one inline. You can review the public key afterwards in SSH Keys. Password authentication is intentionally unsupported.'),
                     ]),
                 Section::make('Runtime telemetry')
                     ->columns(2)
@@ -1611,7 +1611,7 @@ class ServerResource extends Resource
         }
 
         try {
-            app(\App\Domain\Provisioning\ProviderProjectManager::class)->deleteServer((string) $record->provisioning_source, (string) $record->provider_server_id);
+            app(ProviderProjectManager::class)->deleteServer((string) $record->provisioning_source, (string) $record->provider_server_id);
         } catch (ProvisioningException $exception) {
             Log::warning('Provider server deletion failed.', [
                 'server_id' => $record->getKey(),
@@ -1651,7 +1651,7 @@ class ServerResource extends Resource
 
         if (! $purelyLocal && $record->runtime_telemetry_transport === 'push') {
             try {
-                app(\App\Domain\Ssh\UninstallRuntimeTelemetryAgentService::class)->execute(
+                app(UninstallRuntimeTelemetryAgentService::class)->execute(
                     $record,
                     $user instanceof User ? $user : null,
                 );
@@ -1670,9 +1670,9 @@ class ServerResource extends Resource
             && ($record->provisioning_source ?? 'manual') !== 'manual'
             && filled($record->provider_server_id)
             && $record->provisioning_state !== 'deleted'
-            && app(\App\Domain\Provisioning\ProviderProjectManager::class)->supports($record->provisioning_source)) {
+            && app(ProviderProjectManager::class)->supports($record->provisioning_source)) {
             try {
-                app(\App\Domain\Provisioning\ProviderProjectManager::class)->clearNodepilotLabels((string) $record->provisioning_source, (string) $record->provider_server_id);
+                app(ProviderProjectManager::class)->clearNodepilotLabels((string) $record->provisioning_source, (string) $record->provider_server_id);
             } catch (ProvisioningException $exception) {
                 Log::warning('Provider label cleanup failed during local delete.', [
                     'server_id' => $record->getKey(),

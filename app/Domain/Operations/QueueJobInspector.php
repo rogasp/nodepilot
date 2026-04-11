@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 class QueueJobInspector
 {
     /**
-     * @param  object  $jobRow
      * @return array<string, mixed>
      */
     public function inspectQueuedJob(object $jobRow, string $status): array
@@ -34,7 +33,6 @@ class QueueJobInspector
     }
 
     /**
-     * @param  object  $jobRow
      * @return array<string, mixed>
      */
     public function inspectFailedJob(object $jobRow): array

@@ -378,6 +378,13 @@ class ApplicationOperationsMonitor
             return ['label' => 'Degraded', 'color' => 'warning'];
         }
 
+        if ($serviceKey === 'queue'
+            && $heartbeatAge !== null
+            && (int) ($metrics['ready_jobs'] ?? 0) === 0
+            && (int) ($metrics['in_flight_jobs'] ?? 0) === 0) {
+            return ['label' => 'Idle', 'color' => 'warning'];
+        }
+
         if ($composeRunning === true) {
             return ['label' => 'Idle', 'color' => 'warning'];
         }

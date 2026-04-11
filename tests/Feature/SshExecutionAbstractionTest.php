@@ -7,8 +7,8 @@ use App\Domain\Ssh\CommandTransportDriver;
 use App\Domain\Ssh\CommandTransportResolver;
 use App\Domain\Ssh\HybridSshCommandRunner;
 use App\Domain\Ssh\ManagedKnownHostsService;
-use App\Domain\Ssh\ProgressAwareSshCommandRunner;
 use App\Domain\Ssh\ProcessSshCommandRunner;
+use App\Domain\Ssh\ProgressAwareSshCommandRunner;
 use App\Domain\Ssh\SshCommand;
 use App\Domain\Ssh\SshCommandRunner;
 use App\Domain\Ssh\SshExecutionResult;
@@ -261,7 +261,8 @@ class SshExecutionAbstractionTest extends TestCase
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
-        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner {
+        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner
+        {
             public function __construct(string $sshBinary, int $connectTimeoutSeconds, private readonly string $storageRoot)
             {
                 parent::__construct($sshBinary, $connectTimeoutSeconds);
@@ -297,7 +298,8 @@ class SshExecutionAbstractionTest extends TestCase
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
-        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner {
+        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner
+        {
             public function __construct(string $sshBinary, int $connectTimeoutSeconds, private readonly string $storageRoot)
             {
                 parent::__construct($sshBinary, $connectTimeoutSeconds);
@@ -338,7 +340,8 @@ class SshExecutionAbstractionTest extends TestCase
         file_put_contents($fakeSshKeygenBinary, sprintf("#!/bin/sh\nprintf '%%s\\n' \"$@\" > %s\nexit 0\n", escapeshellarg($argumentsPath)));
         chmod($fakeSshKeygenBinary, 0700);
 
-        $service = new class($knownHostsPath, $temporaryDirectory, $fakeSshKeygenBinary) extends ManagedKnownHostsService {
+        $service = new class($knownHostsPath, $temporaryDirectory, $fakeSshKeygenBinary) extends ManagedKnownHostsService
+        {
             public function __construct(
                 private readonly string $knownHostsPath,
                 private readonly string $workingDirectory,
@@ -376,7 +379,8 @@ class SshExecutionAbstractionTest extends TestCase
             mkdir($temporaryDirectory, 0700, true);
         }
 
-        $service = new class($temporaryDirectory.DIRECTORY_SEPARATOR.'missing-known_hosts') extends ManagedKnownHostsService {
+        $service = new class($temporaryDirectory.DIRECTORY_SEPARATOR.'missing-known_hosts') extends ManagedKnownHostsService
+        {
             public function __construct(private readonly string $knownHostsPath) {}
 
             protected function knownHostsPath(): string
@@ -608,7 +612,7 @@ final readonly class FakeSshCommand implements SshCommand
     }
 }
 
-final readonly class StreamingFakeSshCommandRunner implements SshCommandRunner, ProgressAwareSshCommandRunner
+final readonly class StreamingFakeSshCommandRunner implements ProgressAwareSshCommandRunner, SshCommandRunner
 {
     /**
      * @param  list<array{0:string,1:string}>  $chunks

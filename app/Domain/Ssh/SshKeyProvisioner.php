@@ -18,8 +18,8 @@ class SshKeyProvisioner
             throw new RuntimeException('Unable to create managed SSH key directory.');
         }
 
-        $privateKeyPath = $directory . DIRECTORY_SEPARATOR . $slug;
-        $publicKeyPath = $privateKeyPath . '.pub';
+        $privateKeyPath = $directory.DIRECTORY_SEPARATOR.$slug;
+        $publicKeyPath = $privateKeyPath.'.pub';
 
         if (file_exists($privateKeyPath) || file_exists($publicKeyPath)) {
             throw new RuntimeException('A managed SSH key already exists for this slug.');

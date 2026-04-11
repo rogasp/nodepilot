@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Actions\AuditLogService;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\TransientSshFailureDetector;
 use App\Models\Server;
@@ -18,7 +19,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
-class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
+class InstallRuntimeTelemetryAgentJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -49,8 +50,8 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
         $serverAction = $this->resolveServerAction();
 
         if ($serverAction instanceof ServerAction) {
-            $serverAction = app(\App\Domain\Actions\AuditLogService::class)->markRunning($serverAction);
-            app(\App\Domain\Actions\AuditLogService::class)->appendOutput(
+            $serverAction = app(AuditLogService::class)->markRunning($serverAction);
+            app(AuditLogService::class)->appendOutput(
                 $serverAction,
                 sprintf("[%s] Bootstrap attempt %d started.\n", now()->format('Y-m-d H:i:s'), $this->attempts())
             );
@@ -202,7 +203,7 @@ class InstallRuntimeTelemetryAgentJob implements ShouldQueue, ShouldBeUnique
             return;
         }
 
-        $auditLog = app(\App\Domain\Actions\AuditLogService::class);
+        $auditLog = app(AuditLogService::class);
 
         $auditLog->markPending($serverAction);
         $auditLog->appendOutput(

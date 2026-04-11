@@ -117,7 +117,7 @@ class HetznerCloudProjectService implements ProviderProjectService
      */
     public function syncServerLabels(string $serverId, array $labels): array
     {
-        $serializedLabels = $labels === [] ? new \stdClass() : $labels;
+        $serializedLabels = $labels === [] ? new \stdClass : $labels;
 
         $response = Http::baseUrl((string) config('services.hetzner_cloud.base_url', 'https://api.hetzner.cloud/v1'))
             ->acceptJson()

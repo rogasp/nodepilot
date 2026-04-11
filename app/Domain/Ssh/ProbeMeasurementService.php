@@ -25,7 +25,7 @@ class ProbeMeasurementService
      *         action_type:string,
      *         label:string,
      *         samples:list<array{iteration:int,status:string,measured_ms:float,wall_ms:float,audit_ms:?float,error:?string}>,
-    *         summary:array{source:string,success_count:int,failure_count:int,min_ms:?float,median_ms:?float,p95_ms:?float,max_ms:?float,avg_ms:?float}
+     *         summary:array{source:string,success_count:int,failure_count:int,min_ms:?float,median_ms:?float,p95_ms:?float,max_ms:?float,avg_ms:?float}
      *     }>,
      *     recommendations:list<string>
      * }
@@ -100,7 +100,7 @@ class ProbeMeasurementService
      *     action_type:string,
      *     label:string,
      *     samples:list<array{iteration:int,status:string,measured_ms:float,wall_ms:float,audit_ms:?float,error:?string}>,
-    *     summary:array{source:string,success_count:int,failure_count:int,min_ms:?float,median_ms:?float,p95_ms:?float,max_ms:?float,avg_ms:?float}
+     *     summary:array{source:string,success_count:int,failure_count:int,min_ms:?float,median_ms:?float,p95_ms:?float,max_ms:?float,avg_ms:?float}
      * }
      */
     protected function measureProbe(Server $server, string $actionType, string $label, int $iterations, callable $probe): array
@@ -242,7 +242,7 @@ class ProbeMeasurementService
      *     action_type:string,
      *     label:string,
      *     samples:list<array{iteration:int,status:string,measured_ms:float,wall_ms:float,audit_ms:?float,error:?string}>,
-    *     summary:array{source:string,success_count:int,failure_count:int,min_ms:?float,median_ms:?float,p95_ms:?float,max_ms:?float,avg_ms:?float}
+     *     summary:array{source:string,success_count:int,failure_count:int,min_ms:?float,median_ms:?float,p95_ms:?float,max_ms:?float,avg_ms:?float}
      * }>  $probes
      * @return list<string>
      */

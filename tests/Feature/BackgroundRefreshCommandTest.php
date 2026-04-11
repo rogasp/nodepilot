@@ -7,6 +7,7 @@ use App\Jobs\RefreshServerStatusJob;
 use App\Jobs\SyncProviderInventoryJob;
 use App\Models\ProviderCredential;
 use App\Models\Server;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -77,7 +78,7 @@ class BackgroundRefreshCommandTest extends TestCase
         ]);
 
         $job = new RefreshServerStatusJob($server);
-        cache()->lock(\Illuminate\Bus\UniqueLock::getKey($job), 600)->get();
+        cache()->lock(UniqueLock::getKey($job), 600)->get();
 
         $this->artisan('nodepilot:dispatch-background-refresh')
             ->expectsOutputToContain('Dispatched background refresh jobs for 0 active servers.')
@@ -262,7 +263,7 @@ class BackgroundRefreshCommandTest extends TestCase
         ]);
 
         $job = new RefreshRuntimeTelemetryJob($server);
-        cache()->lock(\Illuminate\Bus\UniqueLock::getKey($job), 120)->get();
+        cache()->lock(UniqueLock::getKey($job), 120)->get();
 
         $this->artisan('nodepilot:dispatch-runtime-telemetry-refresh')
             ->expectsOutputToContain('Dispatched runtime telemetry refresh jobs for 0 active servers.')

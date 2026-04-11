@@ -24,4 +24,3 @@ class CreateSshKey extends CreateRecord
         return array_merge($data, $generated);
     }
 }
-

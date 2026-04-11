@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentCommand;
+use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\SshExecutionResult;
 use App\Jobs\InstallRuntimeTelemetryAgentJob;
@@ -86,7 +86,8 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
             'started_at' => now(),
         ]);
 
-        $service = new class extends InstallRuntimeTelemetryAgentService {
+        $service = new class extends InstallRuntimeTelemetryAgentService
+        {
             public ?Server $passedServer = null;
 
             public ?User $passedUser = null;
@@ -193,7 +194,7 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
             ->once()
             ->andThrow(new InstallRuntimeTelemetryAgentException('Connection timed out during banner exchange'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 2;
 
         $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);
@@ -214,7 +215,7 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
             ->once()
             ->andThrow(new InstallRuntimeTelemetryAgentException('ssh: connect to host 203.0.113.10 port 22: Connection timed out'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 2;
 
         $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);
@@ -236,7 +237,7 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
             ->once()
             ->andThrow(new InstallRuntimeTelemetryAgentException('ssh: connect to host 62.238.14.125 port 22: Connection refused'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 2;
 
         $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);
@@ -258,7 +259,7 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
             ->once()
             ->andThrow(new InstallRuntimeTelemetryAgentException('ssh: connect to host 203.0.113.10 port 22: Connection timed out'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 6;
 
         $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);
@@ -281,7 +282,7 @@ class InstallRuntimeTelemetryAgentJobTest extends TestCase
             ->once()
             ->andThrow(new InstallRuntimeTelemetryAgentException('client_loop: send disconnect: Broken pipe'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 4;
 
         $job = (new InstallRuntimeTelemetryAgentJob($server))->setJob($queueJob);

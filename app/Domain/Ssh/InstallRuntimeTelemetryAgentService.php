@@ -17,8 +17,7 @@ class InstallRuntimeTelemetryAgentService
         int $intervalSeconds = 60,
         bool $performPackageUpgrade = false,
         ?ServerAction $serverAction = null,
-    ): SshExecutionResult
-    {
+    ): SshExecutionResult {
         if ($server->runtime_telemetry_transport !== 'push') {
             throw new InstallRuntimeTelemetryAgentException('The runtime telemetry push agent can only be installed for push-enabled servers.');
         }

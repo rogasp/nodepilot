@@ -35,7 +35,7 @@ class ViewContainerLogs extends Page
 
     public ?string $selectedContainerName = null;
 
-    public function mount(int | string $record): void
+    public function mount(int|string $record): void
     {
         $this->record = $this->resolveRecord($record);
 
@@ -104,7 +104,7 @@ class ViewContainerLogs extends Page
         }
     }
 
-    public function selectContainer(int | string $containerSnapshotId): void
+    public function selectContainer(int|string $containerSnapshotId): void
     {
         $this->selectedContainerSnapshotId = is_numeric($containerSnapshotId)
             ? (int) $containerSnapshotId

@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Models\DiscoveredProviderServer;
 use App\Domain\Provisioning\SyncProviderInventoryService;
 use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Models\ContainerSnapshot;
+use App\Models\DiscoveredProviderServer;
 use App\Models\DockerProject;
 use App\Models\ProviderCredential;
 use App\Models\Server;

@@ -15,7 +15,7 @@ class ApplicationOperationsWidget extends Widget
 {
     protected string $view = 'filament.widgets.application-operations-widget';
 
-    protected int | string | array $columnSpan = 'full';
+    protected int|string|array $columnSpan = 'full';
 
     public array $services = [];
 

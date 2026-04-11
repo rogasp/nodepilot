@@ -6,7 +6,7 @@ use App\Models\Server;
 use RuntimeException;
 use Throwable;
 
-class HybridSshCommandRunner implements SshCommandRunner, ProgressAwareSshCommandRunner
+class HybridSshCommandRunner implements ProgressAwareSshCommandRunner, SshCommandRunner
 {
     /**
      * @var array<string, CommandTransportDriver>

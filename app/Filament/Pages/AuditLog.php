@@ -8,7 +8,6 @@ use App\Models\ServerAction;
 use App\Models\User;
 use BackedEnum;
 use Carbon\CarbonInterface;
-use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -258,7 +257,7 @@ class AuditLog extends Page
         $this->page = 1;
     }
 
-    public function openActionDetails(int | string $actionId): void
+    public function openActionDetails(int|string $actionId): void
     {
         $action = ServerAction::query()
             ->with(['user', 'server'])
@@ -545,7 +544,7 @@ class AuditLog extends Page
         ];
     }
 
-    protected function parseJsonPayload(string $content): array | null
+    protected function parseJsonPayload(string $content): ?array
     {
         $decoded = json_decode($content, true);
 

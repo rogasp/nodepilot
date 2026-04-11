@@ -2,14 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Domain\Provisioning\ServerAdoptionManager;
-use App\Domain\Provisioning\HetznerCloudCatalogService;
-use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\Drivers\HetznerCloudProvisioningDriver;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Domain\Provisioning\HetznerCloudCatalogService;
+use App\Domain\Provisioning\HetznerCloudProjectService;
 use App\Domain\Provisioning\ProviderRegistry;
 use App\Domain\Provisioning\ProvisioningManager;
+use App\Domain\Provisioning\ServerAdoptionManager;
 use App\Models\ProviderCredential;
+use App\Models\SshKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -211,7 +212,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $sshKey = \App\Models\SshKey::create([
+        $sshKey = SshKey::create([
             'name' => 'Bootstrap key',
             'slug' => 'bootstrap-key',
             'algorithm' => 'ed25519',
@@ -261,7 +262,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $sshKey = \App\Models\SshKey::create([
+        $sshKey = SshKey::create([
             'name' => 'Bootstrap key',
             'slug' => 'bootstrap-key',
             'algorithm' => 'ed25519',
@@ -311,7 +312,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $sshKey = \App\Models\SshKey::create([
+        $sshKey = SshKey::create([
             'name' => 'Bootstrap key',
             'slug' => 'bootstrap-key',
             'algorithm' => 'ed25519',
@@ -604,7 +605,7 @@ class HetznerCloudProvisioningServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $sshKey = \App\Models\SshKey::create([
+        $sshKey = SshKey::create([
             'name' => 'Bootstrap key',
             'slug' => 'bootstrap-key',
             'algorithm' => 'ed25519',

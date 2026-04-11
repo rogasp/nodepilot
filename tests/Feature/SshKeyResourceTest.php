@@ -109,7 +109,7 @@ class SshKeyResourceTest extends TestCase
 
         $this->signInToPanel($admin);
 
-        Livewire::test(\App\Filament\Resources\SshKeys\Pages\ViewSshKey::class, ['record' => $sshKey->getKey()])
+        Livewire::test(ViewSshKey::class, ['record' => $sshKey->getKey()])
             ->assertSee('ssh-ed25519 AAAAC3NzaGenerated generated@example')
             ->assertSee('SHA256:generated-key');
     }

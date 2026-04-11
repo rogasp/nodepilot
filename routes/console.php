@@ -1,8 +1,8 @@
 <?php
 
+use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Ssh\ProbeMeasurementService;
 use App\Domain\Ssh\RefreshJobLifecycleManager;
-use App\Domain\Provisioning\ProviderProjectManager;
 use App\Jobs\RefreshProviderMetadataJob;
 use App\Jobs\RefreshRuntimeTelemetryJob;
 use App\Jobs\RefreshServerStatusJob;

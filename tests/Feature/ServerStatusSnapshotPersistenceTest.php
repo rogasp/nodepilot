@@ -131,15 +131,15 @@ class ServerStatusSnapshotPersistenceTest extends TestCase
 
     protected function createServerWithSshKey(): Server
     {
-        $privateKeyPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('nodepilot-persist-', true);
+        $privateKeyPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('nodepilot-persist-', true);
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
         $sshKey = SshKey::create([
             'name' => 'Persistence key',
-            'slug' => 'persistence-key-' . uniqid(),
+            'slug' => 'persistence-key-'.uniqid(),
             'algorithm' => 'ed25519',
-            'fingerprint' => 'SHA256:' . uniqid(),
+            'fingerprint' => 'SHA256:'.uniqid(),
             'public_key' => 'ssh-ed25519 AAAAC3NzaPersistence persistence@example',
             'private_key_reference' => $privateKeyPath,
             'storage_driver' => 'system_path',
@@ -149,7 +149,7 @@ class ServerStatusSnapshotPersistenceTest extends TestCase
 
         return Server::create([
             'name' => 'Persistence Host',
-            'slug' => 'persistence-host-' . uniqid(),
+            'slug' => 'persistence-host-'.uniqid(),
             'host' => 'persist.example.internal',
             'port' => 22,
             'connection_type' => 'ssh',

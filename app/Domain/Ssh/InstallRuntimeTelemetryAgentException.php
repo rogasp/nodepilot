@@ -4,6 +4,4 @@ namespace App\Domain\Ssh;
 
 use RuntimeException;
 
-class InstallRuntimeTelemetryAgentException extends RuntimeException
-{
-}
+class InstallRuntimeTelemetryAgentException extends RuntimeException {}

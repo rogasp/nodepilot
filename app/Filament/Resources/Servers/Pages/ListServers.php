@@ -8,6 +8,7 @@ use App\Domain\Provisioning\ProviderCatalog;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Models\DiscoveredProviderServer;
 use App\Models\Server;
+use App\Models\SshKey;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -176,6 +177,6 @@ class ListServers extends ListRecords
 
     private function hasActiveSshKey(): bool
     {
-        return \App\Models\SshKey::query()->where('is_active', true)->exists();
+        return SshKey::query()->where('is_active', true)->exists();
     }
 }

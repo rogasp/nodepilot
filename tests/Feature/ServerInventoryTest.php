@@ -107,4 +107,3 @@ class ServerInventoryTest extends TestCase
         ], ServerResource::provisioningSourceOptions());
     }
 }
-

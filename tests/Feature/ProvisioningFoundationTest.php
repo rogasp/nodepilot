@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Provisioning\Exceptions\ProvisioningException;
 use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderDriver;
 use App\Domain\Provisioning\ProviderProjectManager;
@@ -10,10 +11,9 @@ use App\Domain\Provisioning\ProviderRegistry;
 use App\Domain\Provisioning\ProvisionedServerData;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\RefreshProviderMetadataService;
-use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Filament\Resources\Servers\ServerResource;
 use App\Models\Server;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use App\Filament\Resources\Servers\ServerResource;
 use Tests\TestCase;
 
 class ProvisioningFoundationTest extends TestCase
@@ -48,7 +48,8 @@ class ProvisioningFoundationTest extends TestCase
     {
         $manager = new ProvisioningManager(
             new ProviderRegistry([
-                new class implements ProviderDriver {
+                new class implements ProviderDriver
+                {
                     public function key(): string
                     {
                         return 'hetzner_cloud';
@@ -174,7 +175,8 @@ class ProvisioningFoundationTest extends TestCase
 
         $service = new RefreshProviderMetadataService(
             new ProviderProjectManager([
-                new class implements ProviderProjectService {
+                new class implements ProviderProjectService
+                {
                     public function key(): string
                     {
                         return 'upcloud';
@@ -200,21 +202,13 @@ class ProvisioningFoundationTest extends TestCase
                         ];
                     }
 
-                    public function startServer(string $serverId): void
-                    {
-                    }
+                    public function startServer(string $serverId): void {}
 
-                    public function stopServer(string $serverId): void
-                    {
-                    }
+                    public function stopServer(string $serverId): void {}
 
-                    public function restartServer(string $serverId): void
-                    {
-                    }
+                    public function restartServer(string $serverId): void {}
 
-                    public function deleteServer(string $serverId): void
-                    {
-                    }
+                    public function deleteServer(string $serverId): void {}
 
                     public function clearNodepilotLabels(string $serverId): array
                     {

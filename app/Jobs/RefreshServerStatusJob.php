@@ -3,22 +3,22 @@
 namespace App\Jobs;
 
 use App\Domain\Ssh\RefreshJobLifecycleManager;
-use App\Domain\Ssh\TransientSshFailureDetector;
 use App\Domain\Ssh\RefreshServerStatusService;
+use App\Domain\Ssh\TransientSshFailureDetector;
 use App\Models\Server;
 use App\Models\User;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\Jobs\SyncJob;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
-class RefreshServerStatusJob implements ShouldQueue, ShouldBeUnique
+class RefreshServerStatusJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;

@@ -7,8 +7,8 @@ interface ProviderDriver
     public function key(): string;
 
     /**
-    * Capabilities should use ProviderCapability::* constants.
-    *
+     * Capabilities should use ProviderCapability::* constants.
+     *
      * @return list<string>
      */
     public function capabilities(): array;

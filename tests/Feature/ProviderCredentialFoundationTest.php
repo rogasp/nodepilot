@@ -62,7 +62,7 @@ class ProviderCredentialFoundationTest extends TestCase
         $this->assertSame('Contabo', $catalog->providerLabel('contabo'));
         $this->assertTrue($catalog->isImplemented('upcloud'));
         $this->assertTrue($catalog->supports('upcloud', ProviderCapability::CAN_CREATE));
-        $this->assertFalse($catalog->supports('upcloud', ProviderCapability::CAN_ADOPT));
+        $this->assertTrue($catalog->supports('upcloud', ProviderCapability::CAN_ADOPT));
         $this->assertTrue($catalog->supports('linode', ProviderCapability::SUPPORTS_HOURLY_BILLING));
         $this->assertTrue($catalog->isManageOnly('contabo'));
         $this->assertFalse($catalog->supportsHourlyBilling('contabo'));

@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\Servers\Pages;
 
-use App\Domain\Provisioning\ProviderCatalog;
-use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Provisioning\Exceptions\ProvisioningException;
+use App\Domain\Provisioning\ProviderCapability;
+use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\RefreshProviderMetadataService;
 use App\Domain\Ssh\Exceptions\DockerContainerActionException;
@@ -15,8 +15,8 @@ use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\ReadOnlyDockerContainerLogsService;
-use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\RefreshDockerContainerSnapshotsService;
+use App\Domain\Ssh\RefreshJobLifecycleManager;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
 use App\Domain\Telemetry\PushTelemetryLifecycleManager;
@@ -29,10 +29,8 @@ use App\Models\Server;
 use App\Models\ServerAction;
 use App\Models\ServerStatus;
 use App\Models\User;
-use Carbon\CarbonInterval;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\Request;
+use Carbon\CarbonInterval;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -41,6 +39,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class ViewServer extends ViewRecord
@@ -260,7 +260,7 @@ class ViewServer extends ViewRecord
         ];
     }
 
-    public function mount(int | string $record): void
+    public function mount(int|string $record): void
     {
         parent::mount($record);
 
@@ -771,7 +771,7 @@ class ViewServer extends ViewRecord
             ->send();
     }
 
-    public function runContainerActionForSnapshot(int | string $containerSnapshotId, string $operation): void
+    public function runContainerActionForSnapshot(int|string $containerSnapshotId, string $operation): void
     {
         $this->runContainerAction([
             'container_snapshot_id' => (int) $containerSnapshotId,
@@ -779,7 +779,7 @@ class ViewServer extends ViewRecord
         ]);
     }
 
-    public function openContainerLogsModal(int | string $containerSnapshotId): void
+    public function openContainerLogsModal(int|string $containerSnapshotId): void
     {
         $server = $this->getRecord();
         $user = Filament::auth()->user();
@@ -822,7 +822,7 @@ class ViewServer extends ViewRecord
         $this->containerLogsContainerName = null;
     }
 
-    public function openActionHistoryModal(int | string $actionId): void
+    public function openActionHistoryModal(int|string $actionId): void
     {
         $this->activeTab = 'history';
         $this->loadActionHistorySelection((int) $actionId);
@@ -1591,7 +1591,7 @@ class ViewServer extends ViewRecord
         ];
     }
 
-    protected function parseJsonPayload(string $content): array | null
+    protected function parseJsonPayload(string $content): ?array
     {
         $decoded = json_decode($content, true);
 

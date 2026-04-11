@@ -252,7 +252,7 @@ class RefreshRuntimeTelemetryTest extends TestCase
             ->once()
             ->andThrow(new ServerStatusCollectionException('The runtime telemetry probe returned an invalid disk payload.'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
 
         $job = (new RefreshRuntimeTelemetryJob($server))->setJob($queueJob);
 
@@ -283,7 +283,7 @@ class RefreshRuntimeTelemetryTest extends TestCase
             ->once()
             ->andThrow(new ServerStatusCollectionException('Connection reset by peer'));
 
-        $queueJob = new FakeJob();
+        $queueJob = new FakeJob;
         $queueJob->attempts = 3;
 
         $job = (new RefreshRuntimeTelemetryJob($server))->setJob($queueJob);

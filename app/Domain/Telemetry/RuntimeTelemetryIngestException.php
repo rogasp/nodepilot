@@ -4,6 +4,4 @@ namespace App\Domain\Telemetry;
 
 use RuntimeException;
 
-class RuntimeTelemetryIngestException extends RuntimeException
-{
-}
+class RuntimeTelemetryIngestException extends RuntimeException {}
