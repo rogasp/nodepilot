@@ -69,6 +69,18 @@ Nodepilot v1 supports password reset for panel users through the Filament authen
 - production deployments must configure real mail delivery, including `MAIL_MAILER`, the chosen transport settings, and `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME`
 - local development can continue to use the `log` mailer, but that is not a valid production recovery path
 
+## Session Security
+
+Nodepilot v1 keeps the panel authentication model simple, but the production expectations are now explicit:
+
+- login attempts are rate limited by the Filament authentication flow
+- the optional `remember me` flow remains available, but interactive users are still subject to MFA and panel access checks
+- panel sessions keep the existing `120` minute idle timeout and do not expire solely because the browser window closes
+- session payloads are encrypted by default and production deployments should serve the panel over HTTPS so secure session cookies can be enforced
+- `SameSite=Lax` remains the default session cookie policy for the panel
+- changing a password or email through the profile flow requires the current password
+- password changes invalidate existing authenticated panel sessions on the next request because the session password hash no longer matches
+
 ## Future Extensions
 
 This model is intentionally small for v1.
