@@ -43,8 +43,13 @@ For the `SSH key` domain:
 
 ## Role Assignment
 
-Role assignment is currently expected to happen through application code, seeders, or administrative maintenance tasks.
-Later issues can introduce a dedicated user management flow in the UI if needed.
+Nodepilot v1 now uses a deliberately controlled onboarding model:
+
+- the first admin is created through the `nodepilot:create-initial-admin` Artisan command when the instance has no users
+- open public self-registration is not the default production model
+- after the first admin exists, additional users are created by an authenticated admin through the Nodepilot UI
+
+This keeps the initial release controlled and avoids treating a server operations panel like a public self-service signup surface.
 
 ## Future Extensions
 

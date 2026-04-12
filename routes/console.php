@@ -9,15 +9,61 @@ use App\Jobs\RefreshServerStatusJob;
 use App\Jobs\SyncProviderInventoryJob;
 use App\Models\ProviderCredential;
 use App\Models\Server;
+use App\Models\User;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('nodepilot:create-initial-admin', function (): int {
+    if (User::query()->exists()) {
+        $this->error('An initial admin can only be created when no users exist yet.');
+
+        return self::FAILURE;
+    }
+
+    $name = trim((string) $this->ask('Admin name'));
+    $email = trim((string) $this->ask('Admin email'));
+
+    if ($name === '' || $email === '') {
+        $this->error('Name and email are required.');
+
+        return self::FAILURE;
+    }
+
+    $password = (string) $this->secret('Admin password (minimum 12 characters)');
+    $passwordConfirmation = (string) $this->secret('Confirm admin password');
+
+    if ($password !== $passwordConfirmation) {
+        $this->error('Passwords do not match.');
+
+        return self::FAILURE;
+    }
+
+    if (mb_strlen($password) < 12) {
+        $this->error('Password must be at least 12 characters.');
+
+        return self::FAILURE;
+    }
+
+    $user = User::query()->create([
+        'name' => $name,
+        'email' => $email,
+        'password' => Hash::make($password),
+        'role' => User::ROLE_ADMIN,
+        'email_verified_at' => now(),
+    ]);
+
+    $this->info(sprintf('Created initial admin [%s] with email [%s].', $user->name, $user->email));
+
+    return self::SUCCESS;
+})->purpose('Create the initial Nodepilot admin when the instance has no users');
 
 Artisan::command('nodepilot:dispatch-background-refresh', function (CacheRepository $cache, RefreshJobLifecycleManager $lifecycle): int {
     $cache->put(
