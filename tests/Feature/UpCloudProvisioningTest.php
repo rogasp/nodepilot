@@ -4,15 +4,16 @@ namespace Tests\Feature;
 
 use App\Domain\Provisioning\Drivers\UpCloudProvisioningDriver;
 use App\Domain\Provisioning\ProviderRegistry;
+use App\Domain\Provisioning\ProvisionedServerData;
 use App\Domain\Provisioning\ProvisioningManager;
 use App\Domain\Provisioning\UpCloudCatalogService;
 use App\Domain\Provisioning\UpCloudProjectService;
 use App\Filament\Resources\Servers\Pages\ProvisionUpcloudServer;
 use App\Jobs\InstallRuntimeTelemetryAgentJob;
+use App\Models\ProviderCredential;
 use App\Models\Server;
 use App\Models\ServerAction;
 use App\Models\SshKey;
-use App\Models\ProviderCredential;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -634,7 +635,7 @@ class UpCloudProvisioningTest extends TestCase
                     && ($payload['template'] ?? null) === '01000000-0000-4000-8000-000030220200'
                     && ($payload['ssh_user'] ?? null) === 'root';
             }))
-            ->andReturn(new \App\Domain\Provisioning\ProvisionedServerData(
+            ->andReturn(new ProvisionedServerData(
                 providerKey: 'upcloud',
                 providerServerId: '00c78863-db86-44ea-af70-d6edc4d162bf',
                 serverName: 'np-upcloud-01',
