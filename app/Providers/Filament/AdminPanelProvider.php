@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Support\Auth\NodepilotAppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -40,6 +41,10 @@ class AdminPanelProvider extends PanelProvider
             )) : null)
             ->brandLogoHeight('3rem')
             ->login()
+            ->profile()
+            ->multiFactorAuthentication([
+                NodepilotAppAuthentication::make()->recoverable(),
+            ], isRequired: true)
             ->spa(hasPrefetching: (true))
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->colors([

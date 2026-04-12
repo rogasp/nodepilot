@@ -51,6 +51,14 @@ Nodepilot v1 now uses a deliberately controlled onboarding model:
 
 This keeps the initial release controlled and avoids treating a server operations panel like a public self-service signup surface.
 
+## Multi-Factor Authentication
+
+Nodepilot v1 requires app-based multi-factor authentication for all interactive users in the admin panel.
+
+- users sign in with their password first and are then redirected to the required MFA setup flow until they enable a TOTP authenticator app
+- recovery codes are generated as part of setup and act as the supported break-glass path if the authenticator device is unavailable
+- this keeps the first-login bootstrap simple while still ensuring the panel is not usable without a second factor after authentication
+
 ## Future Extensions
 
 This model is intentionally small for v1.

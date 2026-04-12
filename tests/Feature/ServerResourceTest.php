@@ -43,6 +43,7 @@ use App\Models\ServerAction;
 use App\Models\ServerStatus;
 use App\Models\SshKey;
 use App\Models\User;
+use App\Support\Auth\NodepilotAppAuthentication;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -76,6 +77,11 @@ class ServerResourceTest extends TestCase
 
     protected function signInToPanel(User $user): void
     {
+        if (blank($user->getAppAuthenticationSecret())) {
+            $user->saveAppAuthenticationSecret(app(NodepilotAppAuthentication::class)->generateSecret());
+            $user->saveAppAuthenticationRecoveryCodes(['test-recovery-code']);
+        }
+
         $this->actingAs($user);
         Filament::auth()->login($user);
     }
