@@ -52,6 +52,8 @@ Common commands:
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan test --env=testing
 ./vendor/bin/sail composer test
+composer lint
+composer lint:fix
 ./vendor/bin/sail artisan migrate
 ```
 
@@ -65,6 +67,15 @@ Testing expectations:
 - Add or update automated tests for every implementation issue.
 - Run the relevant test scope before handing the issue over for verification.
 - If an issue is documentation-only, document why no broader automated coverage is needed and still perform an appropriate verification step.
+- Keep `composer lint` clean before every push. If Pint reports violations, run `composer lint:fix` before pushing.
+
+Local hook setup:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+After this one-time setup, pushes are blocked locally if Pint fails.
 
 ## Documentation Policy
 

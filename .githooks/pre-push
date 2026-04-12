@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+
+cd "$repo_root"
+
+echo "Running Pint before push..."
+
+if ! composer lint; then
+    echo
+    echo "Push blocked: Pint reported formatting violations."
+    echo "Run 'composer lint:fix' and push again."
+    exit 1
+fi
