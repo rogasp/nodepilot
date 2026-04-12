@@ -51,6 +51,18 @@ Nodepilot v1 now uses a deliberately controlled onboarding model:
 
 This keeps the initial release controlled and avoids treating a server operations panel like a public self-service signup surface.
 
+## Public Versus Authenticated Surfaces
+
+Nodepilot v1 keeps the public HTTP surface intentionally small.
+
+- the public home page at `/` is informational only
+- the admin login page is public so interactive users can start a session
+- the password reset request page is public so signed-out users can recover access
+- the password reset completion page is public only for callers presenting a valid reset token
+- the runtime telemetry push ingest endpoint at `POST /api/servers/{server-slug}/runtime-telemetry` is intentionally not tied to a panel session, but it still requires the per-server bearer token and only accepts servers configured for push reporting
+- all other `/admin/*` pages, resources, profile flows, and server management actions require an authenticated panel session
+- required MFA setup only becomes usable after the user has completed the first-factor login step; guests are redirected back to the login flow
+
 ## Multi-Factor Authentication
 
 Nodepilot v1 requires app-based multi-factor authentication for all interactive users in the admin panel.
