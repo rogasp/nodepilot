@@ -42,6 +42,31 @@ The implementation should not silently expand scope beyond the active issue.
 - Additional commits during implementation are acceptable when they represent a stable checkpoint.
 - An issue is only considered ready for verification after the relevant commits are pushed.
 
+## Branch And Release Policy
+
+Nodepilot uses a simple branch model until the first release is shipped:
+
+- `main` is the active integration branch.
+- New work starts from `main` on a short-lived issue branch.
+- The default is 1 issue per branch and pull request.
+- Multiple tightly related issues may share a branch only when they form one coherent deliverable.
+- The `V1` milestone is release scope, not a separate long-lived branch.
+
+Recommended branch naming:
+
+- `feature/<issue-number>-short-slug`
+- `fix/<issue-number>-short-slug`
+- `docs/<issue-number>-short-slug`
+- `chore/<issue-number>-short-slug`
+
+After `v1.0.0` is released:
+
+- create `support/1.x` from the release tag
+- use `support/1.x` for `1.x` production patches
+- merge or cherry-pick those fixes back to `main`
+
+If release stabilisation needs isolation near a real release date, use a temporary release branch such as `release/v1.0.0-rc1`. That branch should be short-lived and should not replace the long-term `support/1.x` maintenance branch.
+
 ## Testing Policy
 
 All routine project commands must be run through Laravel Sail.

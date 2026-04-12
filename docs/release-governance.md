@@ -15,12 +15,20 @@ This document defines how Nodepilot handles branch protection, pull request appr
 ## Branch Strategy
 
 - Short-lived feature branches are the standard workflow.
+- Before the first major release, `main` is the only integration branch.
+- The `V1` milestone defines release scope; it is not a long-lived integration branch.
 - Branch names should use one of these prefixes:
   - `feature/<issue-number>-short-slug`
   - `fix/<issue-number>-short-slug`
   - `docs/<issue-number>-short-slug`
   - `chore/<issue-number>-short-slug`
 - Every pull request should reference the issue that defines its scope.
+
+Grouping rule:
+
+- The default is 1 issue per branch and pull request.
+- Multiple tightly related issues may share a branch only when they implement one coherent change that should be reviewed and released together.
+- Unrelated issues should not be grouped only for convenience.
 
 ## Pull Request Governance
 
@@ -65,6 +73,27 @@ Nodepilot should use a maintainer-driven release process:
 6. Announce any upgrade notes or known risks in the release text.
 
 The initial release mode is manual. Automation can be expanded later once the project has a stable public cadence.
+
+## Post-Release Support Branches
+
+Nodepilot should not use a long-lived `v1` integration branch before the first release.
+
+Instead:
+
+1. Build the unreleased version on `main` using short-lived issue branches.
+2. When `v1.0.0` is released, create a support branch from the exact release tag.
+3. Name that branch `support/1.x`.
+4. Use `support/1.x` only for production fixes that must ship to the `1.x` line.
+5. Merge or cherry-pick every `support/1.x` fix back to `main` so future work does not reintroduce known defects.
+
+This keeps pre-release development simple while preserving a clean patch path after v1 reaches production.
+
+## Release Branches
+
+- A release branch is optional and temporary.
+- Create a release branch only near a real release freeze, for example `release/v1.0.0-rc1`, when stabilisation work must be isolated from ongoing development.
+- Release branches are not the long-term maintenance branch for a shipped major version.
+- After release, ongoing patch work belongs on the matching `support/<major>.x` branch.
 
 ## Release Gates
 
