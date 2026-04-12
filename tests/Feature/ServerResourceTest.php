@@ -2339,8 +2339,15 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(CreateServer::class)
-            ->mountFormComponentAction('ssh_key_id', 'createSshKey')
-            ->setFormComponentActionData([
+            ->mountAction([
+                [
+                    'name' => 'createSshKey',
+                    'context' => [
+                        'schemaComponent' => 'form.ssh_key_id',
+                    ],
+                ],
+            ])
+            ->fillForm([
                 'name' => 'Inline key',
                 'algorithm' => 'ed25519',
                 'is_active' => true,
@@ -2348,7 +2355,7 @@ class ServerResourceTest extends TestCase
             ->assertSchemaStateSet([
                 'slug' => 'inline-key',
             ])
-            ->callMountedFormComponentAction()
+            ->callMountedAction()
             ->assertSet('data.ssh_key_id', SshKey::query()->value('id'));
 
         $sshKey = SshKey::query()->firstOrFail();
@@ -2388,8 +2395,15 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ProvisionHetznerServer::class)
-            ->mountFormComponentAction('sshKeyId', 'createSshKey')
-            ->setFormComponentActionData([
+            ->mountAction([
+                [
+                    'name' => 'createSshKey',
+                    'context' => [
+                        'schemaComponent' => 'form.sshKeyId',
+                    ],
+                ],
+            ])
+            ->fillForm([
                 'name' => 'Inline provision key',
                 'algorithm' => 'ed25519',
                 'is_active' => true,
@@ -2397,7 +2411,7 @@ class ServerResourceTest extends TestCase
             ->assertSchemaStateSet([
                 'slug' => 'inline-provision-key',
             ])
-            ->callMountedFormComponentAction()
+            ->callMountedAction()
             ->assertSet('sshKeyId', (string) SshKey::query()->value('id'));
 
         $sshKey = SshKey::query()->firstOrFail();
@@ -2865,16 +2879,36 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ListServers::class)
-            ->assertTableActionHidden('startProviderServer', $runningHetzner)
-            ->assertTableActionVisible('stopProviderServer', $runningHetzner)
-            ->assertTableActionVisible('restartProviderServer', $runningHetzner)
-            ->assertTableActionVisible('startProviderServer', $stoppedUpcloud)
-            ->assertTableActionHidden('stopProviderServer', $stoppedUpcloud)
-            ->assertTableActionHidden('restartProviderServer', $stoppedUpcloud)
-            ->assertTableActionHidden('startProviderServer', $maintenanceUpcloud)
-            ->assertTableActionHidden('stopProviderServer', $maintenanceUpcloud)
-            ->assertTableActionHidden('restartProviderServer', $deletedHetzner)
-            ->assertTableActionHidden('startProviderServer', $manualServer);
+            ->assertActionHidden([
+                ['name' => 'startProviderServer', 'context' => ['table' => true, 'recordKey' => $runningHetzner]],
+            ])
+            ->assertActionVisible([
+                ['name' => 'stopProviderServer', 'context' => ['table' => true, 'recordKey' => $runningHetzner]],
+            ])
+            ->assertActionVisible([
+                ['name' => 'restartProviderServer', 'context' => ['table' => true, 'recordKey' => $runningHetzner]],
+            ])
+            ->assertActionVisible([
+                ['name' => 'startProviderServer', 'context' => ['table' => true, 'recordKey' => $stoppedUpcloud]],
+            ])
+            ->assertActionHidden([
+                ['name' => 'stopProviderServer', 'context' => ['table' => true, 'recordKey' => $stoppedUpcloud]],
+            ])
+            ->assertActionHidden([
+                ['name' => 'restartProviderServer', 'context' => ['table' => true, 'recordKey' => $stoppedUpcloud]],
+            ])
+            ->assertActionHidden([
+                ['name' => 'startProviderServer', 'context' => ['table' => true, 'recordKey' => $maintenanceUpcloud]],
+            ])
+            ->assertActionHidden([
+                ['name' => 'stopProviderServer', 'context' => ['table' => true, 'recordKey' => $maintenanceUpcloud]],
+            ])
+            ->assertActionHidden([
+                ['name' => 'restartProviderServer', 'context' => ['table' => true, 'recordKey' => $deletedHetzner]],
+            ])
+            ->assertActionHidden([
+                ['name' => 'startProviderServer', 'context' => ['table' => true, 'recordKey' => $manualServer]],
+            ]);
 
         Livewire::test(ViewServer::class, ['record' => $runningHetzner->getKey()])
             ->assertActionHidden('startProviderServer')
@@ -2906,8 +2940,12 @@ class ServerResourceTest extends TestCase
         $this->signInToPanel($admin);
 
         Livewire::test(ListServers::class)
-            ->assertTableActionVisible('startProviderServer', $server)
-            ->callTableAction('startProviderServer', $server);
+            ->assertActionVisible([
+                ['name' => 'startProviderServer', 'context' => ['table' => true, 'recordKey' => $server]],
+            ])
+            ->callAction([
+                ['name' => 'startProviderServer', 'context' => ['table' => true, 'recordKey' => $server]],
+            ]);
 
         $action = ServerAction::query()
             ->whereBelongsTo($server)

@@ -7,12 +7,12 @@ use App\Domain\Provisioning\ProviderCapability;
 use App\Domain\Provisioning\ProviderCatalog;
 use App\Domain\Provisioning\ProviderProjectManager;
 use App\Domain\Provisioning\ProviderServerPowerActionService;
-use App\Domain\Ssh\Exceptions\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\Exceptions\ServerStatusCollectionException;
-use App\Domain\Ssh\Exceptions\UninstallRuntimeTelemetryAgentException;
+use App\Domain\Ssh\InstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\InstallRuntimeTelemetryAgentService;
 use App\Domain\Ssh\ManagedKnownHostsService;
 use App\Domain\Ssh\SshKeyProvisioner;
+use App\Domain\Ssh\UninstallRuntimeTelemetryAgentException;
 use App\Domain\Ssh\UninstallRuntimeTelemetryAgentService;
 use App\Domain\Telemetry\PushTelemetrySettingsManager;
 use App\Filament\Resources\Servers\Pages\AdoptHetznerServer;
@@ -653,7 +653,13 @@ class ServerResource extends Resource
                         Textarea::make('provider_metadata_json')
                             ->label('Provider metadata (JSON)')
                             ->rows(6)
-                            ->formatStateUsing(fn ($state): string => is_array($state) ? json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '' : (string) ($state ?? ''))
+                            ->formatStateUsing(function ($state): string {
+                                if (is_array($state)) {
+                                    return json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '';
+                                }
+
+                                return (string) ($state ?? '');
+                            })
                             ->dehydrateStateUsing(function (?string $state): ?array {
                                 $trimmed = trim((string) $state);
 
@@ -1053,7 +1059,7 @@ class ServerResource extends Resource
                             ->requiresConfirmation()
                             ->modalHeading('Delete local Nodepilot record')
                             ->modalDescription(fn (Server $record): string => static::deleteLocalRecordDescription($record))
-                            ->form(fn (Server $record): array => [static::deleteConfirmationInput($record)])
+                            ->schema(fn (Server $record): array => [static::deleteConfirmationInput($record)])
                             ->visible(fn (Server $record): bool => Filament::auth()->user()?->can('delete', $record) ?? false)
                             ->action(function (Server $record, array $data): bool {
                                 if (! static::hasValidDeleteConfirmation($record, $data)) {
@@ -1069,7 +1075,7 @@ class ServerResource extends Resource
                             ->requiresConfirmation()
                             ->modalHeading(fn (Server $record): string => sprintf('Delete %s server', static::formattedProvisioningSource($record)))
                             ->modalDescription(fn (Server $record): string => static::deleteProviderServerDescription($record))
-                            ->form(fn (Server $record): array => [static::deleteConfirmationInput($record)])
+                            ->schema(fn (Server $record): array => [static::deleteConfirmationInput($record)])
                             ->visible(fn (Server $record): bool => static::shouldDeleteProviderServerRecord($record))
                             ->action(function (Server $record, array $data): bool {
                                 if (! static::hasValidDeleteConfirmation($record, $data)) {
@@ -1089,7 +1095,7 @@ class ServerResource extends Resource
                         ->requiresConfirmation()
                         ->modalHeading('Delete local Nodepilot record')
                         ->modalDescription(fn (Server $record): string => static::deleteLocalRecordDescription($record))
-                        ->form(fn (Server $record): array => [static::deleteConfirmationInput($record)])
+                        ->schema(fn (Server $record): array => [static::deleteConfirmationInput($record)])
                         ->visible(fn (Server $record): bool => (Filament::auth()->user()?->can('delete', $record) ?? false) && ! static::shouldShowSplitDeleteActions($record))
                         ->action(function (Server $record, array $data): bool {
                             if (! static::hasValidDeleteConfirmation($record, $data)) {

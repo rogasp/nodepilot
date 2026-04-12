@@ -21,6 +21,24 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Tests\TestCase;
 
+class TestableProcessSshCommandRunner extends ProcessSshCommandRunner
+{
+    public function __construct(string $sshBinary, int $connectTimeoutSeconds, private readonly string $storageRoot)
+    {
+        parent::__construct($sshBinary, $connectTimeoutSeconds);
+    }
+
+    public function resolveReference(string $path): ?string
+    {
+        return $this->resolveStoredPrivateKeyPath($path);
+    }
+
+    protected function storagePath(string $path = ''): string
+    {
+        return rtrim($this->storageRoot, DIRECTORY_SEPARATOR).($path !== '' ? DIRECTORY_SEPARATOR.ltrim($path, DIRECTORY_SEPARATOR) : '');
+    }
+}
+
 class SshExecutionAbstractionTest extends TestCase
 {
     use RefreshDatabase;
@@ -261,23 +279,7 @@ class SshExecutionAbstractionTest extends TestCase
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
-        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner
-        {
-            public function __construct(string $sshBinary, int $connectTimeoutSeconds, private readonly string $storageRoot)
-            {
-                parent::__construct($sshBinary, $connectTimeoutSeconds);
-            }
-
-            public function resolveReference(string $path): ?string
-            {
-                return $this->resolveStoredPrivateKeyPath($path);
-            }
-
-            protected function storagePath(string $path = ''): string
-            {
-                return rtrim($this->storageRoot, DIRECTORY_SEPARATOR).($path !== '' ? DIRECTORY_SEPARATOR.ltrim($path, DIRECTORY_SEPARATOR) : '');
-            }
-        };
+        $runner = new TestableProcessSshCommandRunner('/bin/true', 10, $storageRoot);
 
         $this->assertSame(
             $privateKeyPath,
@@ -298,23 +300,7 @@ class SshExecutionAbstractionTest extends TestCase
         file_put_contents($privateKeyPath, 'PRIVATE KEY');
         chmod($privateKeyPath, 0600);
 
-        $runner = new class('/bin/true', 10, $storageRoot) extends ProcessSshCommandRunner
-        {
-            public function __construct(string $sshBinary, int $connectTimeoutSeconds, private readonly string $storageRoot)
-            {
-                parent::__construct($sshBinary, $connectTimeoutSeconds);
-            }
-
-            public function resolveReference(string $path): ?string
-            {
-                return $this->resolveStoredPrivateKeyPath($path);
-            }
-
-            protected function storagePath(string $path = ''): string
-            {
-                return rtrim($this->storageRoot, DIRECTORY_SEPARATOR).($path !== '' ? DIRECTORY_SEPARATOR.ltrim($path, DIRECTORY_SEPARATOR) : '');
-            }
-        };
+        $runner = new TestableProcessSshCommandRunner('/bin/true', 10, $storageRoot);
 
         $this->assertSame(
             $privateKeyPath,

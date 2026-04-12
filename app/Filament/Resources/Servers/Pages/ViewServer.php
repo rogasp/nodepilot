@@ -201,7 +201,7 @@ class ViewServer extends ViewRecord
                     ->requiresConfirmation()
                     ->modalHeading('Delete local Nodepilot record')
                     ->modalDescription(fn (): string => $this->deleteLocalRecordDescription())
-                    ->form([
+                    ->schema([
                         $this->deleteConfirmationInput(),
                     ])
                     ->visible(fn (): bool => Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false)
@@ -219,7 +219,7 @@ class ViewServer extends ViewRecord
                     ->requiresConfirmation()
                     ->modalHeading(fn (): string => sprintf('Delete %s server', ServerResource::formattedProvisioningSource($this->getRecord())))
                     ->modalDescription(fn (): string => $this->deleteProviderServerDescription())
-                    ->form([
+                    ->schema([
                         $this->deleteConfirmationInput(),
                     ])
                     ->visible(fn (): bool => $this->shouldDeleteProviderServer())
@@ -244,7 +244,7 @@ class ViewServer extends ViewRecord
                 ->requiresConfirmation()
                 ->modalHeading('Delete local Nodepilot record')
                 ->modalDescription(fn (): string => $this->deleteLocalRecordDescription())
-                ->form([
+                ->schema([
                     $this->deleteConfirmationInput(),
                 ])
                 ->visible(fn (): bool => (Filament::auth()->user()?->can('delete', $this->getRecord()) ?? false) && ! $this->shouldShowSplitDeleteActions())

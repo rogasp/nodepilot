@@ -10,7 +10,7 @@ use App\Jobs\SyncProviderInventoryJob;
 use App\Models\ProviderCredential;
 use App\Models\Server;
 use Illuminate\Bus\UniqueLock;
-use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
