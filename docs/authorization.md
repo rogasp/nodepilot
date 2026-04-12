@@ -59,6 +59,16 @@ Nodepilot v1 requires app-based multi-factor authentication for all interactive 
 - recovery codes are generated as part of setup and act as the supported break-glass path if the authenticator device is unavailable
 - this keeps the first-login bootstrap simple while still ensuring the panel is not usable without a second factor after authentication
 
+## Password Recovery
+
+Nodepilot v1 supports password reset for panel users through the Filament authentication flow.
+
+- signed-out users can request a reset link from the admin login screen
+- reset tokens are stored in `password_reset_tokens` and are handled through Laravel's standard password broker
+- once a password changes, existing authenticated panel sessions are rejected on the next request because the session password hash no longer matches
+- production deployments must configure real mail delivery, including `MAIL_MAILER`, the chosen transport settings, and `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME`
+- local development can continue to use the `log` mailer, but that is not a valid production recovery path
+
 ## Future Extensions
 
 This model is intentionally small for v1.

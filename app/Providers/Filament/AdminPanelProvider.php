@@ -41,6 +41,7 @@ class AdminPanelProvider extends PanelProvider
             )) : null)
             ->brandLogoHeight('3rem')
             ->login()
+            ->passwordReset()
             ->profile()
             ->multiFactorAuthentication([
                 NodepilotAppAuthentication::make()->recoverable(),
