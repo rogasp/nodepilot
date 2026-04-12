@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\Users\Pages\CreateUser;
+use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Models\User;
+use App\Support\Auth\NodepilotAppAuthentication;
 use Filament\Facades\Filament;
+use Filament\Pages\Dashboard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -25,6 +28,12 @@ class UserOnboardingTest extends TestCase
     {
         $this->actingAs($user);
         Filament::auth()->login($user);
+    }
+
+    protected function enableAppAuthentication(User $user): void
+    {
+        $user->saveAppAuthenticationSecret(app(NodepilotAppAuthentication::class)->generateSecret());
+        $user->saveAppAuthenticationRecoveryCodes(['test-recovery-code']);
     }
 
     public function test_initial_admin_can_be_created_when_no_users_exist(): void
@@ -89,5 +98,117 @@ class UserOnboardingTest extends TestCase
             'email' => 'ops@example.com',
             'role' => User::ROLE_ADMIN,
         ]);
+    }
+
+    public function test_admin_can_deactivate_and_reactivate_a_user_through_the_panel(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $viewer = User::factory()->viewer()->create();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(EditUser::class, ['record' => $viewer->getKey()])
+            ->fillForm([
+                'name' => $viewer->name,
+                'email' => $viewer->email,
+                'role' => $viewer->role,
+                'is_active' => false,
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $viewer->refresh();
+
+        $this->assertFalse($viewer->isActive());
+
+        Livewire::test(EditUser::class, ['record' => $viewer->getKey()])
+            ->fillForm([
+                'name' => $viewer->name,
+                'email' => $viewer->email,
+                'role' => $viewer->role,
+                'is_active' => true,
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue($viewer->fresh()->isActive());
+    }
+
+    public function test_inactive_user_cannot_access_the_admin_panel(): void
+    {
+        $user = User::factory()->admin()->inactive()->create();
+
+        $this->enableAppAuthentication($user);
+        $this->signInToPanel($user);
+
+        $this->get(Dashboard::getUrl(panel: 'admin'))
+            ->assertForbidden();
+    }
+
+    public function test_admin_can_reset_mfa_for_a_locked_out_user(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $viewer = User::factory()->viewer()->create();
+
+        $this->enableAppAuthentication($viewer);
+        $this->signInToPanel($admin);
+
+        Livewire::test(EditUser::class, ['record' => $viewer->getKey()])
+            ->assertActionExists('resetMultiFactorAuthentication')
+            ->callAction('resetMultiFactorAuthentication');
+
+        $viewer->refresh();
+
+        $this->assertNull($viewer->getAppAuthenticationSecret());
+        $this->assertNull($viewer->getAppAuthenticationRecoveryCodes());
+    }
+
+    public function test_admin_cannot_deactivate_their_own_account_from_the_panel(): void
+    {
+        $admin = User::factory()->admin()->create();
+        User::factory()->admin()->create();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(EditUser::class, ['record' => $admin->getKey()])
+            ->fillForm([
+                'name' => $admin->name,
+                'email' => $admin->email,
+                'role' => $admin->role,
+                'is_active' => false,
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['is_active']);
+    }
+
+    public function test_the_last_active_admin_cannot_be_demoted_or_deactivated(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $viewer = User::factory()->viewer()->create();
+
+        $this->signInToPanel($admin);
+
+        Livewire::test(EditUser::class, ['record' => $admin->getKey()])
+            ->fillForm([
+                'name' => $admin->name,
+                'email' => $admin->email,
+                'role' => User::ROLE_VIEWER,
+                'is_active' => true,
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['role']);
+
+        Livewire::test(EditUser::class, ['record' => $viewer->getKey()])
+            ->fillForm([
+                'name' => $viewer->name,
+                'email' => $viewer->email,
+                'role' => $viewer->role,
+                'is_active' => false,
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue($admin->fresh()->isAdmin());
+        $this->assertTrue($admin->fresh()->isActive());
     }
 }
