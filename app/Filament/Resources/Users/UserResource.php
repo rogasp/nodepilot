@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
@@ -55,6 +56,16 @@ class UserResource extends Resource
                             ])
                             ->default(User::ROLE_ADMIN)
                             ->helperText('Nodepilot v1 uses a simple user model. Additional roles can be introduced later.'),
+                        Select::make('is_active')
+                            ->label('Active')
+                            ->required()
+                            ->options([
+                                true => 'Active',
+                                false => 'Inactive',
+                            ])
+                            ->default(true)
+                            ->selectablePlaceholder(false)
+                            ->helperText('Inactive users keep their record but cannot access the admin panel until they are reactivated.'),
                         TextInput::make('password')
                             ->password()
                             ->revealable()
@@ -86,6 +97,9 @@ class UserResource extends Resource
                 TextColumn::make('role')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => $state === User::ROLE_ADMIN ? 'Admin' : 'Viewer'),
+                IconColumn::make('is_active')
+                    ->label('Active')
+                    ->boolean(),
                 TextColumn::make('created_at')
                     ->dateTime('Y-m-d H:i')
                     ->sortable(),

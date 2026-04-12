@@ -51,6 +51,17 @@ Nodepilot v1 now uses a deliberately controlled onboarding model:
 
 This keeps the initial release controlled and avoids treating a server operations panel like a public self-service signup surface.
 
+## User Management And Recovery
+
+Nodepilot v1 supports operator-managed account administration through the admin panel.
+
+- only admins can manage user accounts through the UI
+- accounts can be created, updated, activated, and deactivated without deleting the historical user record
+- inactive users cannot access the admin panel even if they still know their password
+- admins can reset another user's MFA secret and recovery codes for legitimate lockout recovery, which forces that user through MFA setup again at the next sign-in
+- the panel prevents operators from removing the last active admin account, so there is always at least one active administrative recovery path
+- the user model remains intentionally small for v1; more granular roles and rights are future work
+
 ## Public Versus Authenticated Surfaces
 
 Nodepilot v1 keeps the public HTTP surface intentionally small.
